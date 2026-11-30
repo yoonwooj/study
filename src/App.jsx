@@ -204,7 +204,7 @@ export default function App() {
         return
       }
       expired = true
-      window.alert('30분 동안 동작이 없어 자동 로그아웃됩니다.')
+      window.alert('자동 로그아웃 안내\n\n30분 동안 이용 기록이 없어 안전을 위해 로그아웃되었습니다.\n다시 이용하시려면 로그인해 주세요.')
       void logout()
     }
     const resetIdleTimer = () => {
