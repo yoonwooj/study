@@ -73,19 +73,23 @@ export default function NotesPage({ subj, grade = 1, notes, onDelete, onStart, o
           <b>틀린 문제 {shown.length}개</b>
         </section>
 
-        <div className="chips" role="group" aria-label="과목 선택">
-          {gradeSubjects.map((code) => (
-            <button
-              type="button"
-              key={code}
-              className="chip"
-              aria-pressed={selectedSubj === code}
-              onClick={() => handleSelectSubj(code)}
-            >
-              {labelOfSubject(code, activeGrade)}
-            </button>
-          ))}
-        </div>
+        <section className="sel">
+          <div className="sel-row">
+            <div className="subject-pills" role="group" aria-label="과목 선택">
+              {gradeSubjects.map((code) => (
+                <button
+                  type="button"
+                  key={code}
+                  data-theme={code === 'mor' ? 'eth' : code}
+                  aria-pressed={selectedSubj === code}
+                  onClick={() => handleSelectSubj(code)}
+                >
+                  {labelOfSubject(code, activeGrade)}
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
 
         {shown.length === 0 ? (
           <p className="sub empty">
