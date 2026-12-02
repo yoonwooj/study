@@ -176,7 +176,7 @@ async function startQuiz(body, user, env) {
   });
   // Topic-specific pools can contain fewer than 20 questions while daily generation
   // gradually distributes a unit's question set across its detailed topics.
-  const minimumQuestions = previewMode || topicName ? 1 : 20;
+  const minimumQuestions = previewMode || requestedUnitId != null || topicName ? 1 : 20;
   const questionLimit = previewMode ? 1 : 20;
   if (valid.length < minimumQuestions) {
     return json({ error: topicName
