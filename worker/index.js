@@ -159,13 +159,21 @@ async function startQuiz(body, user, env) {
     if (!allowedTopics.includes(topicName)) return json({ error: "선택한 세부 주제가 해당 단원에 없습니다." }, 400);
   }
   const unitIds = selectedUnits.map((unit) => unit.id);
-  const pool = await supabase(env, "rpc/get_latest_student_quiz_questions_by_topic", {
+  const pool = await supabase(env, "rpc/get_latest_student_quiz_questions_by_topic_v2", {
     method: "POST",
     body: JSON.stringify({ p_unit_ids: unitIds, p_topic_name: topicName || null }),
   });
-  const valid = (pool || []).filter((row) =>
-    typeof row.question === "string" && Array.isArray(row.options) &&
-    row.options.length === 4 && row.options.includes(row.answer));
+  const valid = (pool || []).filter((row) => {
+    if (typeof row.question !== "string" || !row.question.trim()) return false;
+    if (["객관식", "multiple_choice"].includes(row.question_type)) {
+      return Array.isArray(row.options) && row.options.length === 4 && row.options.includes(row.answer);
+    }
+    if (row.question_type === "OX") {
+      return Array.isArray(row.options) && row.options.length === 2 && ["O", "X"].includes(row.answer);
+    }
+    if (row.question_type === "주관식") return typeof row.answer === "string" && row.answer.trim().length > 0;
+    return false;
+  });
   // Topic-specific pools can contain fewer than 20 questions while daily generation
   // gradually distributes a unit's question set across its detailed topics.
   const minimumQuestions = previewMode || topicName ? 1 : 20;
@@ -180,13 +188,15 @@ async function startQuiz(body, user, env) {
 
   const unitNameById = new Map(selectedUnits.map((unit) => [String(unit.id), unit.unit_name]));
   const picked = shuffle(valid).slice(0, questionLimit).map((row) => {
-    const options = shuffle(row.options);
+    const isChoice = ["객관식", "multiple_choice"].includes(row.question_type);
+    const isOx = row.question_type === "OX";
+    const options = isChoice ? shuffle(row.options) : isOx ? ["O", "X"] : undefined;
     return {
       id: String(row.id),
-      t: "c",
+      t: isChoice ? "c" : isOx ? "ox" : "s",
       q: row.question,
-      o: options,
-      a: options.indexOf(row.answer),
+      ...(options ? { o: options } : {}),
+      a: isChoice ? options.indexOf(row.answer) : isOx ? row.answer === "O" : [row.answer],
       e: row.explanation || "",
       unit: unitNameById.get(String(row.unit_id)) || "",
       _ctx: { subj: ({ "국어": "kor", "통합": "mor", "바른생활": "mor", "도덕": "mor", "사회": "soc", "과학": "sci" })[subject] || "kor", g: grade, s: semester || selectedUnits.find((unit) => String(unit.id) === String(row.unit_id))?.semester || 1 },
