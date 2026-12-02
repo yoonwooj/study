@@ -154,7 +154,8 @@ async function startQuiz(body, user, env) {
   }
   if (topicName) {
     const topicRows = await supabase(env, `textbook_units?select=id,detailed_topics&id=eq.${requestedUnitId}&limit=1`);
-    const allowedTopics = (topicRows?.[0]?.detailed_topics || []).map((topic) => topic.topic_title);
+    const allowedTopics = (topicRows?.[0]?.detailed_topics || []).map((topic) => topic.topic_title).filter(Boolean);
+    if (!allowedTopics.length) allowedTopics.push(selectedUnits[0]?.unit_name);
     if (!allowedTopics.includes(topicName)) return json({ error: "선택한 세부 주제가 해당 단원에 없습니다." }, 400);
   }
   const unitIds = selectedUnits.map((unit) => unit.id);
@@ -165,7 +166,9 @@ async function startQuiz(body, user, env) {
   const valid = (pool || []).filter((row) =>
     typeof row.question === "string" && Array.isArray(row.options) &&
     row.options.length === 4 && row.options.includes(row.answer));
-  const minimumQuestions = previewMode ? 1 : 20;
+  // Topic-specific pools can contain fewer than 20 questions while daily generation
+  // gradually distributes a unit's question set across its detailed topics.
+  const minimumQuestions = previewMode || topicName ? 1 : 20;
   const questionLimit = previewMode ? 1 : 20;
   if (valid.length < minimumQuestions) {
     return json({ error: topicName
