@@ -159,11 +159,7 @@ async function startQuiz(body, user, env) {
     if (!allowedTopics.includes(topicName)) return json({ error: "선택한 세부 주제가 해당 단원에 없습니다." }, 400);
   }
   const unitIds = selectedUnits.map((unit) => unit.id);
-  const pool = await supabase(env, "rpc/get_latest_student_quiz_questions_by_topic_v2", {
-    method: "POST",
-    body: JSON.stringify({ p_unit_ids: unitIds, p_topic_name: topicName || null }),
-  });
-  const valid = (pool || []).filter((row) => {
+  const isValidQuestion = (row) => {
     if (typeof row.question !== "string" || !row.question.trim()) return false;
     if (["객관식", "multiple_choice"].includes(row.question_type)) {
       return Array.isArray(row.options) && row.options.length === 4 && row.options.includes(row.answer);
@@ -173,7 +169,21 @@ async function startQuiz(body, user, env) {
     }
     if (row.question_type === "주관식") return typeof row.answer === "string" && row.answer.trim().length > 0;
     return false;
+  };
+  let pool = await supabase(env, "rpc/get_latest_student_quiz_questions_by_topic_v2", {
+    method: "POST",
+    body: JSON.stringify({ p_unit_ids: unitIds, p_topic_name: topicName || null }),
   });
+  let valid = (pool || []).filter(isValidQuestion);
+  // If a chosen chapter has no dedicated questions yet, keep the selected unit usable
+  // by falling back to all prepared questions from that unit.
+  if (!valid.length && topicName) {
+    pool = await supabase(env, "rpc/get_latest_student_quiz_questions_by_topic_v2", {
+      method: "POST",
+      body: JSON.stringify({ p_unit_ids: unitIds, p_topic_name: null }),
+    });
+    valid = (pool || []).filter(isValidQuestion);
+  }
   // Topic-specific pools can contain fewer than 20 questions while daily generation
   // gradually distributes a unit's question set across its detailed topics.
   const minimumQuestions = previewMode || requestedUnitId != null || topicName ? 1 : 20;
