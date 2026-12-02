@@ -327,11 +327,11 @@ export default function App() {
   const startDaily = async (g, s = dailySem, subjName = dailySubject, unitId = null, topicName = '', selectedUnitName = '') => {
     const activeGrade = Number(auth?.settings?.grade ?? g) || 1
     const activeSem =
-      auth?.settings?.semester != null
-        ? Number(auth.settings.semester)
-        : s != null
-          ? Number(s)
-          : null
+      s != null
+        ? Number(s)
+        : auth?.settings?.semester != null
+          ? Number(auth.settings.semester)
+          : 1
     const activeUnit = selectedUnitName || auth?.settings?.unitName || dailyUnitName || ''
     const label = `${activeGrade}학년${activeSem ? ` ${activeSem}학기` : ''} · ${subjName || ''}${activeUnit ? ` · ${activeUnit}` : ''}${topicName ? ` · ${topicName}` : ''}`
     setQuizLoading(true)
