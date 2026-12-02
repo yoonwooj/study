@@ -912,3 +912,28 @@ textarea:focus-visible){
   to{opacity:1;translate:0 0}
 }
 @media(prefers-reduced-motion:reduce){.visit-toast{animation:none}}
+
+
+/* 문제 풀이 중간 종료 확인창 */
+.quiz-exit-backdrop{
+  position:fixed;inset:0;z-index:120;
+  display:grid;place-items:center;
+  padding:20px;
+  background:rgba(12,22,38,.58);
+}
+.quiz-exit-dialog{
+  width:min(100%,380px);
+  display:grid;gap:13px;
+  padding:24px 20px;
+  border:1px solid var(--line);
+  border-radius:20px;
+  background:var(--card);
+  color:var(--ink);
+  box-shadow:0 18px 60px rgba(0,0,0,.25);
+}
+.quiz-exit-dialog h2{font-size:1.12rem;line-height:1.4}
+.quiz-exit-dialog p{font-size:.9rem;line-height:1.6;color:var(--sub)}
+.quiz-exit-dialog small{font-size:.76rem;line-height:1.5;color:var(--sub)}
+.quiz-exit-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:4px}
+.quiz-exit-actions button{min-height:46px}
+.quiz-exit-actions button:disabled{opacity:.45;cursor:not-allowed}
