@@ -187,48 +187,82 @@ export default function App() {
     // 서버의 기기 세션 해제는 백그라운드에서 처리합니다.
     void releaseStudentSession(accessToken)
   }
-  // 로그인한 모든 학습 계정에 30분 비활동 자동 로그아웃을 적용합니다.
+  // 모바일 브라우저의 백그라운드 타이머 정지에 대비해 마지막 활동 시각을 저장하고 복귀 시 다시 확인합니다.
   useEffect(() => {
     if (!auth?.access_token) return undefined
 
     const idleLimit = 30 * 60 * 1000
-    let lastActivityAt = Date.now()
+    const activityKey = `study:last-activity:${auth?.user?.id || 'session'}`
+    let lastActivityAt = 0
     let timer
     let expired = false
 
-    const expireSession = () => {
-      if (expired) return
-      const remaining = idleLimit - (Date.now() - lastActivityAt)
-      if (remaining > 0) {
-        timer = window.setTimeout(expireSession, remaining)
+    const readLastActivity = () => {
+      try {
+        const stored = Number(window.localStorage.getItem(activityKey))
+        return Number.isFinite(stored) && stored > 0 ? stored : 0
+      } catch {
+        return lastActivityAt
+      }
+    }
+    const writeLastActivity = (time) => {
+      lastActivityAt = time
+      try {
+        window.localStorage.setItem(activityKey, String(time))
+      } catch {
+        // 저장소 사용이 제한된 환경에서도 현재 페이지의 타이머는 동작합니다.
+      }
+    }
+    const scheduleExpiryCheck = () => {
+      window.clearTimeout(timer)
+      const latestActivity = Math.max(lastActivityAt, readLastActivity())
+      lastActivityAt = latestActivity
+      const remaining = idleLimit - (Date.now() - latestActivity)
+      if (remaining <= 0) {
+        if (expired) return
+        expired = true
+        window.alert('자동 로그아웃 안내\\n\\n30분 동안 이용 기록이 없어 안전을 위해 로그아웃되었습니다.\\n다시 이용하시려면 로그인해 주세요.')
+        void logout()
         return
       }
-      expired = true
-      window.alert('자동 로그아웃 안내\n\n30분 동안 이용 기록이 없어 안전을 위해 로그아웃되었습니다.\n다시 이용하시려면 로그인해 주세요.')
-      void logout()
+      timer = window.setTimeout(scheduleExpiryCheck, remaining)
     }
     const resetIdleTimer = () => {
       if (expired) return
-      lastActivityAt = Date.now()
-      window.clearTimeout(timer)
-      timer = window.setTimeout(expireSession, idleLimit)
+      writeLastActivity(Date.now())
+      scheduleExpiryCheck()
     }
     const checkIdleOnReturn = () => {
-      if (document.visibilityState === 'visible') expireSession()
+      if (document.visibilityState === 'visible') scheduleExpiryCheck()
     }
+    const handleOtherTabActivity = (event) => {
+      if (event.key === activityKey && !expired) scheduleExpiryCheck()
+    }
+
+    const existingActivity = readLastActivity()
+    if (existingActivity) {
+      lastActivityAt = existingActivity
+      scheduleExpiryCheck()
+    } else {
+      resetIdleTimer()
+    }
+
     const activityEvents = ['pointerdown', 'pointermove', 'keydown', 'scroll', 'touchstart', 'wheel']
     activityEvents.forEach((eventName) => window.addEventListener(eventName, resetIdleTimer, { passive: true }))
     document.addEventListener('visibilitychange', checkIdleOnReturn)
     window.addEventListener('focus', checkIdleOnReturn)
-    resetIdleTimer()
+    window.addEventListener('pageshow', checkIdleOnReturn)
+    window.addEventListener('storage', handleOtherTabActivity)
 
     return () => {
       window.clearTimeout(timer)
       activityEvents.forEach((eventName) => window.removeEventListener(eventName, resetIdleTimer))
       document.removeEventListener('visibilitychange', checkIdleOnReturn)
       window.removeEventListener('focus', checkIdleOnReturn)
+      window.removeEventListener('pageshow', checkIdleOnReturn)
+      window.removeEventListener('storage', handleOtherTabActivity)
     }
-  }, [auth?.access_token])
+  }, [auth?.access_token, auth?.user?.id])
 
   useEffect(() => {
     if (!auth?.access_token) return undefined
