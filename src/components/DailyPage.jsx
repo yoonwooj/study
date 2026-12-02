@@ -39,7 +39,7 @@ export default function DailyPage({
   error = '',
 }) {
   const activeGrade = onlyGrade ?? grade
-  const activeSem = onlySemester ?? semester
+  const activeSem = semester !== undefined ? semester : onlySemester
   const gradeSubjects = SUBJECTS_BY_GRADE[activeGrade] || SUBJECTS_BY_GRADE[1]
 
   const [innerSubject, setInnerSubject] = useState(subject || gradeSubjects[0])
@@ -111,7 +111,7 @@ export default function DailyPage({
       : `${today}|${activeGrade}|${subjName}`
     return Boolean(daily[key])
   }).length
-  const showSemesterRow = onlyGrade == null && !onlySemester && typeof onSemester === 'function'
+  const showSemesterRow = typeof onSemester === 'function'
 
   return (
     <>
