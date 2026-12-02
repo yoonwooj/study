@@ -203,10 +203,10 @@ export default function DailyPage({
           <button
             type="button"
             className="btn block"
-            disabled={loading || catalogLoading || !selectedUnitId || !selectedTopic}
+            disabled={loading || catalogLoading || !selectedUnitId}
             onClick={() => onStart(activeGrade, activeSem, activeSubject, selectedUnitId, selectedTopic, selectedUnit?.unit_name || '')}
           >
-            {loading ? '문제 준비 중…' : '선택한 단원·주제로 문제 풀기'}
+            {loading ? '문제 준비 중…' : '선택한 단원 문제 풀기'}
           </button>
         </div>
       </div>
