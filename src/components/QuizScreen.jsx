@@ -1,6 +1,10 @@
+import { useState } from 'react'
 import { TYPE, answerText } from '../lib/quiz.js'
 
-export default function QuizScreen({ run, subj, text, onText, onSubmit, onNext, onQuit, submitting = false, submitError = '' }) {
+export default function QuizScreen({ run, subj, text, onText, onSubmit, onNext, onQuit, onQuitSave, submitting = false, submitError = '' }) {
+  const [showQuitConfirm, setShowQuitConfirm] = useState(false)
+  const answeredCount = run.i + (run.ok !== null ? 1 : 0)
+  const canSavePartial = answeredCount > 0 && !run.retry && run.kind !== 'note' && !run.previewOnly
   const q = run.qs[run.i]
   const answered = run.ok !== null
   const correctIndex = run.serverBacked ? run.correctAnswerIndex : q.a
@@ -9,7 +13,7 @@ export default function QuizScreen({ run, subj, text, onText, onSubmit, onNext, 
   return (
     <div className="app quiz" data-subject={subj}>
       <header className="qbar">
-        <button className="icon" onClick={onQuit} aria-label="그만하기">✕</button>
+        <button className="icon" onClick={() => setShowQuitConfirm(true)} aria-label="그만하기">✕</button>
         <div className="progress"><span style={{ width: `${((run.i + (answered ? 1 : 0)) / run.qs.length) * 100}%` }} /></div>
         <span className="count">{run.i + 1}/{run.qs.length}</span>
       </header>
@@ -47,6 +51,19 @@ export default function QuizScreen({ run, subj, text, onText, onSubmit, onNext, 
             <p className="why">{run.serverBacked ? run.explanation : q.e}</p>
             <button className="btn block" onClick={onNext}>{run.i + 1 >= run.qs.length ? '결과 보기' : '다음 문제'}</button>
           </div>
+        </div>
+      )}
+      {showQuitConfirm && (
+        <div className="quiz-exit-backdrop">
+          <section className="quiz-exit-dialog" role="dialog" aria-modal="true" aria-labelledby="quiz-exit-title">
+            <h2 id="quiz-exit-title">학습을 종료할까요?</h2>
+            <p>지금까지 답변한 {answeredCount}문제의 점수를 저장할 수 있어요.</p>
+            {!canSavePartial && <small>저장할 수 있는 답변이 없거나, 다시 풀기·미리보기 학습입니다.</small>}
+            <div className="quiz-exit-actions">
+              <button type="button" className="btn" disabled={!canSavePartial} onClick={() => { setShowQuitConfirm(false); onQuitSave?.() }}>저장</button>
+              <button type="button" className="btn ghost" onClick={onQuit}>저장 안 함</button>
+            </div>
+          </section>
         </div>
       )}
     </div>
