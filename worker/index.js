@@ -66,6 +66,37 @@ async function authenticate(request, env) {
   if (!response.ok) return null;
   return response.json();
 }
+async function getStudentCatalog(body, user, env) {
+  const grade = Number(body.grade);
+  const semester = body.semester == null || body.semester === "" ? null : Number(body.semester);
+  const requestedSubject = String(body.subject || "").trim();
+  const subject = requestedSubject === "바른생활" ? "통합" : requestedSubject;
+  if (![1, 2, 3, 4, 5, 6].includes(grade)) return json({ error: "학년 값이 올바르지 않습니다." }, 400);
+  if (semester !== null && ![1, 2].includes(semester)) return json({ error: "학기 값이 올바르지 않습니다." }, 400);
+  if (!subject) return json({ error: "과목을 선택해 주세요." }, 400);
+  const context = await supabase(env, "rpc/get_student_quiz_context", {
+    method: "POST",
+    body: JSON.stringify({ p_user_id: user.id, p_grade: grade, p_semester: semester, p_subject: subject }),
+  });
+  if (!context?.ok) {
+    const messages = {
+      subscription_inactive: "유효한 이용권이 없습니다. 관리자에게 이용권 등록을 요청해 주세요.",
+      grade_not_assigned: "관리자가 학습 허용 학년을 아직 지정하지 않았습니다. 관리자에게 문의해 주세요.",
+      grade_mismatch: `이 계정은 ${context.allowed_grade}학년 학습만 이용할 수 있습니다.`,
+    };
+    return json({ error: messages[context?.reason] || "학습 정보를 확인하지 못했습니다." }, 403);
+  }
+  const allowed = Array.isArray(context.units) ? context.units : [];
+  if (!allowed.length) return json({ units: [] });
+  const ids = allowed.map((unit) => unit.id);
+  const detailRows = await supabase(env,
+    `textbook_units?select=id,detailed_topics&id=in.(${ids.join(",")})`);
+  const details = new Map((detailRows || []).map((row) => [String(row.id), row.detailed_topics || []]));
+  return json({
+    units: allowed.map((unit) => ({ ...unit, detailed_topics: details.get(String(unit.id)) || [] })),
+  });
+}
+
 async function startQuiz(body, user, env) {
   const grade = Number(body.grade);
   const requestedSemester = body.semester == null || body.semester === "" ? null : Number(body.semester);
@@ -468,6 +499,7 @@ async function handleApi(request, env) {
   let body;
   try { body = await request.json(); } catch { return json({ error: "요청 형식이 올바르지 않습니다." }, 400); }
   try {
+    if (body.action === "catalog") return await getStudentCatalog(body, user, env);
     if (body.action === "start") return await startQuiz(body, user, env);
     if (body.action === "submit") return await submitAnswer(body, user, env);
     return json({ error: "지원하지 않는 요청입니다." }, 400);
