@@ -39,7 +39,7 @@ export default function DailyPage({
   error = '',
 }) {
   const activeGrade = onlyGrade ?? grade
-  const activeSem = semester !== undefined ? semester : onlySemester
+  const activeSem = semester != null ? Number(semester) : (onlySemester != null ? Number(onlySemester) : 1)
   const gradeSubjects = SUBJECTS_BY_GRADE[activeGrade] || SUBJECTS_BY_GRADE[1]
 
   const [innerSubject, setInnerSubject] = useState(subject || gradeSubjects[0])
@@ -126,22 +126,8 @@ export default function DailyPage({
         </section>
 
         <section className="sel">
-          {showSemesterRow && (
-            <div className="sel-row">
-              <span className="lbl">학기</span>
-              <div className="seg" role="group" aria-label="학기 선택">
-                <button type="button" aria-pressed={activeSem === null} onClick={() => onSemester(null)}>전체</button>
-                {[1, 2].map((s) => (
-                  <button type="button" key={s} aria-pressed={activeSem === s} onClick={() => onSemester(s)}>
-                    {s}학기
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
           <div className="sel-row">
-            {/* <span className="lbl">과목</span> */}
+            <span className="lbl">과목</span>
             <div className="subject-pills" role="group" aria-label="과목 선택">
               {gradeSubjects.map((subjName) => (
                 <button
@@ -156,6 +142,19 @@ export default function DailyPage({
               ))}
             </div>
           </div>
+
+          {showSemesterRow && (
+            <div className="sel-row">
+              <span className="lbl">학기</span>
+              <div className="seg" role="group" aria-label="학기 선택">
+                {[1, 2].map((s) => (
+                  <button type="button" key={s} aria-pressed={activeSem === s} onClick={() => onSemester(s)}>
+                    {s}학기
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <label className="field">
             단원 선택
