@@ -135,6 +135,7 @@ export default function App() {
         ? { grade: assignedGrade, semester: null, unitName: '', subject: defaultSubject(assignedGrade) }
         : null
     const a = { user, settings: nextSettings, ...verifiedSession }
+    try { window.localStorage.removeItem(`study:last-activity:${session.user.id}`) } catch { /* 저장소 사용이 제한된 환경은 무시 */ }
     setRecords(loadUser(KEYS.records, session.user.id, []))
     setNotes(loadUser(KEYS.notes, session.user.id, []))
     setDaily(loadUser(KEYS.daily, session.user.id, {}))
@@ -167,6 +168,7 @@ export default function App() {
   }
   const logout = async () => {
     const accessToken = auth?.access_token
+    try { window.localStorage.removeItem(`study:last-activity:${auth?.user?.id || 'session'}`) } catch { /* 저장소 사용이 제한된 환경은 무시 */ }
     // 화면과 로컬 세션을 먼저 정리해 서버 응답 지연이 로그아웃을 막지 않게 합니다.
     setAuth(null)
     save(KEYS.auth, null)
