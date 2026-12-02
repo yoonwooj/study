@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { todayLabel, ymd } from '../lib/date.js'
 import { SUBJECT_THEME } from '../lib/theme.js'
+import { fetchStudentLearningCatalog } from '../lib/supabase.js'
 
 const DAILY_N = 20
 
@@ -23,6 +24,7 @@ const SUBJECT_TO_CODE = {
 
 export default function DailyPage({
   grade,
+  accessToken,
   subject,
   onSubject,
   semester = null,
@@ -41,6 +43,11 @@ export default function DailyPage({
   const gradeSubjects = SUBJECTS_BY_GRADE[activeGrade] || SUBJECTS_BY_GRADE[1]
 
   const [innerSubject, setInnerSubject] = useState(subject || gradeSubjects[0])
+  const [catalogUnits, setCatalogUnits] = useState([])
+  const [catalogLoading, setCatalogLoading] = useState(false)
+  const [selectedUnitId, setSelectedUnitId] = useState('')
+  const [selectedTopic, setSelectedTopic] = useState('')
+  const [catalogError, setCatalogError] = useState('')
   const activeSubject = subject && gradeSubjects.includes(subject)
     ? subject
     : gradeSubjects.includes(innerSubject)
@@ -59,6 +66,38 @@ export default function DailyPage({
     setInnerSubject(subjName)
     if (onSubject) onSubject(subjName)
   }
+
+  useEffect(() => {
+    let alive = true
+    setCatalogLoading(true)
+    setCatalogError('')
+    setCatalogUnits([])
+    setSelectedUnitId('')
+    setSelectedTopic('')
+    if (!accessToken) {
+      setCatalogLoading(false)
+      return () => { alive = false }
+    }
+    fetchStudentLearningCatalog(accessToken, {
+      grade: activeGrade,
+      semester: activeSem,
+      subject: activeSubject,
+    }).then((result) => {
+      if (!alive) return
+      const rows = Array.isArray(result.units) ? result.units : []
+      setCatalogUnits(rows)
+    }).catch((error) => {
+      if (alive) setCatalogError(error.message || '단원 목록을 불러오지 못했습니다.')
+    }).finally(() => {
+      if (alive) setCatalogLoading(false)
+    })
+    return () => { alive = false }
+  }, [accessToken, activeGrade, activeSem, activeSubject])
+
+  const selectedUnit = catalogUnits.find((unit) => String(unit.id) === String(selectedUnitId))
+  const topics = (selectedUnit?.detailed_topics || [])
+    .map((topic) => topic.topic_title)
+    .filter(Boolean)
 
   const today = ymd()
   const recKey = activeSem
@@ -116,18 +155,50 @@ export default function DailyPage({
               </div>
             </div>
           )}
+          <label className="field">
+            단원 선택
+            <select
+              value={selectedUnitId}
+              onChange={(event) => {
+                setSelectedUnitId(event.target.value)
+                setSelectedTopic('')
+              }}
+              disabled={catalogLoading || catalogUnits.length === 0}
+            >
+              <option value="">{catalogLoading ? '단원 목록 불러오는 중…' : '단원을 선택해 주세요'}</option>
+              {catalogUnits.map((unit) => (
+                <option key={unit.id} value={unit.id}>{unit.unit_number}. {unit.unit_name}</option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            세부 학습 주제(장) 선택
+            <select
+              value={selectedTopic}
+              onChange={(event) => setSelectedTopic(event.target.value)}
+              disabled={!selectedUnit || topics.length === 0}
+            >
+              <option value="">주제를 선택해 주세요</option>
+              {topics.map((topic, index) => <option key={index} value={topic}>{topic}</option>)}
+            </select>
+          </label>
+          {catalogLoading && <p className="sub">선택한 과목의 단원과 세부 주제를 불러오고 있어요.</p>}
+          {!catalogLoading && !catalogError && catalogUnits.length === 0 && (
+            <p className="sub">선택한 학기·과목에 현재 배포 가능한 단원이 없습니다.</p>
+          )}
+          {catalogError && <p className="err" role="alert">{catalogError}</p>}
         </section>
 
         <section className="card">
-          <h2>오늘의 {activeSubject} {DAILY_N}문제</h2>
+          <h2>선택한 범위의 {activeSubject} 문제</h2>
           <ul className="ulist">
             <li>
               <span>{activeSubject.slice(0, 1)}</span>
               {activeSubject}
-              <em>{DAILY_N}문제</em>
+              <em>{selectedUnit ? `${selectedUnit.unit_number}단원` : '단원 미선택'}</em>
             </li>
           </ul>
-          <p className="sub">날짜가 바뀌면 새 문제가 나와요. 틀린 문제는 오답노트에 모여요.</p>
+          <p className="sub">{selectedUnit ? selectedUnit.unit_name : '단원'}{selectedTopic ? ` · ${selectedTopic}` : ''} 범위의 문제를 출제합니다. 틀린 문제는 오답노트에 모여요.</p>
           {rec && <p className="best">🏅 오늘 최고 점수 {rec.score}/{rec.total}</p>}
           {error && <p className="err" role="alert">{error}</p>}
         </section>
@@ -138,12 +209,10 @@ export default function DailyPage({
           <button
             type="button"
             className="btn block"
-            disabled={loading}
-            onClick={() => onStart(activeGrade, activeSem, activeSubject, unitName)}
+            disabled={loading || catalogLoading || !selectedUnitId || !selectedTopic}
+            onClick={() => onStart(activeGrade, activeSem, activeSubject, selectedUnitId, selectedTopic, selectedUnit?.unit_name || '')}
           >
-            {loading ? '문제 준비 중…' : rec
-              ? `다시 풀기 (${DAILY_N}문제)`
-              : `오늘의 학습 시작 (${DAILY_N}문제)`}
+            {loading ? '문제 준비 중…' : '선택한 단원·주제로 문제 풀기'}
           </button>
         </div>
       </div>
