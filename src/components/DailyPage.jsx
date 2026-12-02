@@ -98,6 +98,7 @@ export default function DailyPage({
   const topics = (selectedUnit?.detailed_topics || [])
     .map((topic) => topic.topic_title)
     .filter(Boolean)
+  const selectableTopics = topics.length ? topics : (selectedUnit ? [selectedUnit.unit_name] : [])
 
   const today = ymd()
   const recKey = activeSem
