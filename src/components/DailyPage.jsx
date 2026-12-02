@@ -126,6 +126,20 @@ export default function DailyPage({
         </section>
 
         <section className="sel">
+          {showSemesterRow && (
+            <div className="sel-row">
+              <span className="lbl">학기</span>
+              <div className="seg" role="group" aria-label="학기 선택">
+                <button type="button" aria-pressed={activeSem === null} onClick={() => onSemester(null)}>전체</button>
+                {[1, 2].map((s) => (
+                  <button type="button" key={s} aria-pressed={activeSem === s} onClick={() => onSemester(s)}>
+                    {s}학기
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="sel-row">
             {/* <span className="lbl">과목</span> */}
             <div className="subject-pills" role="group" aria-label="과목 선택">
@@ -143,19 +157,6 @@ export default function DailyPage({
             </div>
           </div>
 
-          {showSemesterRow && (
-            <div className="sel-row">
-              <span className="lbl">학기</span>
-              <div className="seg" role="group" aria-label="학기 선택">
-                <button type="button" aria-pressed={activeSem === null} onClick={() => onSemester(null)}>전체</button>
-                {[1, 2].map((s) => (
-                  <button type="button" key={s} aria-pressed={activeSem === s} onClick={() => onSemester(s)}>
-                    {s}학기
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
           <label className="field">
             단원 선택
             <select
