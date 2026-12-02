@@ -550,8 +550,62 @@ export default function App() {
     }
     return setRun({ ...run, finished: true, saved })
   }
-  const quit = () => {
-    if (window.confirm('풀이를 그만할까요? (점수는 저장되지 않아요)')) setRun(null)
+  const quit = () => setRun(null)
+
+  const savePartialAndQuit = () => {
+    if (!run) return
+    const answeredCount = run.i + (run.ok !== null ? 1 : 0)
+    if (answeredCount <= 0) return
+
+    const partialRun = {
+      ...run,
+      qs: run.qs.slice(0, answeredCount),
+      finished: true,
+      partial: true,
+      saved: false,
+    }
+    const canSave = !run.retry && run.kind !== 'note' && !run.previewOnly
+    if (canSave) {
+      const isDaily = run.kind === 'daily'
+      const activeSem = isDaily ? (run.dsem ?? 0) : sem
+      const recordSubject = isDaily
+        ? (SUBJECT_CODE_BY_NAME[run.dsubject] || subj)
+        : subj
+      const resultRecords = [
+        ...records,
+        {
+          subj: recordSubject,
+          g: isDaily ? run.dgrade : grade,
+          s: activeSem,
+          ed,
+          kind: run.kind,
+          label: run.label,
+          score: run.score,
+          total: answeredCount,
+          at: Date.now(),
+        },
+      ]
+      setRecords(resultRecords)
+      saveUser(KEYS.records, auth?.user?.id, resultRecords)
+      partialRun.saved = true
+
+      if (isDaily) {
+        const subjectName = run.dsubject || dailySubject
+        const key = activeSem
+          ? `${ymd()}|${run.dgrade}|${activeSem}|${subjectName}`
+          : `${ymd()}|${run.dgrade}|${subjectName}`
+        const nextDaily = {
+          ...daily,
+          [key]: {
+            score: Math.max(daily[key] ? daily[key].score : 0, run.score),
+            total: answeredCount,
+          },
+        }
+        setDaily(nextDaily)
+        saveUser(KEYS.daily, auth?.user?.id, nextDaily)
+      }
+    }
+    setRun(partialRun)
   }
   const clearAll = () => {
     if (window.confirm('저장된 점수 기록을 모두 지울까요?')) {
@@ -601,6 +655,7 @@ export default function App() {
         onSubmit={submit}
         onNext={next}
         onQuit={quit}
+        onQuitSave={savePartialAndQuit}
         submitting={submitting}
         submitError={submitError}
       />
