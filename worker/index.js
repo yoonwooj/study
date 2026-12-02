@@ -72,6 +72,8 @@ async function startQuiz(body, user, env) {
   const requestedSubject = String(body.subject || "").trim();
   const subject = requestedSubject === "바른생활" ? "통합" : requestedSubject;
   const unitName = String(body.unitName || "").trim();
+  const requestedUnitId = body.unitId == null || body.unitId === "" ? null : Number(body.unitId);
+  const topicName = String(body.topicName || "").trim();
   // Explicit preview mode always uses the prepared grade 3, semester 2 sample set,
   // regardless of the student's saved semester preference.
   const previewMode = body.preview === true && grade === 3 &&
@@ -110,14 +112,24 @@ async function startQuiz(body, user, env) {
   }
 
   let selectedUnits = units;
-  if (unitName) {
-    const matching = units.filter((unit) => unit.unit_name.includes(unitName));
-    if (matching.length) selectedUnits = matching;
+  if (requestedUnitId != null) {
+    selectedUnits = units.filter((unit) => Number(unit.id) === requestedUnitId);
+    if (!selectedUnits.length) return json({ error: "선택한 단원이 현재 학습 가능한 단원이 아닙니다." }, 400);
+  } else if (unitName) {
+    selectedUnits = units.filter((unit) => unit.unit_name === unitName);
+  }
+  if (topicName && requestedUnitId == null) {
+    return json({ error: "세부 주제를 선택하려면 단원을 먼저 선택해 주세요." }, 400);
+  }
+  if (topicName) {
+    const topicRows = await supabase(env, `textbook_units?select=id,detailed_topics&id=eq.${requestedUnitId}&limit=1`);
+    const allowedTopics = (topicRows?.[0]?.detailed_topics || []).map((topic) => topic.topic_title);
+    if (!allowedTopics.includes(topicName)) return json({ error: "선택한 세부 주제가 해당 단원에 없습니다." }, 400);
   }
   const unitIds = selectedUnits.map((unit) => unit.id);
-  const pool = await supabase(env, "rpc/get_latest_student_quiz_questions", {
+  const pool = await supabase(env, "rpc/get_latest_student_quiz_questions_by_topic", {
     method: "POST",
-    body: JSON.stringify({ p_unit_ids: unitIds }),
+    body: JSON.stringify({ p_unit_ids: unitIds, p_topic_name: topicName || null }),
   });
   const valid = (pool || []).filter((row) =>
     typeof row.question === "string" && Array.isArray(row.options) &&
@@ -125,9 +137,11 @@ async function startQuiz(body, user, env) {
   const minimumQuestions = previewMode ? 1 : 20;
   const questionLimit = previewMode ? 1 : 20;
   if (valid.length < minimumQuestions) {
-    return json({ error: previewMode
-      ? `현재 ${grade}학년 ${subject} 미리보기 문제가 없습니다.`
-      : `현재 ${grade}학년 ${subject}에 배포된 문제가 ${valid.length}개입니다. 20문제 세트가 준비되면 학습할 수 있습니다.` }, 409);
+    return json({ error: topicName
+      ? `선택한 주제 '${topicName}'의 문제가 아직 준비되지 않았습니다. 해당 주제의 문제 배포 후 이용해 주세요.`
+      : previewMode
+        ? `현재 ${grade}학년 ${subject} 미리보기 문제가 없습니다.`
+        : `현재 ${grade}학년 ${subject}에 배포된 문제가 ${valid.length}개입니다. 20문제 세트가 준비되면 학습할 수 있습니다.` }, 409);
   }
 
   const unitNameById = new Map(selectedUnits.map((unit) => [String(unit.id), unit.unit_name]));
@@ -215,12 +229,15 @@ async function createQuestions(unit, env) {
       type: "object", additionalProperties: false,
       properties: {
         question: { type: "string" },
+        topic_name: { type: "string", enum: (unit.detailed_topics || []).map((topic) => topic.topic_title).filter(Boolean).length
+          ? (unit.detailed_topics || []).map((topic) => topic.topic_title).filter(Boolean)
+          : [unit.unit_name] },
         options: { type: "array", items: { type: "string" } },
         answer: { type: "string" },
         explanation: { type: "string" },
         difficulty: { type: "string", enum: ["쉬움", "보통", "어려움"] },
       },
-      required: ["question", "options", "answer", "explanation", "difficulty"],
+      required: ["question", "topic_name", "options", "answer", "explanation", "difficulty"],
     } } },
     required: ["questions"],
   };
@@ -238,6 +255,8 @@ async function createQuestions(unit, env) {
 과목: ${unit.subject}
 출판사: ${unit.publisher}
 단원: ${unit.unit_number}. ${unit.unit_name}
+세부 학습 주제: ${(unit.detailed_topics || []).map((topic) => topic.topic_title).filter(Boolean).join(" / ") || unit.unit_name}
+각 문제는 실제로 다루는 세부 학습 주제 하나를 topic_name으로 반드시 지정한다. topic_name은 위 목록의 제목과 정확히 일치해야 한다.
 검증 상태: ${unit.verification_status || "미기재"}
 확인된 학습 정보: ${unit.learning_goal || "세부 학습 정보 미확인"}
 출처 메모: ${unit.source_note || "추가 출처 메모 없음"}`;
@@ -256,6 +275,7 @@ async function createQuestions(unit, env) {
   const parsed = JSON.parse(outputText(payload));
   const questions = (parsed.questions || []).filter((q) =>
     typeof q.question === "string" && q.question.trim() &&
+    typeof q.topic_name === "string" && q.topic_name.trim() &&
     Array.isArray(q.options) && q.options.length === 4 &&
     q.options.every((option) => typeof option === "string" && option.trim()) &&
     new Set(q.options).size === 4 && q.options.includes(q.answer) &&
@@ -283,7 +303,7 @@ async function generateDaily(env) {
   const ids = [...new Set((targets || []).map((target) => target.unit_id))];
   if (!ids.length) return { status: "skipped", reason: "no_active_targets", generation_date: date };
   const allUnits = await supabase(env,
-    `textbook_units?select=id,grade,semester,subject,publisher,unit_number,unit_name,learning_goal,verification_status,source_note&id=in.(${ids.join(",")})&order=grade.asc,semester.asc,subject.asc,unit_number.asc`);
+    `textbook_units?select=id,grade,semester,subject,publisher,unit_number,unit_name,learning_goal,verification_status,source_note,detailed_topics&id=in.(${ids.join(",")})&order=grade.asc,semester.asc,subject.asc,unit_number.asc`);
   // Safety gate: only units explicitly verified against the original textbook table of contents may generate questions.
   // Current catalog records are unverified, so generation safely skips them until verification_status is set to "verified".
   const semesterTwoUnits = (allUnits || []).filter((unit) =>
@@ -334,7 +354,7 @@ async function generateDaily(env) {
       try {
         const questions = await createQuestions(unit, env);
         const rows = questions.map((q) => ({
-          unit_id: unit.id, question: q.question, question_type: "객관식",
+          unit_id: unit.id, question: q.question, question_type: "객관식", topic_name: q.topic_name,
           options: q.options, answer: q.answer, explanation: q.explanation,
           difficulty: q.difficulty, generation_run_id: run.id,
         }));
