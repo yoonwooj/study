@@ -118,7 +118,7 @@ export default function DailyPage({
       <main className="page">
         <section className="hero">
           <small>{todayLabel()}</small>
-          <b>⭐ 오늘의 학습 · {activeGrade}학년{activeSem ? ` ${activeSem}학기` : ''} · {activeSubject}</b>
+          <b>⭐ 오늘의 학습 · {activeGrade}학년{activeSem ? ` ${activeSem}학기` : ''} · {activeSubject}{selectedUnit ? ` · ${selectedUnit.unit_name}` : ''}{selectedTopic ? ` · ${selectedTopic}` : ''}</b>
         </section>
 
         <section className="card streak">
@@ -199,7 +199,7 @@ export default function DailyPage({
               <em>{selectedUnit ? `${selectedUnit.unit_number}단원` : '단원 미선택'}</em>
             </li>
           </ul>
-          <p className="sub">{selectedUnit ? selectedUnit.unit_name : '단원'}{selectedTopic ? ` · ${selectedTopic}` : ''} 범위의 문제를 출제합니다. 틀린 문제는 오답노트에 모여요.</p>
+          <p className="sub">{selectedUnit ? selectedUnit.unit_name : '단원'}{selectedTopic ? ` · ${selectedTopic}` : ''}에 등록된 문제만 출제합니다. 주제별 준비된 문제 수에 따라 20개보다 적을 수 있어요. 틀린 문제는 오답노트에 모여요.</p>
           {rec && <p className="best">🏅 오늘 최고 점수 {rec.score}/{rec.total}</p>}
           {error && <p className="err" role="alert">{error}</p>}
         </section>
