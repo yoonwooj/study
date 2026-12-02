@@ -176,10 +176,10 @@ export default function DailyPage({
             <select
               value={selectedTopic}
               onChange={(event) => setSelectedTopic(event.target.value)}
-              disabled={!selectedUnit || topics.length === 0}
+              disabled={!selectedUnit || selectableTopics.length === 0}
             >
               <option value="">주제를 선택해 주세요</option>
-              {topics.map((topic, index) => <option key={index} value={topic}>{topic}</option>)}
+              {selectableTopics.map((topic, index) => <option key={index} value={topic}>{topic}</option>)}
             </select>
           </label>
           {catalogLoading && <p className="sub">선택한 과목의 단원과 세부 주제를 불러오고 있어요.</p>}
