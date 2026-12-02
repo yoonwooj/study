@@ -159,6 +159,11 @@ async function startQuiz(body, user, env) {
     if (!allowedTopics.includes(topicName)) return json({ error: "선택한 세부 주제가 해당 단원에 없습니다." }, 400);
   }
   const unitIds = selectedUnits.map((unit) => unit.id);
+  // Read only this student's answer history for the selected units. The service key
+  // remains inside the Worker; the browser never receives another student's history.
+  const historyRows = await supabase(env,
+    `student_question_history?select=question_id&user_id=eq.${user.id}&unit_id=in.(${unitIds.join(",")})`);
+  const seenQuestionIds = new Set((historyRows || []).map((row) => String(row.question_id)));
   const isValidQuestion = (row) => {
     if (typeof row.question !== "string" || !row.question.trim()) return false;
     if (["객관식", "multiple_choice"].includes(row.question_type)) {
@@ -197,12 +202,21 @@ async function startQuiz(body, user, env) {
   }
 
   const unitNameById = new Map(selectedUnits.map((unit) => [String(unit.id), unit.unit_name]));
-  const picked = shuffle(valid).slice(0, questionLimit).map((row) => {
+  // Prefer never-answered questions. If the remaining fresh pool is smaller than
+  // the requested set, fill the rest from previously answered questions without
+  // duplicating a question inside this quiz.
+  const unseen = valid.filter((row) => !seenQuestionIds.has(String(row.id)));
+  const seen = valid.filter((row) => seenQuestionIds.has(String(row.id)));
+  const freshPicked = shuffle(unseen).slice(0, questionLimit);
+  const repeatCount = Math.max(0, questionLimit - freshPicked.length);
+  const pickedRows = [...freshPicked, ...shuffle(seen).slice(0, repeatCount)];
+  const picked = pickedRows.map((row) => {
     const isChoice = ["객관식", "multiple_choice"].includes(row.question_type);
     const isOx = row.question_type === "OX";
     const options = isChoice ? shuffle(row.options) : isOx ? ["O", "X"] : undefined;
     return {
       id: String(row.id),
+      _unit_id: Number(row.unit_id),
       t: isChoice ? "c" : isOx ? "ox" : "s",
       q: row.question,
       ...(options ? { o: options } : {}),
@@ -224,7 +238,7 @@ async function startQuiz(body, user, env) {
   if (!session?.id) return json({ error: "학습 세션을 만들지 못했습니다." }, 500);
   return json({
     session_id: session.id,
-    questions: picked.map(({ a, e, ...question }) => question),
+    questions: picked.map(({ a, e, _unit_id, ...question }) => question),
   });
 }
 
