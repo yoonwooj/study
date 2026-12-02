@@ -127,7 +127,7 @@ export default function DailyPage({
 
         <section className="sel">
           <div className="sel-row">
-            <span className="lbl">과목</span>
+            {/* <span className="lbl">과목</span> */}
             <div className="subject-pills" role="group" aria-label="과목 선택">
               {gradeSubjects.map((subjName) => (
                 <button
@@ -145,7 +145,7 @@ export default function DailyPage({
 
           {showSemesterRow && (
             <div className="sel-row">
-              <span className="lbl">학기</span>
+              {/* <span className="lbl">학기</span> */}
               <div className="seg" role="group" aria-label="학기 선택">
                 {[1, 2].map((s) => (
                   <button type="button" key={s} aria-pressed={activeSem === s} onClick={() => onSemester(s)}>
@@ -157,7 +157,7 @@ export default function DailyPage({
           )}
 
           <label className="field">
-            단원 선택
+            {/* 단원 선택 */}
             <select
               value={selectedUnitId}
               onChange={(event) => {
@@ -173,7 +173,7 @@ export default function DailyPage({
             </select>
           </label>
           <label className="field">
-            세부 학습 주제(장) 선택
+            {/* 세부 학습 주제(장) 선택 */}
             <select
               value={selectedTopic}
               onChange={(event) => setSelectedTopic(event.target.value)}
