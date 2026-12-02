@@ -120,7 +120,9 @@ export default function App() {
     setSubj(code)
     setCatSubject(code)
   }
-  const name = auth ? (typeof auth.user === 'string' ? auth.user : auth.user?.email || '') : ''
+  const name = auth
+    ? (auth.profile?.student_name || auth.user?.user_metadata?.student_name || (typeof auth.user === 'string' ? auth.user : auth.user?.email) || '')
+    : ''
   const handleLogin = async ({ user, settings, session }) => {
     const verifiedSession = session
     const assignedGrade = Number(verifiedSession?.profile?.grade || verifiedSession?.user?.user_metadata?.grade) || null
