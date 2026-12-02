@@ -414,7 +414,7 @@ export default function App() {
           ],
         },
       }
-      if (previewRequested && activeGrade === 3 && previewSamples[subjName]) {
+      if (previewRequested && !unitId && activeGrade === 3 && previewSamples[subjName]) {
         const sample = previewSamples[subjName]
         const questions = sample.questions.map((item) =>
           item.t === 'c' ? prep(item, sample.unit) : { ...item, unit: sample.unit }
