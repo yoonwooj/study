@@ -324,7 +324,7 @@ export default function App() {
       ...extra,
     })
   }
-  const startDaily = async (g, s = dailySem, subjName = dailySubject, uName = dailyUnitName) => {
+  const startDaily = async (g, s = dailySem, subjName = dailySubject, unitId = null, topicName = '', selectedUnitName = '') => {
     const activeGrade = Number(auth?.settings?.grade ?? g) || 1
     const activeSem =
       auth?.settings?.semester != null
@@ -332,8 +332,8 @@ export default function App() {
         : s != null
           ? Number(s)
           : null
-    const activeUnit = auth?.settings?.unitName ?? uName ?? ''
-    const label = `${activeGrade}학년${activeSem ? ` ${activeSem}학기` : ''}${activeUnit ? ` · ${activeUnit}` : subjName ? ` · ${subjName}` : ''}`
+    const activeUnit = selectedUnitName || auth?.settings?.unitName || dailyUnitName || ''
+    const label = `${activeGrade}학년${activeSem ? ` ${activeSem}학기` : ''} · ${subjName || ''}${activeUnit ? ` · ${activeUnit}` : ''}${topicName ? ` · ${topicName}` : ''}`
     setQuizLoading(true)
     setQuizError('')
     try {
@@ -426,10 +426,10 @@ export default function App() {
         return
       }
       const result = await startStudentDailyQuiz(auth.access_token, {
-        grade: activeGrade, semester: activeSem, subject: subjName, unitName: activeUnit,
+        grade: activeGrade, semester: activeSem, subject: subjName, unitName: activeUnit, unitId, topicName,
       })
       begin(result.questions, label, 'daily', false, {
-        dgrade: activeGrade, dsem: activeSem, dsubject: subjName, dunitName: activeUnit,
+        dgrade: activeGrade, dsem: activeSem, dsubject: subjName, dunitName: activeUnit, dtopicName: topicName,
         serverBacked: true, serverSessionId: result.session_id,
       })
     } catch (error) {
@@ -654,6 +654,7 @@ export default function App() {
       {showDaily && (
         <DailyPage
           grade={dailyGrade}
+          accessToken={auth.access_token}
           subject={dailySubject}
           onSubject={handleDailySubject}
           onGrade={(g) => {
