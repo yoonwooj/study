@@ -98,7 +98,7 @@ export default function DailyPage({
   const topics = (selectedUnit?.detailed_topics || [])
     .map((topic) => topic.topic_title)
     .filter(Boolean)
-  const selectableTopics = topics.length ? topics : (selectedUnit ? [selectedUnit.unit_name] : [])
+  const selectableTopics = topics
 
   const today = ymd()
   const recKey = activeSem
@@ -183,6 +183,7 @@ export default function DailyPage({
               {selectableTopics.map((topic, index) => <option key={index} value={topic}>{topic}</option>)}
             </select>
           </label>
+          {selectedUnit && selectableTopics.length === 0 && <p className="sub">이 단원에는 선택할 수 있는 세부 학습 주제(장)가 아직 등록되지 않았습니다.</p>}
           {catalogLoading && <p className="sub">선택한 과목의 단원과 세부 주제를 불러오고 있어요.</p>}
           {!catalogLoading && !catalogError && catalogUnits.length === 0 && (
             <p className="sub">선택한 학기·과목에 현재 배포 가능한 단원이 없습니다.</p>
@@ -203,10 +204,13 @@ export default function DailyPage({
           <button
             type="button"
             className="btn block"
-            disabled={loading || catalogLoading || !selectedUnitId}
-            onClick={() => onStart(activeGrade, activeSem, activeSubject, selectedUnitId, selectedTopic, selectedUnit?.unit_name || '')}
+            disabled={loading || catalogLoading || !selectedUnitId || !selectedTopic}
+            onClick={() => {
+              if (!selectedUnitId || !selectedTopic) return
+              onStart(activeGrade, activeSem, activeSubject, selectedUnitId, selectedTopic, selectedUnit?.unit_name || '')
+            }}
           >
-            {loading ? '문제 준비 중…' : '선택한 단원 문제 풀기'}
+            {loading ? '문제 준비 중…' : '선택한 장 문제 풀기'}
           </button>
         </div>
       </div>
