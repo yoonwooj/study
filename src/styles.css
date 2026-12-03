@@ -981,3 +981,7 @@ textarea:focus-visible){
   .learning-range-backdrop{align-items:center;justify-items:center;padding:10px}
   .learning-range-dialog{max-height:88dvh;padding:20px 16px;border-radius:20px}
 }
+
+.learning-range-notice{margin:0;padding:11px 12px;border-radius:10px;background:var(--soft);color:var(--pri-text,var(--pri));font-size:.84rem;line-height:1.55;font-weight:650}
+.learning-range-subjects{justify-content:flex-start;gap:8px}
+.learning-range-subjects button{flex:1 1 0;width:auto;min-width:0}
