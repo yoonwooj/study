@@ -220,7 +220,7 @@ export default function DailyPage({
                     }}
                     disabled={catalogLoading || catalogUnits.length === 0}
                   >
-                    <option value="">{catalogLoading ? '단원 목록 불러오는 중…' : '단원을 선택해 주세요'}</option>
+                    <option value="">단원을 선택해 주세요</option>
                     {catalogUnits.map((unit) => (
                       <option key={unit.id} value={unit.id}>{unit.unit_number}. {unit.unit_name}</option>
                     ))}
@@ -238,7 +238,6 @@ export default function DailyPage({
                   </select>
                 </label>
                 {selectedUnit && selectableTopics.length === 0 && <p className="sub">이 단원에는 선택할 수 있는 세부 학습 주제(장)가 아직 등록되지 않았습니다.</p>}
-                {catalogLoading && <p className="sub">선택한 학기·과목의 단원과 장을 불러오고 있어요.</p>}
                 {catalogError && <p className="err" role="alert">{catalogError}</p>}
                 <button
                   type="button"
