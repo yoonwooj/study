@@ -101,7 +101,7 @@ export default function DailyPage({
       if (alive) setCatalogLoading(false)
     })
     return () => { alive = false }
-  }, [accessToken, activeGrade, activeSem, activeSubject, activeCatalogKey, catalogByKey])
+  }, [accessToken, activeGrade, activeSem, activeSubject, activeCatalogKey, catalogByKey[activeCatalogKey]])
 
   const openRangePicker = () => {
     setShowRangePicker(true)
