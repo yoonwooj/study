@@ -47,6 +47,7 @@ export default function DailyPage({
   const [catalogLoading, setCatalogLoading] = useState(false)
   const [selectedUnitId, setSelectedUnitId] = useState('')
   const [selectedTopic, setSelectedTopic] = useState('')
+  const [showRangePicker, setShowRangePicker] = useState(false)
   const [catalogError, setCatalogError] = useState('')
   const activeSubject = subject && gradeSubjects.includes(subject)
     ? subject
@@ -143,49 +144,88 @@ export default function DailyPage({
             </div>
           </div>
 
-          {showSemesterRow && (
-            <div className="sel-row">
-              {/* <span className="lbl">학기</span> */}
-              <div className="seg" role="group" aria-label="학기 선택">
-                {[1, 2].map((s) => (
-                  <button type="button" key={s} aria-pressed={activeSem === s} onClick={() => onSemester(s)}>
-                    {s}학기
-                  </button>
-                ))}
-              </div>
+          <button
+            type="button"
+            className="learning-range-trigger"
+            onClick={() => setShowRangePicker(true)}
+            aria-haspopup="dialog"
+            aria-expanded={showRangePicker}
+          >
+            <span>
+              <small>학습 범위</small>
+              <strong>{activeSem ? `${activeSem}학기` : '학기 선택'} · {selectedUnit ? selectedUnit.unit_name : '단원 선택'} · {selectedTopic || '장 선택'}</strong>
+            </span>
+            <span className="learning-range-edit">변경 <b aria-hidden="true">⌄</b></span>
+          </button>
+
+          {showRangePicker && (
+            <div className="learning-range-backdrop" role="presentation" onMouseDown={(event) => {
+              if (event.target === event.currentTarget) setShowRangePicker(false)
+            }}>
+              <section className="learning-range-dialog" role="dialog" aria-modal="true" aria-labelledby="learning-range-title">
+                <div className="learning-range-heading">
+                  <div>
+                    <small>학습 범위 설정</small>
+                    <h2 id="learning-range-title">학기 · 단원 · 장 선택</h2>
+                  </div>
+                  <button type="button" className="learning-range-close" onClick={() => setShowRangePicker(false)} aria-label="닫기">×</button>
+                </div>
+                {showSemesterRow && (
+                  <div className="learning-range-field">
+                    <span>학기</span>
+                    <div className="seg" role="group" aria-label="학기 선택">
+                      {[1, 2].map((s) => (
+                        <button type="button" key={s} aria-pressed={activeSem === s} onClick={() => onSemester(s)}>
+                          {s}학기
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <label className="learning-range-field">
+                  <span>단원</span>
+                  <select
+                    value={selectedUnitId}
+                    onChange={(event) => {
+                      setSelectedUnitId(event.target.value)
+                      setSelectedTopic('')
+                    }}
+                    disabled={catalogLoading || catalogUnits.length === 0}
+                  >
+                    <option value="">{catalogLoading ? '단원 목록 불러오는 중…' : '단원을 선택해 주세요'}</option>
+                    {catalogUnits.map((unit) => (
+                      <option key={unit.id} value={unit.id}>{unit.unit_number}. {unit.unit_name}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="learning-range-field">
+                  <span>장</span>
+                  <select
+                    value={selectedTopic}
+                    onChange={(event) => setSelectedTopic(event.target.value)}
+                    disabled={!selectedUnit || selectableTopics.length === 0}
+                  >
+                    <option value="">장을 선택해 주세요</option>
+                    {selectableTopics.map((topic, index) => <option key={index} value={topic}>{topic}</option>)}
+                  </select>
+                </label>
+                {selectedUnit && selectableTopics.length === 0 && <p className="sub">이 단원에는 선택할 수 있는 세부 학습 주제(장)가 아직 등록되지 않았습니다.</p>}
+                {catalogLoading && <p className="sub">선택한 학기·과목의 단원과 장을 불러오고 있어요.</p>}
+                {catalogError && <p className="err" role="alert">{catalogError}</p>}
+                <button
+                  type="button"
+                  className="btn block"
+                  disabled={catalogLoading || !selectedUnitId || !selectedTopic}
+                  onClick={() => setShowRangePicker(false)}
+                >
+                  선택 완료
+                </button>
+              </section>
             </div>
           )}
-
-          <label className="field">
-            {/* 단원 선택 */}
-            <select
-              value={selectedUnitId}
-              onChange={(event) => {
-                setSelectedUnitId(event.target.value)
-                setSelectedTopic('')
-              }}
-              disabled={catalogLoading || catalogUnits.length === 0}
-            >
-              <option value="">{catalogLoading ? '단원 목록 불러오는 중…' : '단원을 선택해 주세요'}</option>
-              {catalogUnits.map((unit) => (
-                <option key={unit.id} value={unit.id}>{unit.unit_number}. {unit.unit_name}</option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            {/* 세부 학습 주제(장) 선택 */}
-            <select
-              value={selectedTopic}
-              onChange={(event) => setSelectedTopic(event.target.value)}
-              disabled={!selectedUnit || selectableTopics.length === 0}
-            >
-              <option value="">주제를 선택해 주세요</option>
-              {selectableTopics.map((topic, index) => <option key={index} value={topic}>{topic}</option>)}
-            </select>
-          </label>
           {selectedUnit && selectableTopics.length === 0 && <p className="sub">이 단원에는 선택할 수 있는 세부 학습 주제(장)가 아직 등록되지 않았습니다.</p>}
-          {catalogLoading && <p className="sub">선택한 과목의 단원과 세부 주제를 불러오고 있어요.</p>}
-          {!catalogLoading && !catalogError && catalogUnits.length === 0 && (
+
+          {!showRangePicker && !catalogLoading && !catalogError && catalogUnits.length === 0 && (
             <p className="sub">선택한 학기·과목에 현재 배포 가능한 단원이 없습니다.</p>
           )}
           {catalogError && <p className="err" role="alert">{catalogError}</p>}
