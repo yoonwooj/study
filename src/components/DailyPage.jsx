@@ -43,7 +43,7 @@ export default function DailyPage({
   const gradeSubjects = SUBJECTS_BY_GRADE[activeGrade] || SUBJECTS_BY_GRADE[1]
 
   const [innerSubject, setInnerSubject] = useState(subject || gradeSubjects[0])
-  const [catalogUnits, setCatalogUnits] = useState([])
+  const [catalogByKey, setCatalogByKey] = useState({})
   const [catalogLoading, setCatalogLoading] = useState(false)
   const [rangeConfigs, setRangeConfigs] = useState({})
   const [showRangePicker, setShowRangePicker] = useState(false)
@@ -70,11 +70,20 @@ export default function DailyPage({
     if (onSubject) onSubject(subjName)
   }
 
+  const catalogKey = (subjName) => `${activeGrade}|${activeSem}|${subjName}`
+  const activeCatalogKey = catalogKey(activeSubject)
+  const catalogUnits = catalogByKey[activeCatalogKey] || []
+
   useEffect(() => {
     let alive = true
+    const key = activeCatalogKey
+    if (catalogByKey[key]) {
+      setCatalogLoading(false)
+      setCatalogError('')
+      return () => { alive = false }
+    }
     setCatalogLoading(true)
     setCatalogError('')
-    setCatalogUnits([])
     if (!accessToken) {
       setCatalogLoading(false)
       return () => { alive = false }
@@ -85,15 +94,32 @@ export default function DailyPage({
       subject: activeSubject,
     }).then((result) => {
       if (!alive) return
-      const rows = Array.isArray(result.units) ? result.units : []
-      setCatalogUnits(rows)
+      setCatalogByKey((prev) => ({ ...prev, [key]: Array.isArray(result.units) ? result.units : [] }))
     }).catch((error) => {
       if (alive) setCatalogError(error.message || '단원 목록을 불러오지 못했습니다.')
     }).finally(() => {
       if (alive) setCatalogLoading(false)
     })
     return () => { alive = false }
-  }, [accessToken, activeGrade, activeSem, activeSubject])
+  }, [accessToken, activeGrade, activeSem, activeSubject, activeCatalogKey, catalogByKey])
+
+  const openRangePicker = () => {
+    setShowRangePicker(true)
+    if (!accessToken) return
+    // 팝업을 연 동안 나머지 과목 단원도 미리 받아 과목 이동 시 재요청 대기를 없앤다.
+    gradeSubjects
+      .filter((subjName) => subjName !== activeSubject && !catalogByKey[catalogKey(subjName)])
+      .forEach((subjName) => {
+        const key = catalogKey(subjName)
+        fetchStudentLearningCatalog(accessToken, {
+          grade: activeGrade,
+          semester: activeSem,
+          subject: subjName,
+        }).then((result) => {
+          setCatalogByKey((prev) => ({ ...prev, [key]: Array.isArray(result.units) ? result.units : [] }))
+        }).catch(() => {})
+      })
+  }
 
   const selectedUnit = catalogUnits.find((unit) => String(unit.id) === String(selectedUnitId))
   const topics = (selectedUnit?.detailed_topics || [])
@@ -165,7 +191,7 @@ export default function DailyPage({
           <button
             type="button"
             className="learning-range-trigger"
-            onClick={() => setShowRangePicker(true)}
+            onClick={openRangePicker}
             aria-haspopup="dialog"
             aria-expanded={showRangePicker}
           >
@@ -204,7 +230,7 @@ export default function DailyPage({
                     <span>학기</span>
                     <div className="seg" role="group" aria-label="학기 선택">
                       {[1, 2].map((s) => (
-                        <button type="button" key={s} aria-pressed={activeSem === s} onClick={() => { if (activeSem !== s) setRangeConfigs({}); onSemester(s) }}>
+                        <button type="button" key={s} aria-pressed={activeSem === s} onClick={() => { if (activeSem !== s) { setRangeConfigs({}); setCatalogByKey({}) } onSemester(s) }}>
                           {s}학기
                         </button>
                       ))}
