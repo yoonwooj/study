@@ -152,17 +152,26 @@ async function startQuiz(body, user, env) {
   if (topicName && requestedUnitId == null) {
     return json({ error: "세부 주제를 선택하려면 단원을 먼저 선택해 주세요." }, 400);
   }
+  const unitIds = selectedUnits.map((unit) => unit.id);
+  // These reads are independent: fetch the student's history, question pool and
+  // (when needed) topic validation together to avoid serial database round trips.
+  // The service key remains inside the Worker; history is never sent to the browser.
+  const [historyRows, initialPool, topicRows] = await Promise.all([
+    supabase(env,
+      `student_question_history?select=question_id&user_id=eq.${user.id}&unit_id=in.(${unitIds.join(",")})`),
+    supabase(env, "rpc/get_latest_student_quiz_questions_by_topic_v2", {
+      method: "POST",
+      body: JSON.stringify({ p_unit_ids: unitIds, p_topic_name: topicName || null }),
+    }),
+    topicName
+      ? supabase(env, `textbook_units?select=id,detailed_topics&id=eq.${requestedUnitId}&limit=1`)
+      : Promise.resolve(null),
+  ]);
   if (topicName) {
-    const topicRows = await supabase(env, `textbook_units?select=id,detailed_topics&id=eq.${requestedUnitId}&limit=1`);
     const allowedTopics = (topicRows?.[0]?.detailed_topics || []).map((topic) => topic.topic_title).filter(Boolean);
     if (!allowedTopics.length) allowedTopics.push(selectedUnits[0]?.unit_name);
     if (!allowedTopics.includes(topicName)) return json({ error: "선택한 세부 주제가 해당 단원에 없습니다." }, 400);
   }
-  const unitIds = selectedUnits.map((unit) => unit.id);
-  // Read only this student's answer history for the selected units. The service key
-  // remains inside the Worker; the browser never receives another student's history.
-  const historyRows = await supabase(env,
-    `student_question_history?select=question_id&user_id=eq.${user.id}&unit_id=in.(${unitIds.join(",")})`);
   const seenQuestionIds = new Set((historyRows || []).map((row) => String(row.question_id)));
   const isValidQuestion = (row) => {
     if (typeof row.question !== "string" || !row.question.trim()) return false;
@@ -175,10 +184,7 @@ async function startQuiz(body, user, env) {
     if (row.question_type === "주관식") return typeof row.answer === "string" && row.answer.trim().length > 0;
     return false;
   };
-  let pool = await supabase(env, "rpc/get_latest_student_quiz_questions_by_topic_v2", {
-    method: "POST",
-    body: JSON.stringify({ p_unit_ids: unitIds, p_topic_name: topicName || null }),
-  });
+  let pool = initialPool;
   let valid = (pool || []).filter(isValidQuestion);
   // If a chosen chapter has no dedicated questions yet, keep the selected unit usable
   // by falling back to all prepared questions from that unit.
