@@ -188,7 +188,7 @@ export default function DailyPage({
                     <span>학기</span>
                     <div className="seg" role="group" aria-label="학기 선택">
                       {[1, 2].map((s) => (
-                        <button type="button" key={s} aria-pressed={activeSem === s} onClick={() => onSemester(s)}>
+                        <button type="button" key={s} aria-pressed={activeSem === s} onClick={() => { if (activeSem !== s) setRangeConfigs({}); onSemester(s) }}>
                           {s}학기
                         </button>
                       ))}
@@ -267,7 +267,7 @@ export default function DailyPage({
               onStart(activeGrade, activeSem, activeSubject, selectedUnitId, selectedTopic, selectedUnit?.unit_name || '')
             }}
           >
-            {loading ? '문제 준비 중…' : '선택한 장 문제 풀기'}
+            {loading ? '문제 준비 중…' : `${activeSubject} 문제 풀기`}
           </button>
         </div>
       </div>
