@@ -937,3 +937,46 @@ textarea:focus-visible){
 .quiz-exit-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:4px}
 .quiz-exit-actions button{min-height:46px}
 .quiz-exit-actions button:disabled{opacity:.45;cursor:not-allowed}
+
+
+/* 학습 범위 선택 팝업 */
+.learning-range-trigger{
+  width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;
+  margin-top:12px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;
+  background:var(--card);color:var(--ink);text-align:left;cursor:pointer;
+}
+.learning-range-trigger>span:first-child{display:grid;gap:5px;min-width:0}
+.learning-range-trigger small{font-size:.74rem;color:var(--sub);font-weight:600}
+.learning-range-trigger strong{font-size:.91rem;line-height:1.45;overflow-wrap:anywhere}
+.learning-range-edit{flex:0 0 auto;color:var(--pri-text,var(--pri));font-size:.82rem;font-weight:800}
+.learning-range-edit b{margin-left:4px;font-size:1rem}
+.learning-range-backdrop{
+  position:fixed;inset:0;z-index:130;display:grid;place-items:center;
+  padding:18px;background:rgba(10,20,35,.56);
+}
+.learning-range-dialog{
+  width:min(100%,440px);max-height:min(86dvh,680px);overflow:auto;
+  display:grid;gap:17px;padding:22px 20px;border:1px solid var(--line);
+  border-radius:20px;background:var(--card);color:var(--ink);
+  box-shadow:0 20px 65px rgba(0,0,0,.28);
+}
+.learning-range-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.learning-range-heading>div{display:grid;gap:4px}
+.learning-range-heading small{font-size:.76rem;color:var(--pri-text,var(--pri));font-weight:800}
+.learning-range-heading h2{font-size:1.12rem;line-height:1.4}
+.learning-range-close{
+  width:34px;height:34px;flex:0 0 auto;border-radius:50%;background:var(--bg);
+  color:var(--sub);font-size:1.5rem;line-height:1;cursor:pointer;
+}
+.learning-range-field{display:grid;gap:8px;min-width:0}
+.learning-range-field>span{font-size:.86rem;font-weight:800}
+.learning-range-field select{
+  box-sizing:border-box;width:100%;min-width:0;min-height:48px;padding:0 12px;
+  border:1px solid var(--line);border-radius:11px;background:var(--bg);
+  color:var(--ink);font:inherit;font-size:.9rem;
+}
+.learning-range-dialog>.btn{min-height:48px;margin-top:2px}
+@media(max-width:480px){
+  .learning-range-backdrop{align-items:end;padding:10px}
+  .learning-range-dialog{max-height:88dvh;padding:20px 16px;border-radius:20px}
+}
