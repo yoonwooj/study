@@ -45,10 +45,12 @@ export default function DailyPage({
   const [innerSubject, setInnerSubject] = useState(subject || gradeSubjects[0])
   const [catalogUnits, setCatalogUnits] = useState([])
   const [catalogLoading, setCatalogLoading] = useState(false)
-  const [selectedUnitId, setSelectedUnitId] = useState('')
-  const [selectedTopic, setSelectedTopic] = useState('')
+  const [rangeConfigs, setRangeConfigs] = useState({})
   const [showRangePicker, setShowRangePicker] = useState(false)
   const [catalogError, setCatalogError] = useState('')
+  const selectedUnitId = rangeConfigs[activeSubject]?.unitId || ''
+  const selectedTopic = rangeConfigs[activeSubject]?.topic || ''
+  const updateActiveRange = (patch) => setRangeConfigs((prev) => ({ ...prev, [activeSubject]: { ...(prev[activeSubject] || {}), ...patch } }))
   const activeSubject = subject && gradeSubjects.includes(subject)
     ? subject
     : gradeSubjects.includes(innerSubject)
@@ -73,8 +75,6 @@ export default function DailyPage({
     setCatalogLoading(true)
     setCatalogError('')
     setCatalogUnits([])
-    setSelectedUnitId('')
-    setSelectedTopic('')
     if (!accessToken) {
       setCatalogLoading(false)
       return () => { alive = false }
@@ -100,6 +100,8 @@ export default function DailyPage({
     .map((topic) => topic.topic_title)
     .filter(Boolean)
   const selectableTopics = topics
+  const configuredSubjects = gradeSubjects.filter((subjName) => Boolean(rangeConfigs[subjName]?.unitId && rangeConfigs[subjName]?.topic))
+  const missingSubjects = gradeSubjects.filter((subjName) => !configuredSubjects.includes(subjName))
 
   const today = ymd()
   const recKey = activeSem
@@ -128,8 +130,8 @@ export default function DailyPage({
 
         <section className="sel">
           <div className="sel-row">
-            {/* <span className="lbl">과목</span> */}
-            <div className="subject-pills" role="group" aria-label="과목 선택">
+            <span className="lbl">문제 풀 과목</span>
+            <div className="subject-pills" role="group" aria-label="문제 풀 과목 선택">
               {gradeSubjects.map((subjName) => (
                 <button
                   type="button"
@@ -152,8 +154,8 @@ export default function DailyPage({
             aria-expanded={showRangePicker}
           >
             <span>
-              <small>학습 범위</small>
-              <strong>{activeSem ? `${activeSem}학기` : '학기 선택'} · {selectedUnit ? selectedUnit.unit_name : '단원 선택'} · {selectedTopic || '장 선택'}</strong>
+              <small>이번 주 학습 범위 · {configuredSubjects.length}/{gradeSubjects.length}과목 설정 완료</small>
+              <strong>{activeSubject}: {selectedUnit ? selectedUnit.unit_name : '단원 미선택'} · {selectedTopic || '장 미선택'}</strong>
             </span>
             <span className="learning-range-edit">변경 <b aria-hidden="true">⌄</b></span>
           </button>
@@ -165,10 +167,21 @@ export default function DailyPage({
               <section className="learning-range-dialog" role="dialog" aria-modal="true" aria-labelledby="learning-range-title">
                 <div className="learning-range-heading">
                   <div>
-                    <small>학습 범위 설정</small>
-                    <h2 id="learning-range-title">학기 · 단원 · 장 선택</h2>
+                    <small>이번 주에 배울 장·단원 선택입니다.</small>
+                    <h2 id="learning-range-title">과목별 학기 · 단원 · 장 선택</h2>
+                    <p className="learning-range-notice">일주일에 한 번만 변경하니 신중하게 선택해 주세요.</p>
                   </div>
                   <button type="button" className="learning-range-close" onClick={() => setShowRangePicker(false)} aria-label="닫기">×</button>
+                </div>
+                <div className="learning-range-field">
+                  <span>과목</span>
+                  <div className="subject-pills learning-range-subjects" role="group" aria-label="과목별 학습 범위 설정">
+                    {gradeSubjects.map((subjName) => (
+                      <button type="button" key={subjName} data-theme={SUBJECT_THEME[subjName] || SUBJECT_TO_CODE[subjName] || 'kor'} aria-pressed={activeSubject === subjName} onClick={() => handleSelectSubject(subjName)}>
+                        {subjName}{rangeConfigs[subjName]?.unitId && rangeConfigs[subjName]?.topic ? ' ✓' : ''}
+                      </button>
+                    ))}
+                  </div>
                 </div>
                 {showSemesterRow && (
                   <div className="learning-range-field">
@@ -187,8 +200,7 @@ export default function DailyPage({
                   <select
                     value={selectedUnitId}
                     onChange={(event) => {
-                      setSelectedUnitId(event.target.value)
-                      setSelectedTopic('')
+                      updateActiveRange({ unitId: event.target.value, topic: '' })
                     }}
                     disabled={catalogLoading || catalogUnits.length === 0}
                   >
@@ -202,7 +214,7 @@ export default function DailyPage({
                   <span>장</span>
                   <select
                     value={selectedTopic}
-                    onChange={(event) => setSelectedTopic(event.target.value)}
+                    onChange={(event) => updateActiveRange({ topic: event.target.value })
                     disabled={!selectedUnit || selectableTopics.length === 0}
                   >
                     <option value="">장을 선택해 주세요</option>
@@ -218,7 +230,7 @@ export default function DailyPage({
                   disabled={catalogLoading || !selectedUnitId || !selectedTopic}
                   onClick={() => setShowRangePicker(false)}
                 >
-                  선택 완료
+                  {activeSubject} 설정 완료
                 </button>
               </section>
             </div>
@@ -232,7 +244,7 @@ export default function DailyPage({
         </section>
 
         <section className="card">
-          <h2>선택한 범위의 {activeSubject} 문제</h2>
+          <h2>{activeSubject} 문제 풀기</h2>
           <p className="sub">선택한 범위에 등록된 문제를 출제합니다. 준비된 문제 수에 따라 20개보다 적을 수 있어요. 틀린 문제는 오답노트에 모여요.</p>
           {rec && <p className="best">🏅 오늘 최고 점수 {rec.score}/{rec.total}</p>}
           {error && <p className="err" role="alert">{error}</p>}
@@ -247,6 +259,11 @@ export default function DailyPage({
             disabled={loading || catalogLoading || !selectedUnitId || !selectedTopic}
             onClick={() => {
               if (!selectedUnitId || !selectedTopic) return
+              if (missingSubjects.length > 0) {
+                window.alert('아직 설정하지 않은 과목이 있습니다.\\n\\n' + missingSubjects.join(', ') + ' 과목의 학기·단원·장을 설정해 주세요.')
+                setShowRangePicker(true)
+                return
+              }
               onStart(activeGrade, activeSem, activeSubject, selectedUnitId, selectedTopic, selectedUnit?.unit_name || '')
             }}
           >
