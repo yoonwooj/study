@@ -103,6 +103,14 @@ export default function DailyPage({
   const configuredSubjects = gradeSubjects.filter((subjName) => Boolean(rangeConfigs[subjName]?.unitId && rangeConfigs[subjName]?.topic))
   const missingSubjects = gradeSubjects.filter((subjName) => !configuredSubjects.includes(subjName))
 
+  const handleCloseRangePicker = () => {
+    if (missingSubjects.length > 0) {
+      window.alert('아직 학습 범위를 선택하지 않은 과목이 있습니다.\\n\\n' + missingSubjects.join(', ') + ' 과목의 학기·단원·장을 선택해 주세요.')
+      return
+    }
+    setShowRangePicker(false)
+  }
+
   const today = ymd()
   const recKey = activeSem
     ? `${today}|${activeGrade}|${activeSem}|${activeSubject}`
@@ -162,7 +170,7 @@ export default function DailyPage({
 
           {showRangePicker && (
             <div className="learning-range-backdrop" role="presentation" onMouseDown={(event) => {
-              if (event.target === event.currentTarget) setShowRangePicker(false)
+              if (event.target === event.currentTarget) handleCloseRangePicker()
             }}>
               <section className="learning-range-dialog" role="dialog" aria-modal="true" aria-labelledby="learning-range-title">
                 <div className="learning-range-heading">
@@ -171,7 +179,7 @@ export default function DailyPage({
                     <h2 id="learning-range-title">과목별 학기 · 단원 · 장 선택</h2>
                     <p className="learning-range-notice">일주일에 한 번만 변경하니 신중하게 선택해 주세요.</p>
                   </div>
-                  <button type="button" className="learning-range-close" onClick={() => setShowRangePicker(false)} aria-label="닫기">×</button>
+                  <button type="button" className="learning-range-close" onClick={handleCloseRangePicker} aria-label="닫기">×</button>
                 </div>
                 <div className="learning-range-field">
                   <span>과목</span>
@@ -227,8 +235,8 @@ export default function DailyPage({
                 <button
                   type="button"
                   className="btn block"
-                  disabled={catalogLoading || !selectedUnitId || !selectedTopic}
-                  onClick={() => setShowRangePicker(false)}
+                  disabled={catalogLoading}
+                  onClick={handleCloseRangePicker}
                 >
                   {activeSubject} 설정 완료
                 </button>
