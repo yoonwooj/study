@@ -120,8 +120,10 @@ export default function App() {
     setSubj(code)
     setCatSubject(code)
   }
+  // student-session 함수가 member_profiles.display_name으로 자녀 이름을 반환합니다.
+  // 구버전 데이터와 회원가입 직후 메타데이터도 함께 지원하고, 이메일은 이름이 없을 때만 표시합니다.
   const name = auth
-    ? (auth.profile?.student_name || auth.user?.user_metadata?.student_name || (typeof auth.user === 'string' ? auth.user : auth.user?.email) || '')
+    ? (auth.profile?.display_name || auth.profile?.student_name || auth.user?.user_metadata?.student_name || (typeof auth.user === 'string' ? auth.user : auth.user?.email) || '')
     : ''
   const handleLogin = async ({ user, settings, session }) => {
     const verifiedSession = session
