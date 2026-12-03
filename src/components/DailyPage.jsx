@@ -48,14 +48,14 @@ export default function DailyPage({
   const [rangeConfigs, setRangeConfigs] = useState({})
   const [showRangePicker, setShowRangePicker] = useState(false)
   const [catalogError, setCatalogError] = useState('')
-  const selectedUnitId = rangeConfigs[activeSubject]?.unitId || ''
-  const selectedTopic = rangeConfigs[activeSubject]?.topic || ''
-  const updateActiveRange = (patch) => setRangeConfigs((prev) => ({ ...prev, [activeSubject]: { ...(prev[activeSubject] || {}), ...patch } }))
   const activeSubject = subject && gradeSubjects.includes(subject)
     ? subject
     : gradeSubjects.includes(innerSubject)
       ? innerSubject
       : gradeSubjects[0]
+  const selectedUnitId = rangeConfigs[activeSubject]?.unitId || ''
+  const selectedTopic = rangeConfigs[activeSubject]?.topic || ''
+  const updateActiveRange = (patch) => setRangeConfigs((prev) => ({ ...prev, [activeSubject]: { ...(prev[activeSubject] || {}), ...patch } }))
 
   useEffect(() => {
     if (!gradeSubjects.includes(activeSubject)) {
@@ -214,7 +214,7 @@ export default function DailyPage({
                   <span>장</span>
                   <select
                     value={selectedTopic}
-                    onChange={(event) => updateActiveRange({ topic: event.target.value })
+                    onChange={(event) => updateActiveRange({ topic: event.target.value })}
                     disabled={!selectedUnit || selectableTopics.length === 0}
                   >
                     <option value="">장을 선택해 주세요</option>
@@ -260,7 +260,7 @@ export default function DailyPage({
             onClick={() => {
               if (!selectedUnitId || !selectedTopic) return
               if (missingSubjects.length > 0) {
-                window.alert('아직 설정하지 않은 과목이 있습니다.\\n\\n' + missingSubjects.join(', ') + ' 과목의 학기·단원·장을 설정해 주세요.')
+                window.alert('아직 설정하지 않은 과목이 있습니다.\n\n' + missingSubjects.join(', ') + ' 과목의 학기·단원·장을 설정해 주세요.')
                 setShowRangePicker(true)
                 return
               }
