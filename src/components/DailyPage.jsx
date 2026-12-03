@@ -99,7 +99,9 @@ export default function DailyPage({
   const topics = (selectedUnit?.detailed_topics || [])
     .map((topic) => topic.topic_title)
     .filter(Boolean)
-  const selectableTopics = topics
+  // 세부 주제가 아직 등록되지 않은 단원은 단원명 자체를 학습 범위로 사용한다.
+  // Worker도 detailed_topics가 비어 있으면 unit_name을 허용 주제로 처리한다.
+  const selectableTopics = topics.length ? topics : (selectedUnit ? [selectedUnit.unit_name] : [])
   const configuredSubjects = gradeSubjects.filter((subjName) => Boolean(rangeConfigs[subjName]?.unitId && rangeConfigs[subjName]?.topic))
   const missingSubjects = gradeSubjects.filter((subjName) => !configuredSubjects.includes(subjName))
 
@@ -237,7 +239,7 @@ export default function DailyPage({
                     {selectableTopics.map((topic, index) => <option key={index} value={topic}>{topic}</option>)}
                   </select>
                 </label>
-                {selectedUnit && selectableTopics.length === 0 && <p className="sub">이 단원에는 선택할 수 있는 세부 학습 주제(장)가 아직 등록되지 않았습니다.</p>}
+                {selectedUnit && topics.length === 0 && <p className="sub">세부 학습 주제가 아직 등록되지 않아 단원 전체를 학습 범위로 선택합니다.</p>}
                 {catalogError && <p className="err" role="alert">{catalogError}</p>}
                 <button
                   type="button"
