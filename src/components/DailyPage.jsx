@@ -256,11 +256,14 @@ export default function DailyPage({
           <button
             type="button"
             className="btn block"
-            disabled={loading || catalogLoading || !selectedUnitId || !selectedTopic}
+            disabled={loading || catalogLoading}
             onClick={() => {
-              if (!selectedUnitId || !selectedTopic) return
               if (missingSubjects.length > 0) {
-                window.alert('아직 설정하지 않은 과목이 있습니다.\n\n' + missingSubjects.join(', ') + ' 과목의 학기·단원·장을 설정해 주세요.')
+                window.alert('아직 설정하지 않은 과목이 있습니다.\\n\\n' + missingSubjects.join(', ') + ' 과목의 학기·단원·장을 설정해 주세요.')
+                setShowRangePicker(true)
+                return
+              }
+              if (!selectedUnitId || !selectedTopic) {
                 setShowRangePicker(true)
                 return
               }
