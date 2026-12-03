@@ -114,11 +114,9 @@ export default function DailyPage({
   }
 
   const handleCompleteSubjectRange = () => {
-    if (missingSubjects.length > 0) {
-      handleSelectSubject(missingSubjects[0])
-      return
-    }
+    if (!selectedUnitId || !selectedTopic || !selectedUnit) return
     setShowRangePicker(false)
+    onStart(activeGrade, activeSem, activeSubject, selectedUnitId, selectedTopic, selectedUnit.unit_name || '')
   }
 
   const today = ymd()
@@ -275,11 +273,6 @@ export default function DailyPage({
             className="btn block"
             disabled={loading || catalogLoading}
             onClick={() => {
-              if (missingSubjects.length > 0) {
-                window.alert('아직 설정하지 않은 과목이 있습니다.\\n\\n' + missingSubjects.join(', ') + ' 과목의 학기·단원·장을 설정해 주세요.')
-                setShowRangePicker(true)
-                return
-              }
               if (!selectedUnitId || !selectedTopic) {
                 setShowRangePicker(true)
                 return
