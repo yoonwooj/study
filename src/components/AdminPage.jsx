@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import './AdminPage.css'
+import { requestPasswordReset } from '../lib/auth.js'
 
 const URL = import.meta.env.VITE_SUPABASE_URL
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
+const ADMIN_REMEMBER_ID_KEY = 'study.admin.remembered-email'
+const readAdminRememberedEmail = () => { try { return window.localStorage.getItem(ADMIN_REMEMBER_ID_KEY) || '' } catch { return '' } }
 const money = (v) => v == null ? '—' : `${Number(v).toLocaleString('ko-KR')}원`
 const date = (v) => v ? new Date(v).toLocaleDateString('ko-KR') : '—'
 
@@ -15,8 +18,11 @@ async function request(path, options = {}) {
 
 export default function AdminPage() {
   const [session, setSession] = useState(() => { try { return JSON.parse(sessionStorage.getItem('quiz_admin_session') || 'null') } catch { return null } })
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(readAdminRememberedEmail)
+  const [rememberEmail, setRememberEmail] = useState(() => Boolean(readAdminRememberedEmail()))
   const [password, setPassword] = useState('')
+  const [resetMessage, setResetMessage] = useState('')
+  const [resetLoading, setResetLoading] = useState(false)
   const [members, setMembers] = useState([])
   const [summary, setSummary] = useState({ total: 0, active: 0, expired: 0, no_subscription: 0 })
   const [search, setSearch] = useState('')
@@ -58,6 +64,15 @@ export default function AdminPage() {
     finally { setLoading(false) }
   }
   const logout = () => { sessionStorage.removeItem('quiz_admin_session'); setSession(null); setMembers([]) }
+  const sendPasswordReset = async () => {
+    if (!email.trim()) { setError('비밀번호 재설정 메일을 받을 이메일을 입력해 주세요.'); return }
+    setResetLoading(true); setError(''); setResetMessage('')
+    try {
+      await requestPasswordReset(email.trim())
+      setResetMessage('비밀번호 재설정 메일을 보냈습니다. 이메일의 안내에 따라 비밀번호를 변경해 주세요.')
+    } catch (e) { setError(e.message || '재설정 메일을 보내지 못했습니다.') }
+    finally { setResetLoading(false) }
+  }
   const filtered = useMemo(() => members.filter((m) => {
     const text = `${m.email || ''} ${m.profile?.display_name || ''}`.toLowerCase()
     const match = text.includes(search.toLowerCase())
@@ -90,7 +105,7 @@ export default function AdminPage() {
     } catch (e) { setError(e.message) }
     finally { setLoading(false) }
   }
-  if (!session) return <main className="admin-shell"><form className="admin-login" onSubmit={login}><div className="admin-mark">STUDY<span>ADMIN</span></div><h1>관리자 로그인</h1><p>관리자 계정으로 로그인해 주세요.</p><label>이메일<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="username" /></label><label>비밀번호<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" /></label>{error && <div className="admin-error">{error}</div>}<button disabled={loading}>{loading ? '확인 중…' : '로그인'}</button><a href="/" className="admin-back">학습 서비스로 돌아가기</a></form></main>
+  if (!session) return <main className="admin-shell"><form className="admin-login" onSubmit={login}><div className="admin-mark">STUDY<span>ADMIN</span></div><h1>관리자 로그인</h1><p>관리자 계정으로 로그인해 주세요.</p><label>이메일<input type="email" value={email} onChange={(e) => { const value = e.target.value; setEmail(value); setError(''); setResetMessage(''); if (rememberEmail) { try { if (value) window.localStorage.setItem(ADMIN_REMEMBER_ID_KEY, value); else window.localStorage.removeItem(ADMIN_REMEMBER_ID_KEY) } catch {} } }} required autoComplete="username" /></label><label>비밀번호<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" /></label><div className="admin-login-options"><label className="admin-remember"><input type="checkbox" checked={rememberEmail} onChange={(e) => { const checked = e.target.checked; setRememberEmail(checked); try { if (checked && email) window.localStorage.setItem(ADMIN_REMEMBER_ID_KEY, email); else window.localStorage.removeItem(ADMIN_REMEMBER_ID_KEY) } catch {} }} /><span>아이디 저장</span></label><button type="button" className="admin-forgot" onClick={sendPasswordReset} disabled={resetLoading || !email.trim()}>{resetLoading ? '메일 전송 중…' : '비밀번호 찾기'}</button></div>{error && <div className="admin-error" role="alert">{error}</div>}{resetMessage && <div className="admin-reset-success" role="status">{resetMessage}</div>}<button type="submit" disabled={loading}>{loading ? '확인 중…' : '로그인'}</button><a href="/" className="admin-back">학습 서비스로 돌아가기</a></form></main>
 
   return <main className="admin-shell"><header className="admin-header"><div><div className="admin-mark">STUDY<span>ADMIN</span></div><p>회원 및 구독 관리</p></div><div className="admin-actions"><span>{session.user?.email}</span><button className="light" onClick={loadMembers}>새로고침</button><button className="light" onClick={logout}>로그아웃</button></div></header>
     <section className="admin-content"><div className="admin-title"><div><h1>회원 관리</h1><p>가입 회원의 학습 허용 학년, 구독 상태와 이용 기간을 관리합니다.</p></div><span className="admin-live">SUPABASE 연결</span></div>
