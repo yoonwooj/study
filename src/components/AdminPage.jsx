@@ -23,6 +23,12 @@ export default function AdminPage() {
   const [password, setPassword] = useState('')
   const [resetMessage, setResetMessage] = useState('')
   const [resetLoading, setResetLoading] = useState(false)
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false)
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [passwordMessage, setPasswordMessage] = useState('')
+  const [passwordError, setPasswordError] = useState('')
+  const [passwordSaving, setPasswordSaving] = useState(false)
   const [members, setMembers] = useState([])
   const [summary, setSummary] = useState({ total: 0, active: 0, expired: 0, no_subscription: 0 })
   const [search, setSearch] = useState('')
@@ -64,6 +70,28 @@ export default function AdminPage() {
     finally { setLoading(false) }
   }
   const logout = () => { sessionStorage.removeItem('quiz_admin_session'); setSession(null); setMembers([]) }
+  const openPasswordModal = () => {
+    setNewPassword(''); setConfirmPassword(''); setPasswordError(''); setPasswordMessage(''); setPasswordModalOpen(true)
+  }
+  const changeAdminPassword = async (e) => {
+    e.preventDefault()
+    setPasswordError(''); setPasswordMessage('')
+    if (newPassword.length < 8) { setPasswordError('새 비밀번호는 8자 이상 입력해 주세요.'); return }
+    if (newPassword !== confirmPassword) { setPasswordError('새 비밀번호가 서로 일치하지 않습니다.'); return }
+    setPasswordSaving(true)
+    try {
+      await request('/auth/v1/user', {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${session.access_token}` },
+        body: JSON.stringify({ password: newPassword }),
+      })
+      setPasswordMessage('비밀번호가 변경되었습니다. 다음 로그인부터 새 비밀번호를 사용해 주세요.')
+      setNewPassword(''); setConfirmPassword('')
+      window.setTimeout(() => setPasswordModalOpen(false), 1400)
+    } catch (e) {
+      setPasswordError(e.message || '비밀번호를 변경하지 못했습니다.')
+    } finally { setPasswordSaving(false) }
+  }
   const sendPasswordReset = async () => {
     if (!email.trim()) { setError('비밀번호 재설정 메일을 받을 이메일을 입력해 주세요.'); return }
     setResetLoading(true); setError(''); setResetMessage('')
@@ -107,7 +135,7 @@ export default function AdminPage() {
   }
   if (!session) return <main className="admin-shell"><form className="admin-login" onSubmit={login}><div className="admin-mark">STUDY<span>ADMIN</span></div><h1>관리자 로그인</h1><p>관리자 계정으로 로그인해 주세요.</p><label>이메일<input type="email" value={email} onChange={(e) => { const value = e.target.value; setEmail(value); setError(''); setResetMessage(''); if (rememberEmail) { try { if (value) window.localStorage.setItem(ADMIN_REMEMBER_ID_KEY, value); else window.localStorage.removeItem(ADMIN_REMEMBER_ID_KEY) } catch {} } }} required autoComplete="username" /></label><label>비밀번호<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" /></label><div className="admin-login-options"><label className="admin-remember"><input type="checkbox" checked={rememberEmail} onChange={(e) => { const checked = e.target.checked; setRememberEmail(checked); try { if (checked && email) window.localStorage.setItem(ADMIN_REMEMBER_ID_KEY, email); else window.localStorage.removeItem(ADMIN_REMEMBER_ID_KEY) } catch {} }} /><span>아이디 저장</span></label><button type="button" className="admin-forgot" onClick={sendPasswordReset} disabled={resetLoading || !email.trim()}>{resetLoading ? '메일 전송 중…' : '비밀번호 찾기'}</button></div>{error && <div className="admin-error" role="alert">{error}</div>}{resetMessage && <div className="admin-reset-success" role="status">{resetMessage}</div>}<button type="submit" disabled={loading}>{loading ? '확인 중…' : '로그인'}</button><a href="/" className="admin-back">학습 서비스로 돌아가기</a></form></main>
 
-  return <main className="admin-shell"><header className="admin-header"><div><div className="admin-mark">STUDY<span>ADMIN</span></div><p>회원 및 구독 관리</p></div><div className="admin-actions"><span>{session.user?.email}</span><button className="light" onClick={loadMembers}>새로고침</button><button className="light" onClick={logout}>로그아웃</button></div></header>
+  return <main className="admin-shell"><header className="admin-header"><div><div className="admin-mark">STUDY<span>ADMIN</span></div><p>회원 및 구독 관리</p></div><div className="admin-actions"><span>{session.user?.email}</span><button className="light" onClick={loadMembers}>새로고침</button><button className="light" onClick={openPasswordModal}>비밀번호 변경</button><button className="light" onClick={logout}>로그아웃</button></div></header>
     <section className="admin-content"><div className="admin-title"><div><h1>회원 관리</h1><p>가입 회원의 학습 허용 학년, 구독 상태와 이용 기간을 관리합니다.</p></div><span className="admin-live">SUPABASE 연결</span></div>
       <div className="admin-stats"><article><span>전체 회원</span><strong>{summary.total.toLocaleString()}</strong></article><article><span>구독 이용 중</span><strong>{summary.active.toLocaleString()}</strong></article><article><span>기간 만료</span><strong>{summary.expired.toLocaleString()}</strong></article><article><span>미구독 회원</span><strong>{summary.no_subscription.toLocaleString()}</strong></article></div>
       <section className="test-create-panel"><div><h2>테스트 계정 만들기</h2><p>이메일 인증 없이 생성되며, 12개월 테스트 이용권이 자동으로 지급됩니다.</p></div><form onSubmit={createTestAccount}><label>이메일<input type="email" value={testEmail} onChange={(e) => setTestEmail(e.target.value)} placeholder="test01@example.com" required /></label><label>비밀번호<input type="password" value={testPassword} onChange={(e) => setTestPassword(e.target.value)} minLength={8} placeholder="8자 이상" required /></label><label>학생 이름<input value={testName} onChange={(e) => setTestName(e.target.value)} placeholder="테스트 학생" /></label><label>허용 학년<select value={testGrade} onChange={(e) => setTestGrade(e.target.value)}>{[1,2,3,4,5,6].map((g) => <option key={g} value={g}>{g}학년</option>)}</select></label><button disabled={loading}>{loading ? "생성 중…" : "테스트 계정 생성"}</button></form>{testSuccess && <div className="test-success">{testSuccess}</div>}</section>
@@ -116,6 +144,7 @@ export default function AdminPage() {
       <div className="admin-table-wrap"><table><thead><tr><th>회원</th><th>허용 학년</th><th>가입일</th><th>구독 상품</th><th>이용 기간</th><th>결제 상태</th><th>관리</th></tr></thead><tbody>{filtered.map((m) => { const s = m.subscription; const active = s?.status === 'active' && new Date(s.ends_at) >= new Date(); return <tr key={m.id}><td><b>{m.profile?.display_name || '이름 미등록'}</b>{m.is_test && <em className="test-tag">테스트</em>}<small>{m.email || m.phone || m.id}</small></td><td>{m.profile?.grade ? `${m.profile.grade}학년` : '미설정'}</td><td>{date(m.created_at)}</td><td>{s ? (s.is_trial ? '2주 체험' : `${s.plan_months}개월`) : '미구독'}</td><td>{s ? `${date(s.starts_at)} ~ ${date(s.ends_at)}` : '—'}</td><td><i className={`status ${active ? 'on' : s ? 'off' : 'none'}`}>{active ? '이용 중' : s ? '만료/중지' : '미구독'}</i><small>{s?.payment_status === 'paid' ? '결제 완료' : s?.payment_status === 'pending' ? '결제 대기' : s?.payment_status === 'refunded' ? '환불' : s ? '수동 등록' : ''}</small></td><td><button className="small" onClick={() => openEdit(m)}>회원정보</button> <button className="small" onClick={() => openSubscription(m)}>구독 관리</button></td></tr> })}{!filtered.length && <tr><td colSpan="7" className="empty">{loading ? '불러오는 중…' : '표시할 회원이 없습니다.'}</td></tr>}</tbody></table></div>
       <p className="admin-footnote">현재 관리자 페이지는 구독을 수동 등록하는 운영 도구입니다. 실제 카드 결제 및 자동 갱신은 결제 PG 연동 후 활성화해야 합니다.</p>
     </section>
+    {passwordModalOpen && <div className="admin-modal-bg" onClick={() => !passwordSaving && setPasswordModalOpen(false)}><form className="admin-modal" onSubmit={changeAdminPassword} onClick={(e) => e.stopPropagation()}><button type="button" className="modal-x" onClick={() => !passwordSaving && setPasswordModalOpen(false)}>×</button><h2>관리자 비밀번호 변경</h2><p>{session.user?.email}</p><label>새 비밀번호<input type="password" value={newPassword} onChange={(e) => { setNewPassword(e.target.value); setPasswordError(''); setPasswordMessage('') }} minLength={8} autoComplete="new-password" placeholder="8자 이상 입력" required /></label><label>새 비밀번호 확인<input type="password" value={confirmPassword} onChange={(e) => { setConfirmPassword(e.target.value); setPasswordError(''); setPasswordMessage('') }} minLength={8} autoComplete="new-password" placeholder="새 비밀번호 다시 입력" required /></label>{passwordError && <div className="admin-error" role="alert">{passwordError}</div>}{passwordMessage && <div className="admin-reset-success" role="status">{passwordMessage}</div>}<button disabled={passwordSaving || !newPassword || !confirmPassword}>{passwordSaving ? '변경 중…' : '비밀번호 변경'}</button></form></div>}
     {editing && <div className="admin-modal-bg" onClick={() => setEditing(null)}><form className="admin-modal" onSubmit={saveProfile} onClick={(e) => e.stopPropagation()}><button type="button" className="modal-x" onClick={() => setEditing(null)}>×</button><h2>회원 정보 / 학습 허용 학년</h2><p>{editing.email}</p><label>학생 이름<input value={editName} onChange={(e) => setEditName(e.target.value)} placeholder="학생 이름" /></label><label>허용 학년<select value={editGrade} onChange={(e) => setEditGrade(e.target.value)}><option value="">학년 미지정</option>{[1,2,3,4,5,6].map((g) => <option key={g} value={g}>{g}학년만 학습 허용</option>)}</select></label><button disabled={loading}>{loading ? '저장 중…' : '회원 정보 저장'}</button></form></div>}
     {selected && <div className="admin-modal-bg" onClick={() => setSelected(null)}><form className="admin-modal" onSubmit={saveSubscription} onClick={(e) => e.stopPropagation()}><button type="button" className="modal-x" onClick={() => setSelected(null)}>×</button><h2>구독 등록 / 연장</h2><p>{selected.profile?.display_name || selected.email}</p><label>구독 기간<select value={plan} onChange={(e) => setPlan(e.target.value)}><option value="trial">2주 무료 체험</option><option value="3">3개월</option><option value="6">6개월</option><option value="12">12개월</option></select></label><label>시작일<input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required /></label><label>결제 상태<select value={payStatus} onChange={(e) => setPayStatus(e.target.value)}><option value="manual">수동 등록</option><option value="paid">결제 완료</option><option value="pending">결제 대기</option><option value="refunded">환불</option></select></label><label>결제 금액(원)<input type="number" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="예: 39000" /></label><label>관리 메모<textarea value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="운영자 메모" /></label><button disabled={loading}>{loading ? '저장 중…' : '구독 저장'}</button></form></div>}
   </main>
