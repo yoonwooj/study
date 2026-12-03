@@ -105,7 +105,15 @@ export default function DailyPage({
 
   const handleCloseRangePicker = () => {
     if (missingSubjects.length > 0) {
-      window.alert('아직 학습 범위를 선택하지 않은 과목이 있습니다.\\n\\n' + missingSubjects.join(', ') + ' 과목의 학기·단원·장을 선택해 주세요.')
+      window.alert('아직 학습 범위를 선택하지 않은 과목이 있습니다. ' + missingSubjects.join(', ') + ' 과목의 학기·단원·장을 선택해 주세요.')
+      return
+    }
+    setShowRangePicker(false)
+  }
+
+  const handleCompleteSubjectRange = () => {
+    if (missingSubjects.length > 0) {
+      handleSelectSubject(missingSubjects[0])
       return
     }
     setShowRangePicker(false)
@@ -235,8 +243,8 @@ export default function DailyPage({
                 <button
                   type="button"
                   className="btn block"
-                  disabled={catalogLoading}
-                  onClick={handleCloseRangePicker}
+                  disabled={catalogLoading || !selectedUnitId || !selectedTopic}
+                  onClick={handleCompleteSubjectRange}
                 >
                   {activeSubject} 설정 완료
                 </button>
