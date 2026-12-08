@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { checkStudentSession, refreshSessionIfNeeded, releaseStudentSession } from './lib/auth.js'
+import { checkStudentSession, refreshSessionIfNeeded, releaseStudentSession, refreshGuardianProfiles } from './lib/auth.js'
 import { CORE_N, shuffle, prep, isRight } from './lib/quiz.js'
 import { KEYS, load, save, loadUser, saveUser, migrateLegacyUserData } from './lib/storage.js'
 import { startStudentDailyQuiz, submitStudentDailyAnswer } from './lib/supabase.js'
@@ -224,6 +224,21 @@ export default function App() {
     // 서버의 기기 세션 해제는 백그라운드에서 처리합니다.
     void releaseStudentSession(accessToken)
   }
+  useEffect(() => {
+    if (!auth?.access_token || Array.isArray(auth.students)) return undefined
+    let alive = true
+    refreshGuardianProfiles(auth.access_token).then((result) => {
+      if (!alive) return
+      setAuth((prev) => {
+        if (!prev) return prev
+        const updated = { ...prev, profile: result.profile || prev.profile, students: result.students || [], subscription: result.subscription || prev.subscription }
+        save(KEYS.auth, updated)
+        return updated
+      })
+    }).catch(() => {})
+    return () => { alive = false }
+  }, [auth?.access_token, auth?.students])
+
   // 모바일 브라우저의 백그라운드 타이머 정지에 대비해 마지막 활동 시각을 저장하고 복귀 시 다시 확인합니다.
   useEffect(() => {
     if (!auth?.access_token) return undefined
