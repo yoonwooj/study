@@ -144,6 +144,7 @@ export default function App() {
         ? { grade: assignedGrade, semester: null, unitName: '', subject: defaultSubject(assignedGrade) }
         : null
     const a = { user, settings: nextSettings, ...verifiedSession }
+    migrateLegacyUserData(session.user.id)
     setActiveStudent(a.activeStudent || null)
     try { window.localStorage.removeItem(`study:last-activity:${session.user.id}`) } catch { /* 저장소 사용이 제한된 환경은 무시 */ }
     setRecords(loadUser(KEYS.records, session.user.id, []))
@@ -189,6 +190,9 @@ export default function App() {
       if (!childRecords.length && legacyRecords.length) saveUser(KEYS.records, childStorageId, legacyRecords)
       if (!childNotes.length && legacyNotes.length) saveUser(KEYS.notes, childStorageId, legacyNotes)
       if (!Object.keys(childDaily).length && Object.keys(legacyDaily).length) saveUser(KEYS.daily, childStorageId, legacyDaily)
+      saveUser(KEYS.records, auth.user.id, [])
+      saveUser(KEYS.notes, auth.user.id, [])
+      saveUser(KEYS.daily, auth.user.id, {})
     }
     setGrade(grade); setDailyGrade(grade); setSem(1); setDailySem(null)
     setDailySubject(defaultSubject(grade)); setCatSubject(defaultSubject(grade))
