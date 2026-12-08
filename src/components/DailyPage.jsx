@@ -35,6 +35,7 @@ export default function DailyPage({
   onlyGrade,
   onlySemester,
   unitName = '',
+  openRangePickerRequest = 0,
   loading = false,
   error = '',
 }) {
@@ -73,6 +74,10 @@ export default function DailyPage({
   const catalogKey = (subjName) => `${activeGrade}|${activeSem}|${subjName}`
   const activeCatalogKey = catalogKey(activeSubject)
   const catalogUnits = catalogByKey[activeCatalogKey] || []
+
+  useEffect(() => {
+    if (openRangePickerRequest > 0) openRangePicker()
+  }, [openRangePickerRequest])
 
   useEffect(() => {
     let alive = true
@@ -188,20 +193,6 @@ export default function DailyPage({
             </div>
           </div>
 
-          <button
-            type="button"
-            className="learning-range-trigger"
-            onClick={openRangePicker}
-            aria-haspopup="dialog"
-            aria-expanded={showRangePicker}
-          >
-            <span>
-              <small>이번 주 학습 범위 · {configuredSubjects.length}/{gradeSubjects.length}과목 설정 완료</small>
-              <strong>{activeSubject}: {selectedUnit ? selectedUnit.unit_name : '단원 미선택'} · {selectedTopic || '장 미선택'}</strong>
-            </span>
-            <span className="learning-range-edit">변경 <b aria-hidden="true">⌄</b></span>
-          </button>
-
           {showRangePicker && (
             <div className="learning-range-backdrop" role="presentation" onMouseDown={(event) => {
               if (event.target === event.currentTarget) handleCloseRangePicker()
@@ -294,7 +285,7 @@ export default function DailyPage({
             disabled={loading || catalogLoading}
             onClick={() => {
               if (!selectedUnitId || !selectedTopic) {
-                setShowRangePicker(true)
+                window.alert('메뉴에서 단원·장 선택을 먼저 완료해 주세요.')
                 return
               }
               onStart(activeGrade, activeSem, activeSubject, selectedUnitId, selectedTopic, selectedUnit?.unit_name || '')
