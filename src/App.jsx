@@ -27,6 +27,7 @@ import AdminPage from './components/AdminPage.jsx'
 import PasswordRecoveryPage from './components/PasswordRecoveryPage.jsx'
 import FindIdPage from './components/FindIdPage.jsx'
 import PasswordResetRequestPage from './components/PasswordResetRequestPage.jsx'
+import StudentPicker from './components/StudentPicker.jsx'
 
 const SHOW_NOTICE = false // 안내 팝업 임시 비활성화 (다시 켜려면 true)
 const today = () => new Date().toDateString()
@@ -51,6 +52,8 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [rangePickerRequest, setRangePickerRequest] = useState(0)
   const [auth, setAuth] = useState(initialAuth) // Supabase Auth 사용자 세션
+  const [activeStudent, setActiveStudent] = useState(initialAuth?.activeStudent || null)
+  const activeStorageId = auth?.user?.id && activeStudent?.id ? `${auth.user.id}:${activeStudent.id}` : auth?.user?.id
   const [loginNotice, setLoginNotice] = useState(storedAuth && !storedAuth.access_token ? '로그인 방식이 변경되었습니다. Supabase 계정의 이메일과 비밀번호로 다시 로그인해 주세요.' : '')
   const [, setFocusUnit] = useState(-1)
   const [subj, setSubj] = useState('kor')
@@ -124,7 +127,7 @@ export default function App() {
   // student-session 함수가 member_profiles.display_name으로 자녀 이름을 반환합니다.
   // 구버전 데이터와 회원가입 직후 메타데이터도 함께 지원하고, 이메일은 이름이 없을 때만 표시합니다.
   const name = auth
-    ? (auth.profile?.display_name || auth.profile?.student_name || auth.user?.user_metadata?.student_name || (typeof auth.user === 'string' ? auth.user : auth.user?.email) || '')
+    ? (activeStudent?.display_name || auth.profile?.display_name || auth.profile?.student_name || auth.user?.user_metadata?.student_name || (typeof auth.user === 'string' ? auth.user : auth.user?.email) || '')
     : ''
   const handleLogin = async ({ user, settings, session }) => {
     const verifiedSession = session
@@ -140,6 +143,7 @@ export default function App() {
         ? { grade: assignedGrade, semester: null, unitName: '', subject: defaultSubject(assignedGrade) }
         : null
     const a = { user, settings: nextSettings, ...verifiedSession }
+    setActiveStudent(a.activeStudent || null)
     try { window.localStorage.removeItem(`study:last-activity:${session.user.id}`) } catch { /* 저장소 사용이 제한된 환경은 무시 */ }
     setRecords(loadUser(KEYS.records, session.user.id, []))
     setNotes(loadUser(KEYS.notes, session.user.id, []))
@@ -162,11 +166,27 @@ export default function App() {
     setTab('learn')
     setMenuOpen(false)
   }
+  const handleSelectStudent = (student) => {
+    const grade = Number(student.grade) || 1
+    const settings = { grade, semester: null, unitName: '', subject: defaultSubject(grade) }
+    const updated = { ...auth, activeStudent: student, settings }
+    setActiveStudent(student)
+    setAuth(updated)
+    save(KEYS.auth, updated)
+    setRecords(loadUser(KEYS.records, `${auth.user.id}:${student.id}`, []))
+    setNotes(loadUser(KEYS.notes, `${auth.user.id}:${student.id}`, []))
+    setDaily(loadUser(KEYS.daily, `${auth.user.id}:${student.id}`, {}))
+    setGrade(grade); setDailyGrade(grade); setSem(1); setDailySem(null)
+    setDailySubject(defaultSubject(grade)); setCatSubject(defaultSubject(grade))
+    setSubj(SUBJECT_CODE_BY_NAME[defaultSubject(grade)] || 'kor')
+    setRun(null); setTab('learn'); setMenuOpen(false)
+  }
   const handlePaymentComplete = (result) => {
     const profile = result?.profile || {}
     const grade = Number(profile.grade) || 1
     const settings = { grade, semester: null, unitName: '', subject: defaultSubject(grade) }
-    const updated = { ...auth, settings, profile, subscription: result?.subscription || null }
+    const updated = { ...auth, settings, profile, students: result?.students || auth.students || [], activeStudent: null, subscription: result?.subscription || null }
+    setActiveStudent(null)
     setAuth(updated)
     save(KEYS.auth, updated)
     window.location.replace('/')
@@ -176,6 +196,7 @@ export default function App() {
     try { window.localStorage.removeItem(`study:last-activity:${auth?.user?.id || 'session'}`) } catch { /* 저장소 사용이 제한된 환경은 무시 */ }
     // 화면과 로컬 세션을 먼저 정리해 서버 응답 지연이 로그아웃을 막지 않게 합니다.
     setAuth(null)
+    setActiveStudent(null)
     save(KEYS.auth, null)
     setRecords([]); setNotes([]); setDaily({})
     setQuizError(''); setSubmitError(''); setQuizLoading(false); setSubmitting(false)
@@ -439,7 +460,7 @@ export default function App() {
         return
       }
       const result = await startStudentDailyQuiz(auth.access_token, {
-        grade: activeGrade, semester: activeSem, subject: subjName, unitName: activeUnit, unitId, topicName,
+        studentId: activeStudent?.id, grade: activeGrade, semester: activeSem, subject: subjName, unitName: activeUnit, unitId, topicName,
       })
       begin(result.questions, label, 'daily', false, {
         dgrade: activeGrade, dsem: activeSem, dsubject: subjName, dunitName: activeUnit, dtopicName: topicName,
@@ -463,7 +484,7 @@ export default function App() {
   const updateNotes = (fn) =>
     setNotes((p) => {
       const n = fn(p)
-      saveUser(KEYS.notes, auth?.user?.id, n)
+      saveUser(KEYS.notes, activeStorageId, n)
       return n
     })
   const delNote = (key) => updateNotes((p) => p.filter((x) => x.key !== key))
@@ -474,7 +495,7 @@ export default function App() {
       setSubmitError('')
       try {
         const result = await submitStudentDailyAnswer(auth.access_token, {
-          sessionId: run.serverSessionId, questionIndex: run.i, answer: v,
+          sessionId: run.serverSessionId, questionIndex: run.i, answer: v, studentId: activeStudent?.id,
         })
         const answeredQuestion = { ...q, a: result.correct_answer_value, e: result.explanation || '' }
         const ctx = q._ctx || { subj, g: grade, s: sem, ed }
@@ -485,7 +506,7 @@ export default function App() {
             ? notes
             : [{ key, ...ctx, unit: q.unit, at: Date.now(), q: { t: q.t, q: q.q, o: q.o, a: answeredQuestion.a, e: answeredQuestion.e } }, ...notes].slice(0, 300)
         setNotes(nextNotes)
-        saveUser(KEYS.notes, auth?.user?.id, nextNotes)
+        saveUser(KEYS.notes, activeStorageId, nextNotes)
         setRun({
           ...run,
           ans: v,
@@ -546,7 +567,7 @@ export default function App() {
         },
       ]
       setRecords(r)
-      saveUser(KEYS.records, auth?.user?.id, r)
+      saveUser(KEYS.records, activeStorageId, r)
       saved = true
       if (isDaily) {
         const subjectName = run.dsubject || dailySubject
@@ -558,7 +579,7 @@ export default function App() {
           [k]: { score: Math.max(daily[k] ? daily[k].score : 0, run.score), total: run.qs.length },
         }
         setDaily(d)
-        saveUser(KEYS.daily, auth?.user?.id, d)
+        saveUser(KEYS.daily, activeStorageId, d)
       }
     }
     return setRun({ ...run, finished: true, saved })
@@ -599,7 +620,7 @@ export default function App() {
         },
       ]
       setRecords(resultRecords)
-      saveUser(KEYS.records, auth?.user?.id, resultRecords)
+      saveUser(KEYS.records, activeStorageId, resultRecords)
       partialRun.saved = true
 
       if (isDaily) {
@@ -615,7 +636,7 @@ export default function App() {
           },
         }
         setDaily(nextDaily)
-        saveUser(KEYS.daily, auth?.user?.id, nextDaily)
+        saveUser(KEYS.daily, activeStorageId, nextDaily)
       }
     }
     setRun(partialRun)
@@ -623,7 +644,7 @@ export default function App() {
   const clearAll = () => {
     if (window.confirm('저장된 점수 기록을 모두 지울까요?')) {
       setRecords([])
-      saveUser(KEYS.records, auth?.user?.id, [])
+      saveUser(KEYS.records, activeStorageId, [])
     }
   }
   const hideNoticeToday = () => {
@@ -698,6 +719,10 @@ export default function App() {
   const lockedUnitName = auth.settings?.unitName || ''
   const showDaily = tab === 'learn' || tab === 'daily'
 
+  if (auth && Array.isArray(auth.students) && auth.students.length > 0 && !activeStudent) {
+    return <StudentPicker students={auth.students} guardianName={auth.user?.user_metadata?.guardian_name || ''} onSelect={handleSelectStudent} />
+  }
+
   return (
     <div className="app" data-subject={theme}>
       <AppBar
@@ -723,6 +748,7 @@ export default function App() {
         <DailyPage
           grade={dailyGrade}
           accessToken={auth.access_token}
+          studentId={activeStudent?.id}
           subject={dailySubject}
           onSubject={handleDailySubject}
           onGrade={(g) => {
