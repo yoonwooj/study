@@ -286,7 +286,7 @@ export default function DailyPage({
                     onChange={(event) => {
                       updateActiveRange({ unitId: event.target.value, topic: '' })
                     }}
-                    disabled={catalogLoading || catalogUnits.length === 0}
+                    disabled={catalogLoading || catalogUnits.length === 0 || lockedSubjects.includes(activeSubject)}
                   >
                     <option value="">단원을 선택해 주세요</option>
                     {catalogUnits.map((unit) => (
@@ -299,7 +299,7 @@ export default function DailyPage({
                   <select
                     value={selectedTopic}
                     onChange={(event) => updateActiveRange({ topic: event.target.value })}
-                    disabled={!selectedUnit || selectableTopics.length === 0}
+                    disabled={!selectedUnit || selectableTopics.length === 0 || lockedSubjects.includes(activeSubject)}
                   >
                     <option value="">장을 선택해 주세요</option>
                     {selectableTopics.map((topic, index) => <option key={index} value={topic}>{topic}</option>)}
