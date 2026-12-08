@@ -116,7 +116,7 @@ export default function DailyPage({
     setRangeError('')
     setShowRangePicker(true)
     setRangeLoading(true)
-    fetchStudentLearningRanges(accessToken, activeGrade)
+    fetchStudentLearningRanges(accessToken, activeGrade, studentId)
       .then((result) => {
         if (!alive) return
         const nextConfigs = {}
