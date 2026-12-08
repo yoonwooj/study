@@ -183,7 +183,7 @@ export async function signIn(identifier, password) {
   const session = normalizeSession(data.session || data)
   const access = await sessionAction(session.access_token, 'claim')
   const safeSession = stripGuardianPhone(session)
-  return { ...safeSession, profile: access.profile || null, subscription: access.subscription || null }
+  return { ...safeSession, profile: access.profile || null, students: access.students || [], subscription: access.subscription || null }
 }
 export async function signUp(email, password, loginId = '', signupMode = 'member', profile = {}) {
   const normalizedEmail = String(email).trim().toLowerCase()
@@ -204,7 +204,7 @@ export async function signUp(email, password, loginId = '', signupMode = 'member
   const session = normalizeSession(data.session)
   const access = await sessionAction(session.access_token, 'claim')
   const safeSession = stripGuardianPhone(session)
-  return { session: { ...safeSession, profile: access.profile || null, subscription: access.subscription || null } }
+  return { session: { ...safeSession, profile: access.profile || null, students: access.students || [], subscription: access.subscription || null } }
 }
 let refreshPromise = null
 export async function refreshSessionIfNeeded(session) {
