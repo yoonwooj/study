@@ -7,7 +7,7 @@ const ITEMS = [
 ]
 
 // 열리면 뒤쪽 화면이 어두워지는(딤 처리) 오른쪽 메뉴
-export default function SideMenu({ open, onClose, onGo, onLogout, name, grade = 1 }) {
+export default function SideMenu({ open, onClose, onGo, onLogout, onSwitchStudent, hasMultipleStudents = false, name, grade = 1 }) {
   useEffect(() => {
     if (!open) return undefined
     const h = (e) => { if (e.key === 'Escape') onClose() }
@@ -22,6 +22,7 @@ export default function SideMenu({ open, onClose, onGo, onLogout, name, grade = 
         <div className="drawer-head"><b>메뉴</b><button className="icon" onClick={onClose} aria-label="메뉴 닫기">✕</button></div>
         <p className="sub">{name}님, 오늘도 한 걸음 더!</p>
         <nav className="drawer-list">
+          {hasMultipleStudents && <button onClick={onSwitchStudent}><span>👨‍👧‍👦</span>자녀 변경<i>›</i></button>}
           {[...ITEMS, { k: 'wisdom', icon: '💬', label: Number(grade) <= 2 ? '하루속담' : '영어명언' }].map((it) => (
             <button key={it.k} onClick={() => onGo(it.k)}><span>{it.icon}</span>{it.label}<i>›</i></button>
           ))}
