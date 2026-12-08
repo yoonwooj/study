@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { searchSchools } from '../lib/auth.js'
 
 const REGIONS = [
@@ -6,6 +6,9 @@ const REGIONS = [
 ]
 
 export default function SchoolPicker({ value, onChange }) {
+  const inputId = useId().replace(/:/g, '')
+  const regionId = `${inputId}-region`
+  const searchId = `${inputId}-search`
   const [region, setRegion] = useState('B10')
   const [query, setQuery] = useState('')
   const [schools, setSchools] = useState([])
@@ -26,13 +29,13 @@ export default function SchoolPicker({ value, onChange }) {
   }
 
   return <div className="school-picker">
-    <label htmlFor="school-region">학교 소재 지역</label>
-    <select id="school-region" value={region} onChange={e => { setRegion(e.target.value); setSchools([]); setSearched(false); setError(''); onChange(null) }}>
+    <label htmlFor={regionId}>학교 소재 지역</label>
+    <select id={regionId} value={region} onChange={e => { setRegion(e.target.value); setSchools([]); setSearched(false); setError(''); onChange(null) }}>
       {REGIONS.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
     </select>
-    <label htmlFor="school-search">학교 이름</label>
+    <label htmlFor={searchId}>학교 이름</label>
     <div className="school-search-row">
-      <input id="school-search" type="text" value={query} onChange={e => { setQuery(e.target.value.slice(0,50)); setSchools([]); setSearched(false); setError(''); onChange(null) }} onKeyDown={e => { if (e.key === 'Enter') search(e) }} placeholder="학교 이름을 정확히 입력" maxLength={50} autoComplete="off" />
+      <input id={searchId} type="text" value={query} onChange={e => { setQuery(e.target.value.slice(0,50)); setSchools([]); setSearched(false); setError(''); onChange(null) }} onKeyDown={e => { if (e.key === 'Enter') search(e) }} placeholder="학교 이름을 정확히 입력" maxLength={50} autoComplete="off" />
       <button type="button" className="school-search-button" onClick={search} disabled={loading || query.trim().length < 2}>{loading ? '검색 중' : '학교 검색'}</button>
     </div>
     {schools.length > 0 && <div className="school-search-results" role="listbox" aria-label="검색된 학교 목록">
