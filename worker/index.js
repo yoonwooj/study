@@ -69,7 +69,7 @@ async function authenticate(request, env) {
 async function getOwnedStudent(body, user, env) {
   const studentId = String(body.student_id || "");
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(studentId)) return null;
-  const rows = await supabase(env, `student_profiles?select=id,display_name,school_name,grade& id=eq.${studentId}&guardian_user_id=eq.${user.id}&limit=1`.replace("& id=", "&id="));
+  const rows = await supabase(env, `student_profiles?select=id,display_name,school_name,grade,is_primary& id=eq.${studentId}&guardian_user_id=eq.${user.id}&limit=1`.replace("& id=", "&id="));
   return rows?.[0] || null;
 }
 
