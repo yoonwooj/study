@@ -66,8 +66,18 @@ async function authenticate(request, env) {
   if (!response.ok) return null;
   return response.json();
 }
+async function getOwnedStudent(body, user, env) {
+  const studentId = String(body.student_id || "");
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(studentId)) return null;
+  const rows = await supabase(env, `student_profiles?select=id,display_name,school_name,grade& id=eq.${studentId}&guardian_user_id=eq.${user.id}&limit=1`.replace("& id=", "&id="));
+  return rows?.[0] || null;
+}
+
 async function getStudentCatalog(body, user, env) {
+  const student = await getOwnedStudent(body, user, env);
+  if (!student) return json({ error: "학습할 자녀를 선택해 주세요." }, 403);
   const grade = Number(body.grade);
+  if (grade !== Number(student.grade)) return json({ error: "선택한 자녀의 학년 정보와 일치하지 않습니다." }, 403);
   const semester = body.semester == null || body.semester === "" ? null : Number(body.semester);
   const requestedSubject = String(body.subject || "").trim();
   const subject = requestedSubject === "바른생활" ? "통합" : requestedSubject;
@@ -76,7 +86,7 @@ async function getStudentCatalog(body, user, env) {
   if (!subject) return json({ error: "과목을 선택해 주세요." }, 400);
   const context = await supabase(env, "rpc/get_student_quiz_context", {
     method: "POST",
-    body: JSON.stringify({ p_user_id: user.id, p_grade: grade, p_semester: semester, p_subject: subject }),
+    body: JSON.stringify({ p_user_id: user.id, p_student_id: student.id, p_grade: grade, p_semester: semester, p_subject: subject }),
   });
   if (!context?.ok) {
     const messages = {
@@ -142,21 +152,24 @@ async function advanceWeeklyRange(row, weekStart, env) {
 }
 
 async function getStudentLearningRanges(body, user, env) {
+  const student = await getOwnedStudent(body, user, env);
+  if (!student) return json({ error: "학습할 자녀를 선택해 주세요." }, 403);
   const grade = Number(body.grade);
+  if (grade !== Number(student.grade)) return json({ error: "선택한 자녀의 학년 정보와 일치하지 않습니다." }, 403);
   if (![1, 2, 3, 4, 5, 6].includes(grade)) return json({ error: "학년 값이 올바르지 않습니다." }, 400);
   const weekStart = mondayOfSeoulWeek();
   const rows = await supabase(env,
-    `student_learning_ranges?select=grade,semester,subject,unit_id,topic_name,week_start,updated_at&user_id=eq.${user.id}&grade=eq.${grade}`);
+    `student_learning_ranges?select=grade,semester,subject,unit_id,topic_name,week_start,updated_at&user_id=eq.${user.id}&student_id=eq.${student.id}&grade=eq.${grade}`);
   const updated = [];
   for (const row of rows || []) {
     const next = row.week_start < weekStart
       ? await advanceWeeklyRange(row, weekStart, env)
       : row;
     if (next !== row) {
-      await supabase(env, "student_learning_ranges?on_conflict=user_id,grade,subject", {
+      await supabase(env, "student_learning_ranges?on_conflict=student_id,subject", {
         method: "POST",
         headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
-        body: JSON.stringify({ ...next, user_id: user.id }),
+        body: JSON.stringify({ ...next, user_id: user.id, student_id: student.id }),
       });
     }
     updated.push(next);
@@ -165,7 +178,10 @@ async function getStudentLearningRanges(body, user, env) {
 }
 
 async function saveStudentLearningRange(body, user, env) {
+  const student = await getOwnedStudent(body, user, env);
+  if (!student) return json({ error: "학습할 자녀를 선택해 주세요." }, 403);
   const grade = Number(body.grade);
+  if (grade !== Number(student.grade)) return json({ error: "선택한 자녀의 학년 정보와 일치하지 않습니다." }, 403);
   const semester = Number(body.semester);
   const subject = String(body.subject || "").trim();
   const unitId = Number(body.unit_id);
@@ -176,15 +192,15 @@ async function saveStudentLearningRange(body, user, env) {
   const dbSubject = subject === "바른생활" ? "통합" : subject;
   const weekStart = mondayOfSeoulWeek();
   const existing = await supabase(env,
-    `student_learning_ranges?select=grade,semester,subject,unit_id,topic_name,week_start,updated_at&user_id=eq.${user.id}&grade=eq.${grade}&subject=eq.${encodeURIComponent(subject)}&limit=1`);
+    `student_learning_ranges?select=grade,semester,subject,unit_id,topic_name,week_start,updated_at&user_id=eq.${user.id}&student_id=eq.${student.id}&grade=eq.${grade}&subject=eq.${encodeURIComponent(subject)}&limit=1`);
   if (existing?.[0]) {
     const savedRange = existing[0];
     if (savedRange.week_start < weekStart) {
       const advanced = await advanceWeeklyRange(savedRange, weekStart, env);
-      await supabase(env, "student_learning_ranges?on_conflict=user_id,grade,subject", {
+      await supabase(env, "student_learning_ranges?on_conflict=student_id,subject", {
         method: "POST",
         headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
-        body: JSON.stringify({ ...advanced, user_id: user.id }),
+        body: JSON.stringify({ ...advanced, user_id: user.id, student_id: student.id }),
       });
     }
     return json({ error: "이번 주 학습 범위는 이미 저장되어 변경할 수 없습니다.", locked: true }, 409);
@@ -198,7 +214,7 @@ async function saveStudentLearningRange(body, user, env) {
     method: "POST",
     headers: { Prefer: "resolution=merge-duplicates,return=representation" },
     body: JSON.stringify({
-      user_id: user.id, grade, semester, subject, unit_id: unitId,
+      user_id: user.id, student_id: student.id, grade, semester, subject, unit_id: unitId,
       topic_name: topicName, week_start: weekStart, updated_at: new Date().toISOString(),
     }),
   });
@@ -206,7 +222,10 @@ async function saveStudentLearningRange(body, user, env) {
 }
 
 async function startQuiz(body, user, env) {
+  const student = await getOwnedStudent(body, user, env);
+  if (!student) return json({ error: "학습할 자녀를 선택해 주세요." }, 403);
   const grade = Number(body.grade);
+  if (grade !== Number(student.grade)) return json({ error: "선택한 자녀의 학년 정보와 일치하지 않습니다." }, 403);
   const requestedSemester = body.semester == null || body.semester === "" ? null : Number(body.semester);
   const requestedSubject = String(body.subject || "").trim();
   const subject = requestedSubject === "바른생활" ? "통합" : requestedSubject;
@@ -227,6 +246,7 @@ async function startQuiz(body, user, env) {
     method: "POST",
     body: JSON.stringify({
       p_user_id: user.id,
+      p_student_id: student.id,
       p_grade: grade,
       p_semester: semester,
       p_subject: subject,
@@ -266,7 +286,7 @@ async function startQuiz(body, user, env) {
   // The service key remains inside the Worker; history is never sent to the browser.
   const [historyRows, initialPool, topicRows] = await Promise.all([
     supabase(env,
-      `student_question_history?select=question_id&user_id=eq.${user.id}&unit_id=in.(${unitIds.join(",")})`),
+      `student_question_history?select=question_id&user_id=eq.${user.id}&student_id=eq.${student.id}&unit_id=in.(${unitIds.join(",")})`),
     supabase(env, "rpc/get_latest_student_quiz_questions_by_topic_v2", {
       method: "POST",
       body: JSON.stringify({ p_unit_ids: unitIds, p_topic_name: topicName || null }),
@@ -344,7 +364,7 @@ async function startQuiz(body, user, env) {
     method: "POST",
     headers: { prefer: "return=representation" },
     body: JSON.stringify({
-      user_id: user.id, grade, semester, subject, questions: picked,
+      user_id: user.id, student_id: student.id, grade, semester, subject, questions: picked,
       current_index: 0, expires_at: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString(),
     }),
   });
@@ -357,6 +377,8 @@ async function startQuiz(body, user, env) {
 }
 
 async function submitAnswer(body, user, env) {
+  const student = await getOwnedStudent(body, user, env);
+  if (!student) return json({ error: "학습할 자녀를 선택해 주세요." }, 403);
   const sessionId = String(body.session_id || "");
   const index = Number(body.question_index);
   if (!sessionId || !Number.isInteger(index) || index < 0 || index >= 20) {
@@ -369,6 +391,7 @@ async function submitAnswer(body, user, env) {
     body: JSON.stringify({
       p_session_id: sessionId,
       p_user_id: user.id,
+      p_student_id: student.id,
       p_question_index: index,
     }),
   });
