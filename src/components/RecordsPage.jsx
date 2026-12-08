@@ -78,23 +78,40 @@ export default function RecordsPage({
     if (onSubjectChange) onSubjectChange(code)
   }
 
-  const filteredRecords = records.filter(
-    (r) => Number(r.g) === activeGrade && Number(r.s) === activeSemester && matchesSubj(r.subj, selectedSubj, activeGrade)
+  const semesterRecords = records.filter(
+    (r) => Number(r.g) === activeGrade && Number(r.s) === activeSemester
   )
+  const filteredRecords = semesterRecords.filter(
+    (r) => matchesSubj(r.subj, selectedSubj, activeGrade)
+  )
+  const totalQuestions = semesterRecords.reduce((sum, r) => sum + (Number(r.total) || 0), 0)
+  const totalCorrect = semesterRecords.reduce((sum, r) => sum + (Number(r.score) || 0), 0)
+  const averageAccuracy = totalQuestions > 0
+    ? Math.round((totalCorrect / totalQuestions) * 100)
+    : null
+  const subjectStats = allowedSubjects.map((code) => {
+    const subjectRecords = semesterRecords.filter((r) => matchesSubj(r.subj, code, activeGrade))
+    const questions = subjectRecords.reduce((sum, r) => sum + (Number(r.total) || 0), 0)
+    const correct = subjectRecords.reduce((sum, r) => sum + (Number(r.score) || 0), 0)
+    return {
+      code,
+      count: subjectRecords.length,
+      accuracy: questions > 0 ? Math.round((correct / questions) * 100) : null,
+    }
+  })
+  const recentRecords = [...semesterRecords]
+    .sort((a, b) => Number(b.at || 0) - Number(a.at || 0))
+    .slice(0, 15)
 
   return (
     <main className="page" data-subject={selectedSubj}>
       <section className="hero" data-subject={selectedSubj}>
-        <small>과목별 학습 기록</small>
-        <b>
-          {activeGrade}학년 · {labelOfSubject(selectedSubj, activeGrade)}
-        </b>
+        <small>{activeGrade}학년 · {activeSemester}학기</small>
+        <b>과목별 학습 기록</b>
       </section>
-
 
       <section className="sel">
         <div className="sel-row">
-          {/* <span className="lbl">과목</span> */}
           <div className="subject-pills" role="group" aria-label="과목 선택">
             {allowedSubjects.map((code) => (
               <button
@@ -112,44 +129,52 @@ export default function RecordsPage({
       </section>
 
       <section className="card">
-        <h2>
-          {labelOfSubject(selectedSubj, activeGrade)} · {activeGrade}학년 학기 핵심 최고 점수
-        </h2>
+        <h2>전체 학습 현황</h2>
         <div className="grid">
           <div className="cell">
-            <small>{activeGrade}-{activeSemester}</small>
-            <b>{coreBest(activeGrade, activeSemester) < 0 ? '-' : coreBest(activeGrade, activeSemester)}</b>
+            <small>누적 학습 횟수</small>
+            <b>{semesterRecords.length}회</b>
+          </div>
+          <div className="cell">
+            <small>평균 정답률</small>
+            <b>{averageAccuracy === null ? '-' : `${averageAccuracy}%`}</b>
           </div>
         </div>
       </section>
 
       <section className="card">
-        <h2>
-          {activeGrade}학년 · {labelOfSubject(selectedSubj, activeGrade)} 기록
-        </h2>
-        {filteredRecords.length === 0 ? (
-          <p className="sub">선택한 학년과 과목의 저장된 기록이 없어요.</p>
+        <h2>과목별 학습 현황</h2>
+        <ul className="hist">
+          {subjectStats.map((item) => (
+            <li key={item.code}>
+              <div>
+                <b>{labelOfSubject(item.code, activeGrade)}</b>
+                <small>학습 {item.count}회</small>
+              </div>
+              <strong>{item.accuracy === null ? '-' : `${item.accuracy}%`}</strong>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="card">
+        <h2>최근 학습 기록</h2>
+        {recentRecords.length === 0 ? (
+          <p className="sub">아직 저장된 학습 기록이 없어요.</p>
         ) : (
           <ul className="hist">
-            {[...filteredRecords]
-              .reverse()
-              .slice(0, 15)
-              .map((r, k) => (
-                <li key={r.at ? `${r.at}-${k}` : k}>
-                  <div>
-                    <b>{recTitle(r)}</b>
-                    <small>
-                      {fmt(r.at)} · {r.label}
-                    </small>
-                  </div>
-                  <strong>
-                    {r.score}/{r.total}
-                  </strong>
-                </li>
-              ))}
+            {recentRecords.map((r, k) => (
+              <li key={r.at ? `${r.at}-${k}` : k}>
+                <div>
+                  <b>{labelOfSubject(normalizeSubjCode(r.subj, activeGrade), activeGrade)} · {recTitle(r)}</b>
+                  <small>{fmt(r.at)} · {r.label}</small>
+                </div>
+                <strong>{r.score}/{r.total}</strong>
+              </li>
+            ))}
           </ul>
         )}
-        {records.length > 0 && (
+        {semesterRecords.length > 0 && (
           <button type="button" className="btn ghost block" onClick={onClear}>
             기록 지우기
           </button>
