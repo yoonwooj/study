@@ -284,12 +284,6 @@ export default function DailyPage({
           {catalogError && <p className="err" role="alert">{catalogError}</p>}
         </section>
 
-        <section className="card">
-          <h2>{activeSubject} 문제 풀기</h2>
-          <p className="sub">선택한 범위에 등록된 문제를 출제합니다. 준비된 문제 수에 따라 20개보다 적을 수 있어요. 틀린 문제는 오답노트에 모여요.</p>
-          {rec && <p className="best">🏅 오늘 최고 점수 {rec.score}/{rec.total}</p>}
-          {error && <p className="err" role="alert">{error}</p>}
-        </section>
       </main>
 
       <div className="cta">
