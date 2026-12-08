@@ -729,7 +729,7 @@ export default function App() {
   const showDaily = tab === 'learn' || tab === 'daily'
 
   if (auth && Array.isArray(auth.students) && auth.students.length > 0 && !activeStudent) {
-    return <StudentPicker students={auth.students} guardianName={auth.user?.user_metadata?.guardian_name || ''} onSelect={handleSelectStudent} />
+    return <StudentPicker students={auth.students} guardianName={auth.user?.user_metadata?.guardian_name || ''} onSelect={handleSelectStudent} onLogout={logout} />
   }
 
   return (
