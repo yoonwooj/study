@@ -67,7 +67,7 @@ export default function NotesPage({ subj, grade = 1, notes, onDelete, onStart, o
 
   return (
     <>
-      <main className="page" data-subject={selectedSubj}>
+      <main className="page notes-page" data-subject={selectedSubj}>
         <section className="hero" data-subject={selectedSubj}>
           <small>{activeGrade}학년 · {labelOfSubject(selectedSubj, activeGrade)} 오답노트</small>
           <b>틀린 문제 {shown.length}개</b>
