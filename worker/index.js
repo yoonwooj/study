@@ -210,7 +210,7 @@ async function saveStudentLearningRange(body, user, env) {
   const unit = units?.[0];
   if (!unit) return json({ error: "선택한 단원을 확인할 수 없습니다." }, 400);
   if (!topicTitles(unit).includes(topicName)) return json({ error: "선택한 장이 해당 단원에 포함되어 있지 않습니다." }, 400);
-  const saved = await supabase(env, "student_learning_ranges?on_conflict=user_id,grade,subject", {
+  const saved = await supabase(env, "student_learning_ranges?on_conflict=student_id,subject", {
     method: "POST",
     headers: { Prefer: "resolution=merge-duplicates,return=representation" },
     body: JSON.stringify({
