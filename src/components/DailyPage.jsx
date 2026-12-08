@@ -25,6 +25,7 @@ const SUBJECT_TO_CODE = {
 export default function DailyPage({
   grade,
   accessToken,
+  studentId,
   subject,
   onSubject,
   semester = null,
@@ -67,7 +68,7 @@ export default function DailyPage({
     if (!accessToken) return
     let alive = true
     setRangeLoading(true)
-    fetchStudentLearningRanges(accessToken, activeGrade)
+    fetchStudentLearningRanges(accessToken, activeGrade, studentId)
       .then((result) => {
         if (!alive) return
         const nextConfigs = {}
@@ -82,7 +83,7 @@ export default function DailyPage({
       .catch((error) => { if (alive) setRangeError(error.message || '저장된 학습 범위를 불러오지 못했습니다.') })
       .finally(() => { if (alive) setRangeLoading(false) })
     return () => { alive = false }
-  }, [accessToken, activeGrade])
+  }, [accessToken, activeGrade, studentId])
 
   useEffect(() => {
     if (!pendingNextSubject) return
@@ -130,7 +131,7 @@ export default function DailyPage({
       .catch((error) => { if (alive) setRangeError(error.message || '저장된 학습 범위를 불러오지 못했습니다.') })
       .finally(() => { if (alive) setRangeLoading(false) })
     return () => { alive = false }
-  }, [openRangePickerRequest, accessToken, activeGrade])
+  }, [openRangePickerRequest, accessToken, activeGrade, studentId])
 
   useEffect(() => {
     let alive = true
@@ -147,6 +148,7 @@ export default function DailyPage({
       return () => { alive = false }
     }
     fetchStudentLearningCatalog(accessToken, {
+      studentId,
       grade: activeGrade,
       semester: activeSem,
       subject: activeSubject,
@@ -159,7 +161,7 @@ export default function DailyPage({
       if (alive) setCatalogLoading(false)
     })
     return () => { alive = false }
-  }, [accessToken, activeGrade, activeSem, activeSubject, activeCatalogKey, catalogByKey[activeCatalogKey]])
+  }, [accessToken, studentId, activeGrade, activeSem, activeSubject, activeCatalogKey, catalogByKey[activeCatalogKey]])
 
   const openRangePicker = () => {
     setShowRangePicker(true)
@@ -170,6 +172,7 @@ export default function DailyPage({
       .forEach((subjName) => {
         const key = catalogKey(subjName)
         fetchStudentLearningCatalog(accessToken, {
+          studentId,
           grade: activeGrade,
           semester: activeSem,
           subject: subjName,
@@ -208,7 +211,7 @@ export default function DailyPage({
     setRangeSaving(true)
     setRangeError('')
     try {
-      await saveStudentLearningRange(accessToken, { grade: activeGrade, semester: activeSem, subject: activeSubject, unitId: selectedUnitId, topicName: selectedTopic })
+      await saveStudentLearningRange(accessToken, { studentId, grade: activeGrade, semester: activeSem, subject: activeSubject, unitId: selectedUnitId, topicName: selectedTopic })
       setRangeConfigs((prev) => ({ ...prev, [activeSubject]: { unitId: selectedUnitId, topic: selectedTopic, semester: activeSem } }))
       setLockedSubjects((prev) => prev.includes(activeSubject) ? prev : [...prev, activeSubject])
       const nextSubject = gradeSubjects.find((name) => name !== activeSubject && !lockedSubjects.includes(name) && !(rangeConfigs[name]?.unitId && rangeConfigs[name]?.topic))
