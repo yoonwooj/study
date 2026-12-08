@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 
 const ITEMS = [
   { k: 'daily', icon: '⭐', label: '오늘의 학습' },
+  { k: 'range', icon: '📚', label: '단원·장 선택' },
   { k: 'week', icon: '📅', label: '이번주 학습 전체보기' },
   { k: 'hanja', icon: '📜', label: '하루한자' },
 ]
