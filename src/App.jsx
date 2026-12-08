@@ -49,6 +49,7 @@ export default function App() {
 
   const [tab, setTab] = useState('learn') // learn | note | rec | week | hanja | sci | daily
   const [menuOpen, setMenuOpen] = useState(false)
+  const [rangePickerRequest, setRangePickerRequest] = useState(0)
   const [auth, setAuth] = useState(initialAuth) // Supabase Auth 사용자 세션
   const [loginNotice, setLoginNotice] = useState(storedAuth && !storedAuth.access_token ? '로그인 방식이 변경되었습니다. Supabase 계정의 이메일과 비밀번호로 다시 로그인해 주세요.' : '')
   const [, setFocusUnit] = useState(-1)
@@ -305,8 +306,16 @@ export default function App() {
   }, [auth?.access_token])
 
   const goMenu = (k) => {
-    setTab(k)
     setMenuOpen(false)
+    if (k === 'range') {
+      const confirmed = window.confirm('단원·장 선택은 일주일에 한 번만 변경할 수 있습니다.\n신중하게 선택해 주세요.\n\n선택 화면으로 이동할까요?')
+      if (!confirmed) return
+      setTab('learn')
+      setRangePickerRequest((request) => request + 1)
+      window.scrollTo(0, 0)
+      return
+    }
+    setTab(k)
     window.scrollTo(0, 0)
   }
 
@@ -729,6 +738,7 @@ export default function App() {
             setSem(nextS || 1)
           }}
           unitName={lockedUnitName}
+          openRangePickerRequest={rangePickerRequest}
           loading={quizLoading}
           error={quizError}
           onlyGrade={lockedGrade}
