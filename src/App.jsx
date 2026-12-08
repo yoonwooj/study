@@ -679,7 +679,7 @@ export default function App() {
     )
   }
 
-  const special = { note: '오답노트', rec: '기록', hanja: '📜 하루한자', wisdom: Number(auth.settings?.grade || dailyGrade) <= 2 ? '💬 하루속담' : '💬 영어명언', rec: '과목별 학습' }
+  const special = { note: '오답노트', rec: '과목별 학습 기록', hanja: '📜 하루한자', wisdom: Number(auth.settings?.grade || dailyGrade) <= 2 ? '💬 하루속담' : '💬 영어명언' }
   const theme =
     special[tab] && tab !== 'rec'
       ? tab
