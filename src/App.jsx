@@ -182,6 +182,14 @@ export default function App() {
     setSubj(SUBJECT_CODE_BY_NAME[defaultSubject(grade)] || 'kor')
     setRun(null); setTab('learn'); setMenuOpen(false)
   }
+  const handleSwitchStudent = () => {
+    const updated = { ...auth, activeStudent: null }
+    setActiveStudent(null)
+    setAuth(updated)
+    save(KEYS.auth, updated)
+    setRun(null)
+    setMenuOpen(false)
+  }
   const handlePaymentComplete = (result) => {
     const profile = result?.profile || {}
     const grade = Number(profile.grade) || 1
@@ -801,7 +809,7 @@ export default function App() {
       {tab === 'wisdom' && <DailyWisdomPage grade={lockedGrade || dailyGrade} />}
 
       <TabBar tab={tab} onTab={setTab} noteCount={notes.length} />
-      <SideMenu open={menuOpen} onClose={() => setMenuOpen(false)} onGo={goMenu} onLogout={logout} name={name} grade={lockedGrade || dailyGrade} />
+      <SideMenu open={menuOpen} onClose={() => setMenuOpen(false)} onGo={goMenu} onLogout={logout} onSwitchStudent={handleSwitchStudent} hasMultipleStudents={(auth.students || []).length > 1} name={name} grade={lockedGrade || dailyGrade} />
       {notice && <NoticeModal onHideToday={hideNoticeToday} onClose={() => setNotice(false)} />}
     </div>
   )
