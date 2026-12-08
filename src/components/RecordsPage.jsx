@@ -85,7 +85,7 @@ export default function RecordsPage({
     <main className="page" data-subject={selectedSubj}>
       <section className="hero" data-subject={selectedSubj}>
         <small>{activeGrade}학년 · {activeSemester}학기</small>
-        <b>과목별 학습 기록</b>
+        <b>{labelOfSubject(selectedSubj, activeGrade)}</b>
       </section>
 
       <section className="sel">
