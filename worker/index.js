@@ -97,6 +97,103 @@ async function getStudentCatalog(body, user, env) {
   });
 }
 
+function mondayOfSeoulWeek() {
+  const [year, month, day] = seoulDate().split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  const weekday = date.getUTCDay();
+  date.setUTCDate(date.getUTCDate() - ((weekday + 6) % 7));
+  return date.toISOString().slice(0, 10);
+}
+
+function topicTitles(unit) {
+  const topics = (Array.isArray(unit?.detailed_topics) ? unit.detailed_topics : [])
+    .map((item) => String(item?.topic_title || "").trim())
+    .filter(Boolean);
+  return topics.length ? topics : [String(unit?.unit_name || "").trim()].filter(Boolean);
+}
+
+async function advanceWeeklyRange(row, weekStart, env) {
+  const units = await supabase(env,
+    `textbook_units?select=id,unit_number,unit_name,detailed_topics&grade=eq.${row.grade}&semester=eq.${row.semester}&subject=eq.${encodeURIComponent(row.subject === "바른생활" ? "통합" : row.subject)}&order=unit_number.asc`);
+  if (!Array.isArray(units) || !units.length) return { ...row, week_start: weekStart };
+  let unitIndex = units.findIndex((unit) => String(unit.id) === String(row.unit_id));
+  if (unitIndex < 0) unitIndex = 0;
+  let unit = units[unitIndex];
+  let topics = topicTitles(unit);
+  let topicIndex = topics.indexOf(row.topic_name);
+  if (topicIndex < 0) topicIndex = 0;
+  if (topicIndex + 1 < topics.length) {
+    topicIndex += 1;
+  } else {
+    unitIndex = (unitIndex + 1) % units.length;
+    unit = units[unitIndex];
+    topics = topicTitles(unit);
+    topicIndex = 0;
+  }
+  return {
+    ...row,
+    unit_id: unit.id,
+    topic_name: topics[topicIndex] || unit.unit_name,
+    week_start: weekStart,
+    updated_at: new Date().toISOString(),
+  };
+}
+
+async function getStudentLearningRanges(body, user, env) {
+  const grade = Number(body.grade);
+  if (![1, 2, 3, 4, 5, 6].includes(grade)) return json({ error: "학년 값이 올바르지 않습니다." }, 400);
+  const weekStart = mondayOfSeoulWeek();
+  const rows = await supabase(env,
+    `student_learning_ranges?select=grade,semester,subject,unit_id,topic_name,week_start,updated_at&user_id=eq.${user.id}&grade=eq.${grade}`);
+  const updated = [];
+  for (const row of rows || []) {
+    const next = row.week_start < weekStart
+      ? await advanceWeeklyRange(row, weekStart, env)
+      : row;
+    if (next !== row) {
+      await supabase(env, "student_learning_ranges?on_conflict=user_id,grade,semester,subject", {
+        method: "POST",
+        headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify({ ...next, user_id: user.id }),
+      });
+    }
+    updated.push(next);
+  }
+  return json({ week_start: weekStart, ranges: updated });
+}
+
+async function saveStudentLearningRange(body, user, env) {
+  const grade = Number(body.grade);
+  const semester = Number(body.semester);
+  const subject = String(body.subject || "").trim();
+  const unitId = Number(body.unit_id);
+  const topicName = String(body.topic_name || "").trim();
+  if (![1, 2, 3, 4, 5, 6].includes(grade) || ![1, 2].includes(semester) || !subject || !Number.isInteger(unitId) || !topicName) {
+    return json({ error: "학년·학기·과목·단원·장을 확인해 주세요." }, 400);
+  }
+  const dbSubject = subject === "바른생활" ? "통합" : subject;
+  const weekStart = mondayOfSeoulWeek();
+  const existing = await supabase(env,
+    `student_learning_ranges?select=week_start&user_id=eq.${user.id}&grade=eq.${grade}&semester=eq.${semester}&subject=eq.${encodeURIComponent(subject)}&limit=1`);
+  if (existing?.[0]?.week_start >= weekStart) {
+    return json({ error: "이번 주 학습 범위는 이미 저장되어 변경할 수 없습니다.", locked: true }, 409);
+  }
+  const units = await supabase(env,
+    `textbook_units?select=id,unit_name,detailed_topics& id=eq.${unitId}&grade=eq.${grade}&semester=eq.${semester}&subject=eq.${encodeURIComponent(dbSubject)}&limit=1`.replace("& id=", "&id="));
+  const unit = units?.[0];
+  if (!unit) return json({ error: "선택한 단원을 확인할 수 없습니다." }, 400);
+  if (!topicTitles(unit).includes(topicName)) return json({ error: "선택한 장이 해당 단원에 포함되어 있지 않습니다." }, 400);
+  const saved = await supabase(env, "student_learning_ranges?on_conflict=user_id,grade,semester,subject", {
+    method: "POST",
+    headers: { Prefer: "resolution=merge-duplicates,return=representation" },
+    body: JSON.stringify({
+      user_id: user.id, grade, semester, subject, unit_id: unitId,
+      topic_name: topicName, week_start: weekStart, updated_at: new Date().toISOString(),
+    }),
+  });
+  return json({ ok: true, range: saved?.[0] || null, week_start: weekStart });
+}
+
 async function startQuiz(body, user, env) {
   const grade = Number(body.grade);
   const requestedSemester = body.semester == null || body.semester === "" ? null : Number(body.semester);
@@ -542,6 +639,8 @@ async function handleApi(request, env) {
   try { body = await request.json(); } catch { return json({ error: "요청 형식이 올바르지 않습니다." }, 400); }
   try {
     if (body.action === "catalog") return await getStudentCatalog(body, user, env);
+    if (body.action === "get_ranges") return await getStudentLearningRanges(body, user, env);
+    if (body.action === "save_range") return await saveStudentLearningRange(body, user, env);
     if (body.action === "start") return await startQuiz(body, user, env);
     if (body.action === "submit") return await submitAnswer(body, user, env);
     return json({ error: "지원하지 않는 요청입니다." }, 400);
