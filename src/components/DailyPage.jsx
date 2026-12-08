@@ -76,7 +76,7 @@ export default function DailyPage({
   const catalogUnits = catalogByKey[activeCatalogKey] || []
 
   useEffect(() => {
-    if (openRangePickerRequest > 0) openRangePicker()
+    if (openRangePickerRequest > 0) setShowRangePicker(true)
   }, [openRangePickerRequest])
 
   useEffect(() => {
