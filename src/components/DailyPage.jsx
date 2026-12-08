@@ -162,6 +162,8 @@ export default function DailyPage({
 
   const selectedUnit = catalogUnits.find((unit) => String(unit.id) === String(selectedUnitId))
   const topics = (selectedUnit?.detailed_topics || [])
+    .slice()
+    .sort((a, b) => (Number(a.topic_order) || 0) - (Number(b.topic_order) || 0))
     .map((topic) => topic.topic_title)
     .filter(Boolean)
   // 세부 주제가 아직 등록되지 않은 단원은 단원명 자체를 학습 범위로 사용한다.
