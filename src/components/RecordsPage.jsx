@@ -48,7 +48,6 @@ export default function RecordsPage({
   initialGrade = 1,
   initialSemester = 1,
   records,
-  coreBest,
   onClear,
   onSubjectChange,
 }) {
@@ -80,9 +79,6 @@ export default function RecordsPage({
 
   const semesterRecords = records.filter(
     (r) => Number(r.g) === activeGrade && Number(r.s) === activeSemester
-  )
-  const filteredRecords = semesterRecords.filter(
-    (r) => matchesSubj(r.subj, selectedSubj, activeGrade)
   )
   const totalQuestions = semesterRecords.reduce((sum, r) => sum + (Number(r.total) || 0), 0)
   const totalCorrect = semesterRecords.reduce((sum, r) => sum + (Number(r.score) || 0), 0)
