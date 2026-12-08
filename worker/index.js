@@ -107,8 +107,10 @@ function mondayOfSeoulWeek() {
 
 function topicTitles(unit) {
   const topics = (Array.isArray(unit?.detailed_topics) ? unit.detailed_topics : [])
-    .map((item) => String(item?.topic_title || "").trim())
-    .filter(Boolean);
+    .map((item) => ({ title: String(item?.topic_title || "").trim(), order: Number(item?.topic_order) || 0 }))
+    .filter((item) => item.title)
+    .sort((a, b) => a.order - b.order)
+    .map((item) => item.title);
   return topics.length ? topics : [String(unit?.unit_name || "").trim()].filter(Boolean);
 }
 
@@ -188,7 +190,7 @@ async function saveStudentLearningRange(body, user, env) {
     return json({ error: "이번 주 학습 범위는 이미 저장되어 변경할 수 없습니다.", locked: true }, 409);
   }
   const units = await supabase(env,
-    `textbook_units?select=id,unit_name,detailed_topics& id=eq.${unitId}&grade=eq.${grade}&semester=eq.${semester}&subject=eq.${encodeURIComponent(dbSubject)}&limit=1`.replace("& id=", "&id="));
+    `textbook_units?select=id,unit_name,detailed_topics&id=eq.${unitId}&grade=eq.${grade}&semester=eq.${semester}&subject=eq.${encodeURIComponent(dbSubject)}&limit=1`);
   const unit = units?.[0];
   if (!unit) return json({ error: "선택한 단원을 확인할 수 없습니다." }, 400);
   if (!topicTitles(unit).includes(topicName)) return json({ error: "선택한 장이 해당 단원에 포함되어 있지 않습니다." }, 400);
