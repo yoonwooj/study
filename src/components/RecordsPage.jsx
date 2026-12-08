@@ -46,12 +46,14 @@ const labelOfSubject = (code, grade) => {
 export default function RecordsPage({
   subj,
   initialGrade = 1,
+  initialSemester = 1,
   records,
   coreBest,
   onClear,
   onSubjectChange,
 }) {
   const activeGrade = Number(initialGrade) || 1
+  const activeSemester = Number(initialSemester) === 2 ? 2 : 1
   const allowedSubjects = GRADE_SUBJECT_CODES[activeGrade] || GRADE_SUBJECT_CODES[1]
 
   const [selectedSubj, setSelectedSubj] = useState(() => {
@@ -77,7 +79,7 @@ export default function RecordsPage({
   }
 
   const filteredRecords = records.filter(
-    (r) => Number(r.g) === activeGrade && matchesSubj(r.subj, selectedSubj, activeGrade)
+    (r) => Number(r.g) === activeGrade && Number(r.s) === activeSemester && matchesSubj(r.subj, selectedSubj, activeGrade)
   )
 
   return (
@@ -114,14 +116,10 @@ export default function RecordsPage({
           {labelOfSubject(selectedSubj, activeGrade)} · {activeGrade}학년 학기 핵심 최고 점수
         </h2>
         <div className="grid">
-          {[1, 2].map((s) => (
-            <div key={`${activeGrade}-${s}`} className="cell">
-              <small>
-                {activeGrade}-{s}
-              </small>
-              <b>{coreBest(activeGrade, s) < 0 ? '-' : coreBest(activeGrade, s)}</b>
-            </div>
-          ))}
+          <div className="cell">
+            <small>{activeGrade}-{activeSemester}</small>
+            <b>{coreBest(activeGrade, activeSemester) < 0 ? '-' : coreBest(activeGrade, activeSemester)}</b>
+          </div>
         </div>
       </section>
 
