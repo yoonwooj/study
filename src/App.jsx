@@ -174,9 +174,22 @@ export default function App() {
     setActiveStudent(student)
     setAuth(updated)
     save(KEYS.auth, updated)
-    setRecords(loadUser(KEYS.records, `${auth.user.id}:${student.id}`, []))
-    setNotes(loadUser(KEYS.notes, `${auth.user.id}:${student.id}`, []))
-    setDaily(loadUser(KEYS.daily, `${auth.user.id}:${student.id}`, {}))
+    const childStorageId = `${auth.user.id}:${student.id}`
+    const childRecords = loadUser(KEYS.records, childStorageId, [])
+    const childNotes = loadUser(KEYS.notes, childStorageId, [])
+    const childDaily = loadUser(KEYS.daily, childStorageId, {})
+    const legacyRecords = student.is_primary ? loadUser(KEYS.records, auth.user.id, []) : []
+    const legacyNotes = student.is_primary ? loadUser(KEYS.notes, auth.user.id, []) : []
+    const legacyDaily = student.is_primary ? loadUser(KEYS.daily, auth.user.id, {}) : {}
+    const nextRecords = childRecords.length ? childRecords : legacyRecords
+    const nextNotes = childNotes.length ? childNotes : legacyNotes
+    const nextDaily = Object.keys(childDaily).length ? childDaily : legacyDaily
+    setRecords(nextRecords); setNotes(nextNotes); setDaily(nextDaily)
+    if (student.is_primary) {
+      if (!childRecords.length && legacyRecords.length) saveUser(KEYS.records, childStorageId, legacyRecords)
+      if (!childNotes.length && legacyNotes.length) saveUser(KEYS.notes, childStorageId, legacyNotes)
+      if (!Object.keys(childDaily).length && Object.keys(legacyDaily).length) saveUser(KEYS.daily, childStorageId, legacyDaily)
+    }
     setGrade(grade); setDailyGrade(grade); setSem(1); setDailySem(null)
     setDailySubject(defaultSubject(grade)); setCatSubject(defaultSubject(grade))
     setSubj(SUBJECT_CODE_BY_NAME[defaultSubject(grade)] || 'kor')
