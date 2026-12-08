@@ -304,6 +304,7 @@ h1,h2,h3,p{margin:0}
 .app[data-subject=hanja] :is(.best,.hist strong,.tags span,.ulist span,.lv,.tabbar button[aria-current=true]),
 .app[data-subject=sci] :is(.best,.hist strong,.tags span,.ulist span,.tabbar button[aria-current=true]){color:var(--pri-text)}
 .app[data-subject=hanja] .lv{color:var(--pri-ink)}
+.app[data-subject=hanja] .lv{color:#fff!important;font-weight:700}
 .ab-title{margin:0;font-size:1.25rem;font-weight:700}
 
 /* 하루한자·과학상식에서는 과목 탭을 항상 숨김 */
