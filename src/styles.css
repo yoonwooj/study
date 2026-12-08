@@ -998,3 +998,14 @@ textarea:focus-visible){
 .family-child-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
 .family-child-heading button{padding:5px 10px;border-radius:8px;color:#d34b4b;background:transparent;font-size:.8rem;font-weight:700}
 .family-add-child{width:100%;background:var(--soft);color:var(--pri-text,var(--pri));border:1px dashed var(--pri)}
+
+
+.student-picker-page{min-height:100vh}
+.student-picker-card{max-width:620px;margin:0 auto}
+.student-picker-list{display:grid;gap:10px}
+.student-picker-item{display:flex;align-items:center;gap:14px;width:100%;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--bg);text-align:left;color:var(--ink)}
+.student-picker-avatar{display:grid;place-items:center;width:46px;height:46px;border-radius:14px;background:var(--soft);font-size:1.35rem;flex:0 0 auto}
+.student-picker-info{display:grid;gap:4px;min-width:0;flex:1}
+.student-picker-info strong{font-size:1rem}
+.student-picker-info small{font-size:.8rem;color:var(--sub)}
+.student-picker-arrow{font-size:1.5rem;color:var(--sub)}
