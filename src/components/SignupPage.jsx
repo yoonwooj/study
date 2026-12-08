@@ -14,6 +14,8 @@ export default function SignupPage({ onLogin }) {
   const [studentName, setStudentName] = useState('')
   const [school, setSchool] = useState(null)
   const [grade, setGrade] = useState('3')
+  const [familyPlan, setFamilyPlan] = useState(false)
+  const [extraChildren, setExtraChildren] = useState([])
   const [password, setPassword] = useState('')
   const [passwordConfirm, setPasswordConfirm] = useState('')
   const [agreed, setAgreed] = useState(false)
@@ -39,6 +41,7 @@ export default function SignupPage({ onLogin }) {
     if (!/^[a-z][a-z0-9]{3,15}$/.test(loginId) || !loginIdChecked) return setError('로그인 아이디 중복 확인을 완료해 주세요.')
     if (!/^01[016789]\d{7,8}$/.test(phone.replace(/[^0-9]/g, ''))) return setError('보호자 휴대폰 번호를 정확히 입력해 주세요.')
     if (!studentName.trim() || !school?.school_name) return setError('자녀 이름과 학교를 입력해 주세요.')
+    if (familyPlan && extraChildren.some((child) => !child.name.trim() || !child.school?.school_name || !child.grade)) return setError('추가 자녀의 이름·학교·학년을 모두 입력해 주세요.')
     if (password !== passwordConfirm) return setError('비밀번호가 서로 일치하지 않습니다.')
     if (!agreed) return setError('서비스 이용 및 개인정보 처리에 동의해 주세요.')
     setLoading(true)
@@ -49,7 +52,7 @@ export default function SignupPage({ onLogin }) {
         window.sessionStorage.setItem('study.pending-school-name', school.school_name)
         window.sessionStorage.setItem('study.pending-grade', grade)
       } catch {}
-      const result = await signUp(email, password, loginId, 'member', { student_name: studentName.trim(), school_name: school.school_name, school_code: school.sd_schul_code, education_office: school.atpt_ofcdc_sc_nm, grade })
+      const result = await signUp(email, password, loginId, 'member', { student_name: studentName.trim(), school_name: school.school_name, school_code: school.sd_schul_code, education_office: school.atpt_ofcdc_sc_nm, grade, is_family: familyPlan, family_children: familyPlan ? extraChildren.map((child) => ({ student_name: child.name.trim(), school_name: child.school.school_name, school_code: child.school.sd_schul_code, education_office: child.school.atpt_ofcdc_sc_nm, grade: Number(child.grade) })) : [] })
       if (result.session) {
         await onLogin({ session: result.session, user: result.session.user.email })
         window.location.replace('/payment?mode=member')
@@ -130,6 +133,35 @@ export default function SignupPage({ onLogin }) {
                 {[1, 2, 3, 4, 5, 6].map((g) => <option key={g} value={g}>{g}학년</option>)}
               </select>
             </label>
+          </div>
+
+          <div className="family-plan-option signup-grid-full">
+            <label className="signup-consent family-plan-check">
+              <input type="checkbox" checked={familyPlan} onChange={(e) => { setFamilyPlan(e.target.checked); if (!e.target.checked) setExtraChildren([]); setError('') }} />
+              <span><strong>패밀리 요금제</strong><br />월 7,900원으로 자녀 최대 3명까지 이용할 수 있어요.</span>
+            </label>
+            {familyPlan && (
+              <div className="family-children-list">
+                {extraChildren.map((child, index) => (
+                  <section className="family-child-card" key={index}>
+                    <div className="family-child-heading"><strong>추가 자녀 {index + 2}</strong><button type="button" onClick={() => setExtraChildren((prev) => prev.filter((_, i) => i !== index))}>삭제</button></div>
+                    <div className="signup-form-grid">
+                      <label className="field">학생 이름
+                        <input value={child.name} onChange={(e) => setExtraChildren((prev) => prev.map((item, i) => i === index ? { ...item, name: e.target.value.slice(0,20) } : item))} maxLength={20} placeholder="학생 이름" />
+                      </label>
+                      <div className="field"><SchoolPicker value={child.school} onChange={(schoolValue) => setExtraChildren((prev) => prev.map((item, i) => i === index ? { ...item, school: schoolValue } : item))} /></div>
+                      <label className="field">현재 학년
+                        <select value={child.grade} onChange={(e) => setExtraChildren((prev) => prev.map((item, i) => i === index ? { ...item, grade: e.target.value } : item))}>
+                          <option value="">학년 선택</option>
+                          {[1,2,3,4,5,6].map((g) => <option key={g} value={g}>{g}학년</option>)}
+                        </select>
+                      </label>
+                    </div>
+                  </section>
+                ))}
+                {extraChildren.length < 2 && <button className="btn family-add-child" type="button" onClick={() => setExtraChildren((prev) => [...prev, { name: '', school: null, grade: '3' }])}>+ 자녀 추가</button>}
+              </div>
+            )}
           </div>
 
           <label className="signup-consent">
