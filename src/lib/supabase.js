@@ -50,6 +50,14 @@ export async function fetchCatalogUnits({ grade, semester, subject }) {
 export async function fetchStudentLearningCatalog(accessToken, { grade, semester, subject }) {
   return studentQuizRequest(accessToken, { action: 'catalog', grade, semester, subject })
 }
+export async function fetchStudentLearningRanges(accessToken, grade) {
+  return studentQuizRequest(accessToken, { action: 'get_ranges', grade })
+}
+export async function saveStudentLearningRange(accessToken, { grade, semester, subject, unitId, topicName }) {
+  return studentQuizRequest(accessToken, {
+    action: 'save_range', grade, semester, subject, unit_id: unitId, topic_name: topicName,
+  })
+}
 export async function startStudentDailyQuiz(accessToken, { grade, semester, subject, unitName = '', unitId = null, topicName = '', preview = false }) {
   return studentQuizRequest(accessToken, { action: 'start', grade, semester, subject, unitName, unitId, topicName, preview })
 }
