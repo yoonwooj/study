@@ -11,7 +11,7 @@ export default function StudentPicker({ students = [], onSelect, onLogout, guard
           <div className="student-picker-list">
             {students.map((student) => (
               <button type="button" className="student-picker-item" key={student.id} onClick={() => onSelect(student)}>
-                <span className="student-picker-avatar">👧</span>
+                <span className="student-picker-avatar">🎒</span>
                 <span className="student-picker-info">
                   <strong>{student.display_name}</strong>
                   <small>{student.school_name} · {student.grade}학년</small>
