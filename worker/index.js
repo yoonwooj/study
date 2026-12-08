@@ -151,7 +151,7 @@ async function getStudentLearningRanges(body, user, env) {
       ? await advanceWeeklyRange(row, weekStart, env)
       : row;
     if (next !== row) {
-      await supabase(env, "student_learning_ranges?on_conflict=user_id,grade,semester,subject", {
+      await supabase(env, "student_learning_ranges?on_conflict=user_id,grade,subject", {
         method: "POST",
         headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
         body: JSON.stringify({ ...next, user_id: user.id }),
@@ -174,8 +174,17 @@ async function saveStudentLearningRange(body, user, env) {
   const dbSubject = subject === "바른생활" ? "통합" : subject;
   const weekStart = mondayOfSeoulWeek();
   const existing = await supabase(env,
-    `student_learning_ranges?select=week_start&user_id=eq.${user.id}&grade=eq.${grade}&semester=eq.${semester}&subject=eq.${encodeURIComponent(subject)}&limit=1`);
-  if (existing?.[0]?.week_start >= weekStart) {
+    `student_learning_ranges?select=grade,semester,subject,unit_id,topic_name,week_start,updated_at&user_id=eq.${user.id}&grade=eq.${grade}&subject=eq.${encodeURIComponent(subject)}&limit=1`);
+  if (existing?.[0]) {
+    const savedRange = existing[0];
+    if (savedRange.week_start < weekStart) {
+      const advanced = await advanceWeeklyRange(savedRange, weekStart, env);
+      await supabase(env, "student_learning_ranges?on_conflict=user_id,grade,subject", {
+        method: "POST",
+        headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify({ ...advanced, user_id: user.id }),
+      });
+    }
     return json({ error: "이번 주 학습 범위는 이미 저장되어 변경할 수 없습니다.", locked: true }, 409);
   }
   const units = await supabase(env,
@@ -183,7 +192,7 @@ async function saveStudentLearningRange(body, user, env) {
   const unit = units?.[0];
   if (!unit) return json({ error: "선택한 단원을 확인할 수 없습니다." }, 400);
   if (!topicTitles(unit).includes(topicName)) return json({ error: "선택한 장이 해당 단원에 포함되어 있지 않습니다." }, 400);
-  const saved = await supabase(env, "student_learning_ranges?on_conflict=user_id,grade,semester,subject", {
+  const saved = await supabase(env, "student_learning_ranges?on_conflict=user_id,grade,subject", {
     method: "POST",
     headers: { Prefer: "resolution=merge-duplicates,return=representation" },
     body: JSON.stringify({
