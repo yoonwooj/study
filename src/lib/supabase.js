@@ -47,26 +47,27 @@ export async function fetchCatalogUnits({ grade, semester, subject }) {
   })
   return rows.filter((row) => !['TEST-SEED', '테스트용(임시)'].includes(row.publisher))
 }
-export async function fetchStudentLearningCatalog(accessToken, { grade, semester, subject }) {
-  return studentQuizRequest(accessToken, { action: 'catalog', grade, semester, subject })
+export async function fetchStudentLearningCatalog(accessToken, { grade, semester, subject, studentId }) {
+  return studentQuizRequest(accessToken, { action: 'catalog', grade, semester, subject, student_id: studentId })
 }
-export async function fetchStudentLearningRanges(accessToken, grade) {
-  return studentQuizRequest(accessToken, { action: 'get_ranges', grade })
+export async function fetchStudentLearningRanges(accessToken, grade, studentId) {
+  return studentQuizRequest(accessToken, { action: 'get_ranges', grade, student_id: studentId })
 }
-export async function saveStudentLearningRange(accessToken, { grade, semester, subject, unitId, topicName }) {
+export async function saveStudentLearningRange(accessToken, { grade, semester, subject, unitId, topicName, studentId }) {
   return studentQuizRequest(accessToken, {
-    action: 'save_range', grade, semester, subject, unit_id: unitId, topic_name: topicName,
+    action: 'save_range', grade, semester, subject, unit_id: unitId, topic_name: topicName, student_id: studentId,
   })
 }
-export async function startStudentDailyQuiz(accessToken, { grade, semester, subject, unitName = '', unitId = null, topicName = '', preview = false }) {
-  return studentQuizRequest(accessToken, { action: 'start', grade, semester, subject, unitName, unitId, topicName, preview })
+export async function startStudentDailyQuiz(accessToken, { grade, semester, subject, unitName = '', unitId = null, topicName = '', preview = false, studentId }) {
+  return studentQuizRequest(accessToken, { action: 'start', grade, semester, subject, unitName, unitId, topicName, preview, student_id: studentId })
 }
-export async function submitStudentDailyAnswer(accessToken, { sessionId, questionIndex, answer }) {
+export async function submitStudentDailyAnswer(accessToken, { sessionId, questionIndex, answer, studentId }) {
   return studentQuizRequest(accessToken, {
     action: 'submit',
     session_id: sessionId,
     question_index: questionIndex,
     answer,
+    student_id: studentId,
   })
 }
 
