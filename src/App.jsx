@@ -47,12 +47,13 @@ export default function App() {
   const initialAuth = storedAuth?.access_token ? storedAuth : null
   if (initialAuth?.user?.id) migrateLegacyUserData(initialAuth.user.id)
   const initialSettings = initialAuth?.settings || null
+  const initialStudent = initialAuth?.activeStudent || null
 
   const [tab, setTab] = useState('learn') // learn | note | rec | week | hanja | sci | daily
   const [menuOpen, setMenuOpen] = useState(false)
   const [rangePickerRequest, setRangePickerRequest] = useState(0)
   const [auth, setAuth] = useState(initialAuth) // Supabase Auth 사용자 세션
-  const [activeStudent, setActiveStudent] = useState(initialAuth?.activeStudent || null)
+  const [activeStudent, setActiveStudent] = useState(initialStudent)
   const activeStorageId = auth?.user?.id && activeStudent?.id ? `${auth.user.id}:${activeStudent.id}` : auth?.user?.id
   const [loginNotice, setLoginNotice] = useState(storedAuth && !storedAuth.access_token ? '로그인 방식이 변경되었습니다. Supabase 계정의 이메일과 비밀번호로 다시 로그인해 주세요.' : '')
   const [, setFocusUnit] = useState(-1)
@@ -66,9 +67,9 @@ export default function App() {
   const [, setPicked] = useState([])
   const [run, setRun] = useState(null)
   const [text, setText] = useState('')
-  const [records, setRecords] = useState(() => loadUser(KEYS.records, initialAuth?.user?.id, []))
-  const [notes, setNotes] = useState(() => loadUser(KEYS.notes, initialAuth?.user?.id, []))
-  const [daily, setDaily] = useState(() => loadUser(KEYS.daily, initialAuth?.user?.id, {}))
+  const [records, setRecords] = useState(() => loadUser(KEYS.records, initialAuth?.user?.id && initialStudent?.id ? `${initialAuth.user.id}:${initialStudent.id}` : initialAuth?.user?.id, []))
+  const [notes, setNotes] = useState(() => loadUser(KEYS.notes, initialAuth?.user?.id && initialStudent?.id ? `${initialAuth.user.id}:${initialStudent.id}` : initialAuth?.user?.id, []))
+  const [daily, setDaily] = useState(() => loadUser(KEYS.daily, initialAuth?.user?.id && initialStudent?.id ? `${initialAuth.user.id}:${initialStudent.id}` : initialAuth?.user?.id, {}))
   const [quizLoading, setQuizLoading] = useState(false)
   const [quizError, setQuizError] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -535,7 +536,7 @@ export default function App() {
           ? notes
           : [{ key, ...ctx, unit: q.unit, at: Date.now(), q: { t: q.t, q: q.q, o: q.o, a: q.a, e: q.e } }, ...notes].slice(0, 300)
       setNotes(nextNotes)
-      saveUser(KEYS.notes, auth?.user?.id, nextNotes)
+      saveUser(KEYS.notes, activeStorageId, nextNotes)
     }
     setRun({
       ...run,
