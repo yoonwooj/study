@@ -110,8 +110,27 @@ export default function DailyPage({
   const catalogUnits = catalogByKey[activeCatalogKey] || []
 
   useEffect(() => {
-    if (openRangePickerRequest > 0) { setRangeError(''); setShowRangePicker(true) }
-  }, [openRangePickerRequest])
+    if (openRangePickerRequest <= 0 || !accessToken) return
+    let alive = true
+    setRangeError('')
+    setShowRangePicker(true)
+    setRangeLoading(true)
+    fetchStudentLearningRanges(accessToken, activeGrade)
+      .then((result) => {
+        if (!alive) return
+        const nextConfigs = {}
+        const nextLocked = []
+        ;(result.ranges || []).forEach((row) => {
+          nextConfigs[row.subject] = { unitId: String(row.unit_id), topic: row.topic_name, semester: Number(row.semester) }
+          if (row.week_start === result.week_start) nextLocked.push(row.subject)
+        })
+        setRangeConfigs(nextConfigs)
+        setLockedSubjects(nextLocked)
+      })
+      .catch((error) => { if (alive) setRangeError(error.message || '저장된 학습 범위를 불러오지 못했습니다.') })
+      .finally(() => { if (alive) setRangeLoading(false) })
+    return () => { alive = false }
+  }, [openRangePickerRequest, accessToken, activeGrade])
 
   useEffect(() => {
     let alive = true
