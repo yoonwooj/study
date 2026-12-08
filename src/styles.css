@@ -1009,3 +1009,5 @@ textarea:focus-visible){
 .student-picker-info strong{font-size:1rem}
 .student-picker-info small{font-size:.8rem;color:var(--sub)}
 .student-picker-arrow{font-size:1.5rem;color:var(--sub)}
+
+.student-picker-logout{display:block;margin:18px auto 0;padding:9px 18px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--sub);font-size:.85rem;font-weight:700}
