@@ -239,3 +239,7 @@ export async function searchSchools(query, regionCode) {
   if (!response.ok) throw new Error(data.error || '학교 검색에 실패했습니다.')
   return Array.isArray(data.schools) ? data.schools : []
 }
+
+export async function refreshGuardianProfiles(accessToken) {
+  return sessionAction(accessToken, 'claim')
+}
