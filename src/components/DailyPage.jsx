@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { todayLabel, ymd } from '../lib/date.js'
 import { SUBJECT_THEME } from '../lib/theme.js'
-import { fetchStudentLearningCatalog } from '../lib/supabase.js'
+import { fetchStudentLearningCatalog, fetchStudentLearningRanges, saveStudentLearningRange } from '../lib/supabase.js'
 
 const DAILY_N = 20
 
@@ -40,23 +40,57 @@ export default function DailyPage({
   error = '',
 }) {
   const activeGrade = onlyGrade ?? grade
-  const activeSem = semester != null ? Number(semester) : (onlySemester != null ? Number(onlySemester) : 1)
   const gradeSubjects = SUBJECTS_BY_GRADE[activeGrade] || SUBJECTS_BY_GRADE[1]
 
   const [innerSubject, setInnerSubject] = useState(subject || gradeSubjects[0])
   const [catalogByKey, setCatalogByKey] = useState({})
   const [catalogLoading, setCatalogLoading] = useState(false)
   const [rangeConfigs, setRangeConfigs] = useState({})
+  const [lockedSubjects, setLockedSubjects] = useState([])
   const [showRangePicker, setShowRangePicker] = useState(false)
+  const [pendingNextSubject, setPendingNextSubject] = useState('')
   const [catalogError, setCatalogError] = useState('')
+  const [rangeSaving, setRangeSaving] = useState(false)
+  const [rangeLoading, setRangeLoading] = useState(false)
+  const [rangeError, setRangeError] = useState('')
   const activeSubject = subject && gradeSubjects.includes(subject)
     ? subject
     : gradeSubjects.includes(innerSubject)
       ? innerSubject
       : gradeSubjects[0]
+  const activeSem = Number(rangeConfigs[activeSubject]?.semester || semester || onlySemester || 1)
   const selectedUnitId = rangeConfigs[activeSubject]?.unitId || ''
   const selectedTopic = rangeConfigs[activeSubject]?.topic || ''
   const updateActiveRange = (patch) => setRangeConfigs((prev) => ({ ...prev, [activeSubject]: { ...(prev[activeSubject] || {}), ...patch } }))
+
+  useEffect(() => {
+    if (!accessToken) return
+    let alive = true
+    setRangeLoading(true)
+    fetchStudentLearningRanges(accessToken, activeGrade)
+      .then((result) => {
+        if (!alive) return
+        const nextConfigs = {}
+        const nextLocked = []
+        ;(result.ranges || []).forEach((row) => {
+          nextConfigs[row.subject] = { unitId: String(row.unit_id), topic: row.topic_name, semester: Number(row.semester) }
+          if (row.week_start === result.week_start) nextLocked.push(row.subject)
+        })
+        setRangeConfigs(nextConfigs)
+        setLockedSubjects(nextLocked)
+      })
+      .catch((error) => { if (alive) setRangeError(error.message || '저장된 학습 범위를 불러오지 못했습니다.') })
+      .finally(() => { if (alive) setRangeLoading(false) })
+    return () => { alive = false }
+  }, [accessToken, activeGrade])
+
+  useEffect(() => {
+    if (!pendingNextSubject) return
+    setInnerSubject(pendingNextSubject)
+    if (onSubject) onSubject(pendingNextSubject)
+    setShowRangePicker(true)
+    setPendingNextSubject('')
+  }, [pendingNextSubject, onSubject])
 
   useEffect(() => {
     if (!gradeSubjects.includes(activeSubject)) {
@@ -76,7 +110,7 @@ export default function DailyPage({
   const catalogUnits = catalogByKey[activeCatalogKey] || []
 
   useEffect(() => {
-    if (openRangePickerRequest > 0) setShowRangePicker(true)
+    if (openRangePickerRequest > 0) { setRangeError(''); setShowRangePicker(true) }
   }, [openRangePickerRequest])
 
   useEffect(() => {
@@ -138,16 +172,33 @@ export default function DailyPage({
 
   const handleCloseRangePicker = () => {
     if (missingSubjects.length > 0) {
-      window.alert('아직 학습 범위를 선택하지 않은 과목이 있습니다. ' + missingSubjects.join(', ') + ' 과목의 학기·단원·장을 선택해 주세요.')
+      window.alert('아직 학습 범위를 저장하지 않은 과목이 있습니다. ' + missingSubjects.join(', ') + ' 과목을 설정해 주세요.')
       return
     }
     setShowRangePicker(false)
   }
 
-  const handleCompleteSubjectRange = () => {
-    if (!selectedUnitId || !selectedTopic || !selectedUnit) return
-    setShowRangePicker(false)
-    onStart(activeGrade, activeSem, activeSubject, selectedUnitId, selectedTopic, selectedUnit.unit_name || '')
+  const handleCompleteSubjectRange = async () => {
+    if (!selectedUnitId || !selectedTopic || !selectedUnit || rangeSaving) return
+    if (lockedSubjects.includes(activeSubject)) {
+      window.alert('이 과목의 이번 주 학습 범위는 이미 저장되어 변경할 수 없습니다.')
+      return
+    }
+    setRangeSaving(true)
+    setRangeError('')
+    try {
+      await saveStudentLearningRange(accessToken, { grade: activeGrade, semester: activeSem, subject: activeSubject, unitId: selectedUnitId, topicName: selectedTopic })
+      setRangeConfigs((prev) => ({ ...prev, [activeSubject]: { unitId: selectedUnitId, topic: selectedTopic, semester: activeSem } }))
+      setLockedSubjects((prev) => prev.includes(activeSubject) ? prev : [...prev, activeSubject])
+      const nextSubject = gradeSubjects.find((name) => name !== activeSubject && !lockedSubjects.includes(name) && !(rangeConfigs[name]?.unitId && rangeConfigs[name]?.topic))
+      setShowRangePicker(false)
+      if (nextSubject) setPendingNextSubject(nextSubject)
+      else window.alert('모든 과목의 이번 주 학습 범위가 저장되었습니다.')
+    } catch (error) {
+      setRangeError(error.message || '학습 범위를 저장하지 못했습니다.')
+    } finally {
+      setRangeSaving(false)
+    }
   }
 
   const today = ymd()
@@ -221,7 +272,7 @@ export default function DailyPage({
                     <span>학기</span>
                     <div className="seg" role="group" aria-label="학기 선택">
                       {[1, 2].map((s) => (
-                        <button type="button" key={s} aria-pressed={activeSem === s} onClick={() => { if (activeSem !== s) { setRangeConfigs({}); setCatalogByKey({}) } onSemester(s) }}>
+                        <button type="button" key={s} aria-pressed={activeSem === s} disabled={lockedSubjects.includes(activeSubject)} onClick={() => { if (activeSem !== s) { updateActiveRange({ semester: s, unitId: '', topic: '' }); onSemester(s) } }}>
                           {s}학기
                         </button>
                       ))}
@@ -256,13 +307,15 @@ export default function DailyPage({
                 </label>
                 {selectedUnit && topics.length === 0 && <p className="sub">세부 학습 주제가 아직 등록되지 않아 단원 전체를 학습 범위로 선택합니다.</p>}
                 {catalogError && <p className="err" role="alert">{catalogError}</p>}
+                {rangeError && <p className="err" role="alert">{rangeError}</p>}
+                {lockedSubjects.includes(activeSubject) && <p className="sub">이번 주 학습 범위로 저장되어 변경할 수 없습니다. 다음 주 월요일에 다음 장으로 자동 이동합니다.</p>}
                 <button
                   type="button"
                   className="btn block"
-                  disabled={catalogLoading || !selectedUnitId || !selectedTopic}
+                  disabled={catalogLoading || rangeSaving || rangeLoading || lockedSubjects.includes(activeSubject) || !selectedUnitId || !selectedTopic}
                   onClick={handleCompleteSubjectRange}
                 >
-                  {activeSubject} 설정 완료
+                  {rangeSaving ? '저장 중…' : lockedSubjects.includes(activeSubject) ? '이번 주 설정 완료' : activeSubject + ' 설정 완료'}
                 </button>
               </section>
             </div>
