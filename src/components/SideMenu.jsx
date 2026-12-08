@@ -2,7 +2,6 @@ import { useEffect } from 'react'
 
 const ITEMS = [
   { k: 'daily', icon: '⭐', label: '오늘의 학습' },
-  { k: 'range', icon: '📚', label: '단원·장 선택' },
   { k: 'week', icon: '📅', label: '이번주 학습 전체보기' },
   { k: 'hanja', icon: '📜', label: '하루한자' },
 ]
@@ -26,6 +25,7 @@ export default function SideMenu({ open, onClose, onGo, onLogout, name, grade = 
           {[...ITEMS, { k: 'wisdom', icon: '💬', label: Number(grade) <= 2 ? '하루속담' : '영어명언' }].map((it) => (
             <button key={it.k} onClick={() => onGo(it.k)}><span>{it.icon}</span>{it.label}<i>›</i></button>
           ))}
+          <button onClick={() => onGo('range')}><span>📚</span>단원·장 선택<i>›</i></button>
         </nav>
         <button className="logout" onClick={onLogout}>로그아웃</button>
       </aside>
