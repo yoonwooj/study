@@ -444,6 +444,20 @@ async function startQuiz(body, user, env) {
   });
 }
 
+async function discardQuizSession(body, user, env) {
+  const student = await getOwnedStudent(body, user, env);
+  if (!student) return json({ error: "학습할 자녀를 선택해 주세요." }, 403);
+  const sessionId = String(body.session_id || "");
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId)) {
+    return json({ error: "학습 세션 정보가 올바르지 않습니다." }, 400);
+  }
+  await supabase(env,
+    `student_quiz_sessions?id=eq.${sessionId}&user_id=eq.${user.id}&student_id=eq.${student.id}`,
+    { method: "DELETE", headers: { Prefer: "return=minimal" } }
+  );
+  return json({ ok: true });
+}
+
 async function submitAnswer(body, user, env) {
   const student = await getOwnedStudent(body, user, env);
   if (!student) return json({ error: "학습할 자녀를 선택해 주세요." }, 403);
@@ -742,6 +756,7 @@ async function handleApi(request, env) {
     if (body.action === "save_range") return await saveStudentLearningRange(body, user, env);
     if (body.action === "start") return await startQuiz(body, user, env);
     if (body.action === "submit") return await submitAnswer(body, user, env);
+    if (body.action === "discard") return await discardQuizSession(body, user, env);
     return json({ error: "지원하지 않는 요청입니다." }, 400);
   } catch (error) {
     return json({ error: error.message || "요청 처리 중 오류가 발생했습니다." }, 500);
