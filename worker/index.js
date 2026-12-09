@@ -281,6 +281,34 @@ async function startQuiz(body, user, env) {
     return json({ error: "세부 주제를 선택하려면 단원을 먼저 선택해 주세요." }, 400);
   }
   const unitIds = selectedUnits.map((unit) => unit.id);
+
+  // A completed set is final for the Seoul calendar day; an unfinished set resumes
+  // from the server-side current_index instead of creating a new random set.
+  if (!previewMode) {
+    const todayStart = encodeURIComponent(`${seoulDate()}T00:00:00+09:00`);
+    const completedRows = await supabase(env,
+      `student_quiz_sessions?select=id,questions,current_index&user_id=eq.${user.id}&student_id=eq.${student.id}&grade=eq.${grade}&semester=eq.${semester}&subject=eq.${encodeURIComponent(subject)}&current_index=eq.20&created_at=gte.${todayStart}&order=created_at.desc&limit=1`);
+    const completed = completedRows?.[0];
+    const completedUnits = new Set((completed?.questions || []).map((q) => Number(q._unit_id)));
+    if (completed && unitIds.every((id) => completedUnits.has(Number(id)))) {
+      return json({ completed: true, subject, message: `오늘의 ${subject} 과목 문제는 다 풀었습니다.` });
+    }
+
+    const resumeRows = await supabase(env,
+      `student_quiz_sessions?select=id,questions,current_index,correct_count&user_id=eq.${user.id}&student_id=eq.${student.id}&grade=eq.${grade}&semester=eq.${semester}&subject=eq.${encodeURIComponent(subject)}&current_index=gt.0&current_index=lt.20&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&order=created_at.desc&limit=1`);
+    const resume = resumeRows?.[0];
+    const resumeUnits = new Set((resume?.questions || []).map((q) => Number(q._unit_id)));
+    if (resume && unitIds.every((id) => resumeUnits.has(Number(id)))) {
+      return json({
+        session_id: resume.id,
+        questions: resume.questions.map(({ a, e, _unit_id, ...question }) => question),
+        current_index: Number(resume.current_index) || 0,
+        correct_count: Number(resume.correct_count) || 0,
+        resumed: true,
+      });
+    }
+  }
+
   // These reads are independent: fetch the student's history, question pool and
   // (when needed) topic validation together to avoid serial database round trips.
   // The service key remains inside the Worker; history is never sent to the browser.
@@ -304,7 +332,7 @@ async function startQuiz(body, user, env) {
   const isValidQuestion = (row) => {
     if (typeof row.question !== "string" || !row.question.trim()) return false;
     if (["객관식", "multiple_choice"].includes(row.question_type)) {
-      return Array.isArray(row.options) && [4, 5].includes(row.options.length) && row.options.includes(row.answer);
+      return Array.isArray(row.options) && row.options.length === 5 && row.options.includes(row.answer);
     }
     if (row.question_type === "OX") {
       return Array.isArray(row.options) && row.options.length === 2 && ["O", "X"].includes(row.answer);
@@ -335,6 +363,20 @@ async function startQuiz(body, user, env) {
         : `현재 ${grade}학년 ${subject}에 배포된 문제가 ${valid.length}개입니다. 20문제 세트가 준비되면 학습할 수 있습니다.` }, 409);
   }
 
+  if (!previewMode) {
+    const typeCounts = {
+      choice: valid.filter((row) => ["객관식", "multiple_choice"].includes(row.question_type) && row.options?.length === 5).length,
+      ox: valid.filter((row) => row.question_type === "OX").length,
+      short: valid.filter((row) => row.question_type === "주관식").length,
+    };
+    if (typeCounts.choice < 7 || typeCounts.ox < 7 || typeCounts.short < 6) {
+      return json({
+        error: `선택한 단원의 유형별 문제가 부족합니다. 5지선다형 ${typeCounts.choice}/7개, OX형 ${typeCounts.ox}/7개, 주관식 ${typeCounts.short}/6개입니다. 부족한 문제를 보충한 뒤 이용해 주세요.`,
+        question_counts: typeCounts,
+      }, 409);
+    }
+  }
+
   const unitNameById = new Map(selectedUnits.map((unit) => [String(unit.id), unit.unit_name]));
   // Prefer never-answered questions. If the remaining fresh pool is smaller than
   // the requested set, fill the rest from previously answered questions without
@@ -363,15 +405,12 @@ async function startQuiz(body, user, env) {
     takeType("ox", 7);
     takeType("short", 6);
   }
-  // Preview or any short pool: fill remaining slots from unused questions.
-  const remaining = [
-    ...shuffle(unseen.filter((row) => !pickedIds.has(String(row.id)))),
-    ...shuffle(seen.filter((row) => !pickedIds.has(String(row.id)))),
-  ];
-  remaining.slice(0, Math.max(0, questionLimit - pickedRows.length)).forEach((row) => {
-    pickedRows.push(row);
-    pickedIds.add(String(row.id));
-  });
+  // Preview mode is one sample question; normal daily sets must meet the exact
+  // 7/7/6 type allocation above and are never silently filled with another type.
+  if (previewMode && pickedRows.length === 0) {
+    const candidate = shuffle(valid)[0];
+    if (candidate) pickedRows.push(candidate);
+  }
   const orderedPickedRows = shuffle(pickedRows);
   const picked = orderedPickedRows.map((row) => {
     const isChoice = ["객관식", "multiple_choice"].includes(row.question_type);
@@ -394,7 +433,7 @@ async function startQuiz(body, user, env) {
     headers: { prefer: "return=representation" },
     body: JSON.stringify({
       user_id: user.id, student_id: student.id, grade, semester, subject, questions: picked,
-      current_index: 0, expires_at: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString(),
+      current_index: 0, correct_count: 0, expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
     }),
   });
   const session = Array.isArray(inserted) ? inserted[0] : null;
@@ -422,6 +461,7 @@ async function submitAnswer(body, user, env) {
       p_user_id: user.id,
       p_student_id: student.id,
       p_question_index: index,
+      p_answer: body.answer,
     }),
   });
   if (!result?.ok) {
@@ -434,12 +474,8 @@ async function submitAnswer(body, user, env) {
   }
 
   const q = result.question;
-  const correct = q.t === "s"
-    ? (Array.isArray(q.a) ? q.a : [q.a]).some((value) => normalize(value) === normalize(body.answer))
-    : body.answer === q.a;
-
   return json({
-    is_correct: correct,
+    is_correct: Boolean(result.is_correct),
     correct_answer_value: q.a,
     correct_answer_index: q.t === "c" ? Number(q.a) : null,
     correct_answer_text: answerText(q),
