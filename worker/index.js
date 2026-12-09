@@ -341,10 +341,39 @@ async function startQuiz(body, user, env) {
   // duplicating a question inside this quiz.
   const unseen = valid.filter((row) => !seenQuestionIds.has(String(row.id)));
   const seen = valid.filter((row) => seenQuestionIds.has(String(row.id)));
-  const freshPicked = shuffle(unseen).slice(0, questionLimit);
-  const repeatCount = Math.max(0, questionLimit - freshPicked.length);
-  const pickedRows = [...freshPicked, ...shuffle(seen).slice(0, repeatCount)];
-  const picked = pickedRows.map((row) => {
+  const pickedRows = [];
+  const pickedIds = new Set();
+  const questionTypeKey = (row) =>
+    ["객관식", "multiple_choice"].includes(row.question_type) ? "choice" :
+      row.question_type === "OX" ? "ox" : "short";
+  const takeType = (type, count) => {
+    const candidates = [
+      ...shuffle(unseen.filter((row) => questionTypeKey(row) === type && !pickedIds.has(String(row.id)))),
+      ...shuffle(seen.filter((row) => questionTypeKey(row) === type && !pickedIds.has(String(row.id)))),
+    ];
+    const selected = candidates.slice(0, count);
+    selected.forEach((row) => {
+      pickedRows.push(row);
+      pickedIds.add(String(row.id));
+    });
+  };
+  if (questionLimit === 20) {
+    // Daily 20-question set: keep the three formats balanced (7/7/6).
+    takeType("choice", 7);
+    takeType("ox", 7);
+    takeType("short", 6);
+  }
+  // Preview or any short pool: fill remaining slots from unused questions.
+  const remaining = [
+    ...shuffle(unseen.filter((row) => !pickedIds.has(String(row.id)))),
+    ...shuffle(seen.filter((row) => !pickedIds.has(String(row.id)))),
+  ];
+  remaining.slice(0, Math.max(0, questionLimit - pickedRows.length)).forEach((row) => {
+    pickedRows.push(row);
+    pickedIds.add(String(row.id));
+  });
+  const orderedPickedRows = shuffle(pickedRows);
+  const picked = orderedPickedRows.map((row) => {
     const isChoice = ["객관식", "multiple_choice"].includes(row.question_type);
     const isOx = row.question_type === "OX";
     const options = isChoice ? shuffle(row.options) : isOx ? ["O", "X"] : undefined;
