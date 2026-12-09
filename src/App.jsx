@@ -512,7 +512,7 @@ export default function App() {
       }
       begin(result.questions, label, 'daily', false, {
         dgrade: activeGrade, dsem: activeSem, dsubject: subjName, dunitName: activeUnit, dtopicName: topicName,
-        serverBacked: true, serverSessionId: result.session_id,
+        serverBacked: true, serverSessionId: result.session_id, dunitId: unitId,
         i: Number(result.current_index) || 0,
         score: Number(result.correct_count) || 0,
         resumed: Boolean(result.resumed),
@@ -572,7 +572,48 @@ export default function App() {
           explanation: result.explanation || '',
         })
       } catch (error) {
-        setSubmitError(error.message || '답안을 채점하지 못했습니다. 다시 시도해 주세요.')
+        if (error.status === 409 && run.serverBacked) {
+          try {
+            const resumed = await startStudentDailyQuiz(auth.access_token, {
+              studentId: activeStudent?.id,
+              grade: run.dgrade,
+              semester: run.dsem,
+              subject: run.dsubject,
+              unitId: run.dunitId,
+              unitName: run.dunitName,
+              topicName: run.dtopicName || '',
+            })
+            if (resumed.completed) {
+              setRun({
+                ...run,
+                finished: true,
+                score: Number(resumed.correct_count ?? run.score) || 0,
+                dailyCompleteMessage: resumed.message || `오늘의 ${run.dsubject} 과목 문제는 다 풀었습니다.`,
+              })
+            } else if (Array.isArray(resumed.questions) && resumed.questions.length) {
+              setRun({
+                ...run,
+                qs: resumed.questions,
+                serverSessionId: resumed.session_id,
+                i: Number(resumed.current_index) || 0,
+                score: Number(resumed.correct_count) || 0,
+                ans: null,
+                ok: null,
+                correctAnswerIndex: null,
+                correctAnswerValue: null,
+                correctAnswerText: '',
+                explanation: '',
+              })
+              setSubmitError('학습 진행 위치를 다시 확인했습니다. 이어서 풀어 주세요.')
+            } else {
+              setSubmitError('학습 진행 상태를 복구하지 못했습니다. 홈에서 과목을 다시 선택해 주세요.')
+            }
+          } catch (resumeError) {
+            setSubmitError(resumeError.message || '학습 진행 상태를 복구하지 못했습니다.')
+          }
+        } else {
+          setSubmitError(error.message || '답안을 채점하지 못했습니다. 다시 시도해 주세요.')
+        }
       } finally {
         setSubmitting(false)
       }
