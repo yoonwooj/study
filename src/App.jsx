@@ -1716,15 +1716,15 @@ export default function App() {
 //         setDaily(d); save(KEYS.daily, d)
 //       }
 //     }
-//     return setRun({
-      ...run,
-      finished: true,
-      saved,
-      dailyCompleteMessage: run.serverBacked && run.qs.length === 20
-        ? `오늘의 ${run.dsubject || dailySubject} 과목 문제는 다 풀었습니다.`
-        : '',
-    })
-//   }
+////     return setRun({
+//      ...run,
+//      finished: true,
+//      saved,
+//      dailyCompleteMessage: run.serverBacked && run.qs.length === 20
+//        ? `오늘의 ${run.dsubject || dailySubject} 과목 문제는 다 풀었습니다.`
+//        : '',
+//    })
+////   }
 //   const quit = () => { if (window.confirm('풀이를 그만할까요? (점수는 저장되지 않아요)')) setRun(null) }
 //   const clearAll = () => { if (window.confirm('저장된 점수 기록을 모두 지울까요?')) { setRecords([]); save(KEYS.records, []) } }
 //   const hideNoticeToday = () => { save(KEYS.notice, today()); setNotice(false) }
