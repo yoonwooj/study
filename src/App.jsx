@@ -683,13 +683,13 @@ export default function App() {
       }
     }
     return setRun({
-//      ...run,
-//      finished: true,
-//      saved,
-//      dailyCompleteMessage: run.serverBacked && run.qs.length === 20
-//        ? `오늘의 ${run.dsubject || dailySubject} 과목 문제는 다 풀었습니다.`
-//        : '',
-//    })
+      ...run,
+      finished: true,
+      saved,
+      dailyCompleteMessage: run.serverBacked && run.qs.length === 20
+        ? `오늘의 ${run.dsubject || dailySubject} 과목 문제는 다 풀었습니다.`
+        : '',
+    })
   }
   const quit = async () => {
     if (run?.serverBacked && run.serverSessionId) {
