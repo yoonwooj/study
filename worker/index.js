@@ -287,23 +287,56 @@ async function startQuiz(body, user, env) {
   if (!previewMode) {
     const todayStart = encodeURIComponent(`${seoulDate()}T00:00:00+09:00`);
     const completedRows = await supabase(env,
-      `student_quiz_sessions?select=id,questions,current_index&user_id=eq.${user.id}&student_id=eq.${student.id}&grade=eq.${grade}&semester=eq.${semester}&subject=eq.${encodeURIComponent(subject)}&current_index=eq.20&created_at=gte.${todayStart}&order=created_at.desc&limit=1`);
-    const completed = completedRows?.[0];
-    const completedUnits = new Set((completed?.questions || []).map((q) => Number(q._unit_id)));
-    if (completed && unitIds.every((id) => completedUnits.has(Number(id)))) {
+      `student_quiz_sessions?select=id,questions,current_index,correct_count,answers&user_id=eq.${user.id}&student_id=eq.${student.id}&grade=eq.${grade}&semester=eq.${semester}&subject=eq.${encodeURIComponent(subject)}&current_index=eq.20&created_at=gte.${todayStart}&order=created_at.desc&limit=10`);
+    const matchingCompleted = (completedRows || []).find((row) => {
+      const answered = row.answers && typeof row.answers === "object" ? row.answers : {};
+      let prefix = 0;
+      while (Object.prototype.hasOwnProperty.call(answered, String(prefix))) prefix += 1;
+      const completedUnits = new Set((row.questions || []).map((q) => Number(q._unit_id)));
+      return prefix >= 20 && unitIds.every((id) => completedUnits.has(Number(id)));
+    });
+    if (matchingCompleted) {
       return json({ completed: true, subject, message: `오늘의 ${subject} 과목 문제는 다 풀었습니다.` });
     }
 
+    // Repair legacy sessions where current_index advanced but accepted answers were
+    // not stored. Never treat an empty/partial answer map as a completed quiz.
+    for (const row of completedRows || []) {
+      const answered = row.answers && typeof row.answers === "object" ? row.answers : {};
+      let prefix = 0;
+      while (Object.prototype.hasOwnProperty.call(answered, String(prefix))) prefix += 1;
+      const rowUnits = new Set((row.questions || []).map((q) => Number(q._unit_id)));
+      if (prefix < 20 && unitIds.every((id) => rowUnits.has(Number(id)))) {
+        const correctCount = Object.values(answered).filter((item) => item?.is_correct === true).length;
+        await supabase(env, `student_quiz_sessions?id=eq.${row.id}&user_id=eq.${user.id}&student_id=eq.${student.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ current_index: prefix, correct_count: correctCount }),
+        });
+      }
+    }
+
     const resumeRows = await supabase(env,
-      `student_quiz_sessions?select=id,questions,current_index,correct_count&user_id=eq.${user.id}&student_id=eq.${student.id}&grade=eq.${grade}&semester=eq.${semester}&subject=eq.${encodeURIComponent(subject)}&current_index=gt.0&current_index=lt.20&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&order=created_at.desc&limit=1`);
-    const resume = resumeRows?.[0];
-    const resumeUnits = new Set((resume?.questions || []).map((q) => Number(q._unit_id)));
-    if (resume && unitIds.every((id) => resumeUnits.has(Number(id)))) {
+      `student_quiz_sessions?select=id,questions,current_index,correct_count,answers&user_id=eq.${user.id}&student_id=eq.${student.id}&grade=eq.${grade}&semester=eq.${semester}&subject=eq.${encodeURIComponent(subject)}&current_index=gte.0&current_index=lt.20&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&order=created_at.desc&limit=10`);
+    const resume = (resumeRows || []).find((row) => {
+      const rowUnits = new Set((row.questions || []).map((q) => Number(q._unit_id)));
+      return unitIds.every((id) => rowUnits.has(Number(id)));
+    });
+    if (resume) {
+      const answered = resume.answers && typeof resume.answers === "object" ? resume.answers : {};
+      let actualIndex = 0;
+      while (Object.prototype.hasOwnProperty.call(answered, String(actualIndex))) actualIndex += 1;
+      const correctCount = Object.values(answered).filter((item) => item?.is_correct === true).length;
+      if (Number(resume.current_index) !== actualIndex || Number(resume.correct_count) !== correctCount) {
+        await supabase(env, `student_quiz_sessions?id=eq.${resume.id}&user_id=eq.${user.id}&student_id=eq.${student.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ current_index: actualIndex, correct_count: correctCount }),
+        });
+      }
       return json({
         session_id: resume.id,
         questions: resume.questions.map(({ a, e, _unit_id, ...question }) => question),
-        current_index: Number(resume.current_index) || 0,
-        correct_count: Number(resume.correct_count) || 0,
+        current_index: actualIndex,
+        correct_count: correctCount,
         resumed: true,
       });
     }
@@ -811,7 +844,7 @@ export default {
       try { return json(await testQuestionStorage(env)); }
       catch (error) { return json({ status: "failed", error: error.message || String(error) }, 500); }
     }
-    if (url.pathname === "/api/health") return json({ status: "ok", service: "study-worker" });
+    if (url.pathname === "/api/health") return json({ status: "ok", service: "study-worker", build: "2026-12-09-session-recovery-v2" });
     if (url.pathname === "/api/env-check" && request.method === "GET") {
       return json({
         worker: "study",
