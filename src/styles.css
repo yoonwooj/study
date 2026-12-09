@@ -813,10 +813,10 @@ textarea:focus-visible){
 .quote-audio-actions .quote-audio-play{background:#087f9f;border-color:#087f9f;color:#fff}
 .quote-audio-actions .quote-audio-repeat.active{background:#e0f5f6;border-color:#16a9bd;color:#087f9f}
 .quote-audio-actions button:disabled{opacity:.45;cursor:not-allowed}
-.quote-audio-rate{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:.82rem;color:var(--sub)}
-.quote-audio-rate select{box-sizing:border-box;width:100%;max-width:190px;height:48px;min-height:48px;padding:0 12px;border:2px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);font:inherit}
+.quote-audio-rate{display:flex;align-items:center;justify-content:center;gap:10px;font-size:.82rem;color:var(--sub);text-align:center}
+.quote-audio-rate select{box-sizing:border-box;width:190px;max-width:100%;height:48px;min-height:48px;padding:0 12px;border:2px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);font:inherit;text-align:center;text-align-last:center}
 .quote-audio-help{font-size:.74rem;color:var(--sub);text-align:center}
-@media(max-width:380px){.quote-audio-actions{display:grid;grid-template-columns:1fr 1fr}.quote-audio-actions .quote-audio-play{grid-column:1/-1}.quote-audio-rate{align-items:flex-start;flex-direction:column}.quote-audio-rate select{width:100%;max-width:none}}
+@media(max-width:380px){.quote-audio-actions{display:grid;grid-template-columns:1fr 1fr}.quote-audio-actions .quote-audio-play{grid-column:1/-1}.quote-audio-rate{align-items:center;flex-direction:column}.quote-audio-rate select{width:190px;max-width:100%}}
 
 
 /* 계정 진입 화면 중앙 정렬 */
