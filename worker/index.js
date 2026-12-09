@@ -25,7 +25,7 @@ function shuffle(values) {
   return out;
 }
 function answerText(q) {
-  if (q.t === "c") return `${["①", "②", "③", "④"][Number(q.a)] || ""} ${q.o?.[Number(q.a)] || ""}`.trim();
+  if (q.t === "c") return `${["①", "②", "③", "④", "⑤"][Number(q.a)] || ""} ${q.o?.[Number(q.a)] || ""}`.trim();
   if (q.t === "ox") return q.a ? "O" : "X";
   return Array.isArray(q.a) ? String(q.a[0] ?? "") : String(q.a ?? "");
 }
@@ -304,7 +304,7 @@ async function startQuiz(body, user, env) {
   const isValidQuestion = (row) => {
     if (typeof row.question !== "string" || !row.question.trim()) return false;
     if (["객관식", "multiple_choice"].includes(row.question_type)) {
-      return Array.isArray(row.options) && row.options.length === 4 && row.options.includes(row.answer);
+      return Array.isArray(row.options) && [4, 5].includes(row.options.length) && row.options.includes(row.answer);
     }
     if (row.question_type === "OX") {
       return Array.isArray(row.options) && row.options.length === 2 && ["O", "X"].includes(row.answer);
@@ -437,7 +437,7 @@ async function createQuestions(unit, env) {
         topic_name: { type: "string", enum: (unit.detailed_topics || []).map((topic) => topic.topic_title).filter(Boolean).length
           ? (unit.detailed_topics || []).map((topic) => topic.topic_title).filter(Boolean)
           : [unit.unit_name] },
-        options: { type: "array", items: { type: "string" } },
+        options: { type: "array", items: { type: "string" }, minItems: 5, maxItems: 5 },
         answer: { type: "string" },
         explanation: { type: "string" },
         difficulty: { type: "string", enum: ["쉬움", "보통", "어려움"] },
@@ -447,7 +447,7 @@ async function createQuestions(unit, env) {
     required: ["questions"],
   };
   const prompt = `너는 대한민국 초등학교 교육과정에 맞춰 평가 문항을 만드는 교사다.
-정확히 20개의 서로 다른 4지선다 객관식 문제를 작성한다.
+정확히 20개의 서로 다른 5지선다 객관식 문제를 작성한다.
 학년 수준에 맞는 짧고 명확한 문장을 사용하고, 정답은 보기 중 하나와 글자까지 정확히 일치시킨다.
 각 문제의 해설은 어린이가 이해하기 쉽게 한두 문장으로 설명한다.
 난이도는 쉬움 7개, 보통 8개, 어려움 5개를 목표로 배분한다.
@@ -481,7 +481,7 @@ async function createQuestions(unit, env) {
   const questions = (parsed.questions || []).filter((q) =>
     typeof q.question === "string" && q.question.trim() &&
     typeof q.topic_name === "string" && q.topic_name.trim() &&
-    Array.isArray(q.options) && q.options.length === 4 &&
+    Array.isArray(q.options) && q.options.length === 5 &&
     q.options.every((option) => typeof option === "string" && option.trim()) &&
     new Set(q.options).size === 4 && q.options.includes(q.answer) &&
     typeof q.explanation === "string" && q.explanation.trim() &&
