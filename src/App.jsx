@@ -508,7 +508,9 @@ export default function App() {
         serverBacked: true, serverSessionId: result.session_id,
       })
     } catch (error) {
-      setQuizError(error.message || '문제를 불러오지 못했습니다.')
+      const message = error.message || '문제를 불러오지 못했습니다.'
+      setQuizError(message)
+      window.alert(`문제를 불러오지 못했습니다.\n\n오류 내용: ${message}`)
     } finally {
       setQuizLoading(false)
     }
