@@ -71,6 +71,14 @@ export async function submitStudentDailyAnswer(accessToken, { sessionId, questio
   })
 }
 
+export async function discardStudentDailyQuizSession(accessToken, { sessionId, studentId }) {
+  return studentQuizRequest(accessToken, {
+    action: 'discard',
+    session_id: sessionId,
+    student_id: studentId,
+  })
+}
+
  
 // Supabase에 저장된 한자 사전(공개 읽기 전용)을 불러옵니다.
 export async function fetchHanjaDictionary() {
