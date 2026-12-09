@@ -267,6 +267,16 @@ export default function App() {
     return () => { alive = false }
   }, [auth?.access_token, auth?.students])
 
+  // 기존 로그인 세션도 패밀리 요금제가 아니면 기본 자녀를 자동 선택합니다.
+  useEffect(() => {
+    const isFamilyAccount =
+      auth?.profile?.is_family === true ||
+      auth?.user?.user_metadata?.is_family === true
+    if (!auth?.user?.id || isFamilyAccount || activeStudent || !Array.isArray(auth.students) || !auth.students.length) return
+    const student = auth.students.find((item) => item.is_primary) || auth.students[0]
+    handleSelectStudent(student)
+  }, [auth?.user?.id, auth?.students, auth?.profile?.is_family, auth?.user?.user_metadata?.is_family, activeStudent?.id])
+
   // 모바일 브라우저의 백그라운드 타이머 정지에 대비해 마지막 활동 시각을 저장하고 복귀 시 다시 확인합니다.
   useEffect(() => {
     if (!auth?.access_token) return undefined
