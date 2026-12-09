@@ -503,9 +503,16 @@ export default function App() {
       const result = await startStudentDailyQuiz(auth.access_token, {
         studentId: activeStudent?.id, grade: activeGrade, semester: activeSem, subject: subjName, unitName: activeUnit, unitId, topicName,
       })
+      if (result.completed) {
+        window.alert(result.message || `오늘의 ${subjName} 과목 문제는 다 풀었습니다.`)
+        return
+      }
       begin(result.questions, label, 'daily', false, {
         dgrade: activeGrade, dsem: activeSem, dsubject: subjName, dunitName: activeUnit, dtopicName: topicName,
         serverBacked: true, serverSessionId: result.session_id,
+        i: Number(result.current_index) || 0,
+        score: Number(result.correct_count) || 0,
+        resumed: Boolean(result.resumed),
       })
     } catch (error) {
       const message = error.message || '문제를 불러오지 못했습니다.'
@@ -1638,7 +1645,14 @@ export default function App() {
 //         setDaily(d); save(KEYS.daily, d)
 //       }
 //     }
-//     return setRun({ ...run, finished: true, saved })
+//     return setRun({
+      ...run,
+      finished: true,
+      saved,
+      dailyCompleteMessage: run.serverBacked && run.qs.length === 20
+        ? `오늘의 ${run.dsubject || dailySubject} 과목 문제는 다 풀었습니다.`
+        : '',
+    })
 //   }
 //   const quit = () => { if (window.confirm('풀이를 그만할까요? (점수는 저장되지 않아요)')) setRun(null) }
 //   const clearAll = () => { if (window.confirm('저장된 점수 기록을 모두 지울까요?')) { setRecords([]); save(KEYS.records, []) } }
