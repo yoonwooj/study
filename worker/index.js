@@ -344,12 +344,21 @@ async function startQuiz(body, user, env) {
   let valid = (pool || []).filter(isValidQuestion);
   // If a chosen chapter has no dedicated questions yet, keep the selected unit usable
   // by falling back to all prepared questions from that unit.
-  if (!valid.length && topicName) {
-    pool = await supabase(env, "rpc/get_latest_student_quiz_questions_by_topic_v2", {
+  if (topicName && (
+    !valid.length ||
+    valid.filter((row) => ["객관식", "multiple_choice"].includes(row.question_type) && row.options?.length === 5).length < 7 ||
+    valid.filter((row) => row.question_type === "OX").length < 7 ||
+    valid.filter((row) => row.question_type === "주관식").length < 6
+  )) {
+    const unitPool = await supabase(env, "rpc/get_latest_student_quiz_questions_by_topic_v2", {
       method: "POST",
       body: JSON.stringify({ p_unit_ids: unitIds, p_topic_name: null }),
     });
-    valid = (pool || []).filter(isValidQuestion);
+    const unitValid = (unitPool || []).filter(isValidQuestion);
+    if (unitValid.length > valid.length) {
+      pool = unitPool;
+      valid = unitValid;
+    }
   }
   // Topic-specific pools can contain fewer than 20 questions while daily generation
   // gradually distributes a unit's question set across its detailed topics.
