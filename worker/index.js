@@ -483,7 +483,7 @@ async function createQuestions(unit, env) {
     typeof q.topic_name === "string" && q.topic_name.trim() &&
     Array.isArray(q.options) && q.options.length === 5 &&
     q.options.every((option) => typeof option === "string" && option.trim()) &&
-    new Set(q.options).size === 4 && q.options.includes(q.answer) &&
+    new Set(q.options).size === 5 && q.options.includes(q.answer) &&
     typeof q.explanation === "string" && q.explanation.trim() &&
     ["쉬움", "보통", "어려움"].includes(q.difficulty));
   const unique = [...new Map(questions.map((q) => [q.question.trim(), q])).values()];
