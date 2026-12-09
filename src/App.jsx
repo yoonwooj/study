@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { checkStudentSession, refreshSessionIfNeeded, releaseStudentSession, refreshGuardianProfiles } from './lib/auth.js'
 import { CORE_N, shuffle, prep, isRight } from './lib/quiz.js'
 import { KEYS, load, save, loadUser, saveUser, migrateLegacyUserData } from './lib/storage.js'
-import { startStudentDailyQuiz, submitStudentDailyAnswer } from './lib/supabase.js'
+import { startStudentDailyQuiz, submitStudentDailyAnswer, discardStudentDailyQuizSession } from './lib/supabase.js'
 import { ymd, streakFrom } from './lib/date.js'
 import { editionsOf } from './curriculum.js'
 import { SUBJECT_THEME } from './lib/theme.js'
@@ -634,7 +634,20 @@ export default function App() {
     }
     return setRun({ ...run, finished: true, saved })
   }
-  const quit = () => setRun(null)
+  const quit = async () => {
+    if (run?.serverBacked && run.serverSessionId) {
+      try {
+        await discardStudentDailyQuizSession(auth.access_token, {
+          sessionId: run.serverSessionId,
+          studentId: activeStudent?.id,
+        })
+      } catch (error) {
+        window.alert(error.message || '저장하지 않고 종료하지 못했습니다. 다시 시도해 주세요.')
+        return
+      }
+    }
+    setRun(null)
+  }
 
   const savePartialAndQuit = () => {
     if (!run) return
