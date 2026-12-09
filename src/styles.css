@@ -9,7 +9,7 @@
   --pri:#6c8cff;--pri-ink:#0b1020;--soft:#222c4a;--ok:#3ccf91;--okbg:#17352a;--no:#ff7a7f;--nobg:#3a1f22;color-scheme:dark}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font-family:"Noto Sans KR",-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;line-height:1.5}
+body{background:var(--bg);color:var(--ink);font-family:"Noto Sans KR","Malgun Gothic","맑은 고딕","Segoe UI",sans-serif;font-synthesis:none;line-height:1.5}
 button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 button:disabled{cursor:default}
 button:focus-visible,input:focus-visible{outline:3px solid var(--pri);outline-offset:2px}
