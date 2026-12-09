@@ -14,7 +14,7 @@ export default function ResultScreen({ run, subj, grade, sem, onRetryWrong, onHo
           <text x="60" y="58" className="r-score">{run.score}/{run.qs.length}</text>
           <text x="60" y="78" className="r-label">{Math.round(pct * 100)}점</text>
         </svg>
-        <p className="msg">{pct === 1 ? '모두 맞혔어요! 최고예요 🏆' : pct >= 0.7 ? '잘했어요! 조금만 더 힘내요 👍' : '틀린 문제를 다시 확인해 봐요 💪'}</p>
+        <p className="msg">{run.dailyCompleteMessage || (pct === 1 ? '모두 맞혔어요! 최고예요 🏆' : pct >= 0.7 ? '잘했어요! 조금만 더 힘내요 👍' : '틀린 문제를 다시 확인해 봐요 💪')}</p>
         <p className="sub">{run.saved ? (run.partial ? '✅ 중간 종료 점수가 저장되었어요.' : '✅ 점수가 저장되었어요.') : '다시 풀기 점수는 저장되지 않아요.'}</p>
         {run.wrongs.length > 0 && (
           <section className="wrongs">
