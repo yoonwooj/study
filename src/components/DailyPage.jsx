@@ -351,6 +351,7 @@ export default function DailyPage({
           )}
           {catalogError && <p className="err" role="alert">{catalogError}</p>}
         </section>
+        {error && <p className="err" role="alert">{error}</p>}
 
       </main>
 
