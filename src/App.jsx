@@ -143,17 +143,28 @@ export default function App() {
       : assignedGrade
         ? { grade: assignedGrade, semester: null, unitName: '', subject: defaultSubject(assignedGrade) }
         : null
-    const a = { user, settings: nextSettings, ...verifiedSession }
+    const isFamilyAccount =
+      verifiedSession?.profile?.is_family === true ||
+      verifiedSession?.user?.user_metadata?.is_family === true
+    const defaultStudent = !isFamilyAccount && Array.isArray(verifiedSession?.students) && verifiedSession.students.length
+      ? (verifiedSession.students.find((student) => student.is_primary) || verifiedSession.students[0])
+      : null
+    const selectedGrade = Number(defaultStudent?.grade) || nextSettings?.grade || 1
+    const selectedSettings = defaultStudent
+      ? { grade: selectedGrade, semester: null, unitName: '', subject: defaultSubject(selectedGrade) }
+      : nextSettings
+    const a = { user, settings: selectedSettings, ...verifiedSession, activeStudent: defaultStudent }
     migrateLegacyUserData(session.user.id)
-    setActiveStudent(a.activeStudent || null)
+    setActiveStudent(defaultStudent)
     try { window.localStorage.removeItem(`study:last-activity:${session.user.id}`) } catch { /* 저장소 사용이 제한된 환경은 무시 */ }
-    setRecords(loadUser(KEYS.records, session.user.id, []))
-    setNotes(loadUser(KEYS.notes, session.user.id, []))
-    setDaily(loadUser(KEYS.daily, session.user.id, {}))
+    const storageId = defaultStudent ? `${session.user.id}:${defaultStudent.id}` : session.user.id
+    setRecords(loadUser(KEYS.records, storageId, []))
+    setNotes(loadUser(KEYS.notes, storageId, []))
+    setDaily(loadUser(KEYS.daily, storageId, {}))
     setAuth(a)
     setLoginNotice('')
     save(KEYS.auth, a)
-    const nextGrade = nextSettings?.grade || 1
+    const nextGrade = selectedSettings?.grade || 1
     const nextSubject = nextSettings?.subject || defaultSubject(nextGrade)
     setGrade(nextGrade)
     setSem(nextSettings?.semester || 1)
@@ -840,7 +851,11 @@ export default function App() {
   const lockedUnitName = auth.settings?.unitName || ''
   const showDaily = tab === 'learn' || tab === 'daily'
 
-  if (auth && Array.isArray(auth.students) && auth.students.length > 0 && !activeStudent) {
+  const isFamilyAccount =
+    auth?.profile?.is_family === true ||
+    auth?.user?.user_metadata?.is_family === true
+
+  if (auth && isFamilyAccount && Array.isArray(auth.students) && auth.students.length > 0 && !activeStudent) {
     return <StudentPicker students={auth.students} guardianName={auth.user?.user_metadata?.guardian_name || ''} onSelect={handleSelectStudent} onLogout={logout} />
   }
 
