@@ -525,18 +525,23 @@ async function createQuestions(unit, env) {
         topic_name: { type: "string", enum: (unit.detailed_topics || []).map((topic) => topic.topic_title).filter(Boolean).length
           ? (unit.detailed_topics || []).map((topic) => topic.topic_title).filter(Boolean)
           : [unit.unit_name] },
-        options: { type: "array", items: { type: "string" }, minItems: 5, maxItems: 5 },
+        question_type: { type: "string", enum: ["객관식", "OX", "주관식"] },
+        options: { type: "array", items: { type: "string" }, minItems: 0, maxItems: 5 },
         answer: { type: "string" },
         explanation: { type: "string" },
         difficulty: { type: "string", enum: ["쉬움", "보통", "어려움"] },
       },
-      required: ["question", "topic_name", "options", "answer", "explanation", "difficulty"],
+      required: ["question", "topic_name", "question_type", "options", "answer", "explanation", "difficulty"],
     } } },
     required: ["questions"],
   };
   const prompt = `너는 대한민국 초등학교 교육과정에 맞춰 평가 문항을 만드는 교사다.
-정확히 20개의 서로 다른 5지선다 객관식 문제를 작성한다.
-학년 수준에 맞는 짧고 명확한 문장을 사용하고, 정답은 보기 중 하나와 글자까지 정확히 일치시킨다.
+정확히 20개의 서로 다른 문제를 작성하고 유형을 반드시 다음과 같이 배분한다.
+- 5지선다 객관식 7개: options는 서로 다른 보기 5개, answer는 보기 중 하나와 글자까지 정확히 일치
+- OX 7개: options는 ["O","X"], answer는 "O" 또는 "X"
+- 주관식 6개: options는 빈 배열 [], answer는 짧고 명확한 정답 문자열
+question_type은 반드시 "객관식", "OX", "주관식" 중 하나로 지정한다.
+학년 수준에 맞는 짧고 명확한 문장을 사용한다.
 각 문제의 해설은 어린이가 이해하기 쉽게 한두 문장으로 설명한다.
 난이도는 쉬움 7개, 보통 8개, 어려움 5개를 목표로 배분한다.
 문제 간 같은 개념·상황·정답 패턴을 반복하지 않는다.
@@ -566,16 +571,34 @@ async function createQuestions(unit, env) {
   const payload = await response.json();
   if (!response.ok) throw new Error(`OpenAI API 오류(${response.status}): ${JSON.stringify(payload).slice(0, 350)}`);
   const parsed = JSON.parse(outputText(payload));
-  const questions = (parsed.questions || []).filter((q) =>
-    typeof q.question === "string" && q.question.trim() &&
-    typeof q.topic_name === "string" && q.topic_name.trim() &&
-    Array.isArray(q.options) && q.options.length === 5 &&
-    q.options.every((option) => typeof option === "string" && option.trim()) &&
-    new Set(q.options).size === 5 && q.options.includes(q.answer) &&
-    typeof q.explanation === "string" && q.explanation.trim() &&
-    ["쉬움", "보통", "어려움"].includes(q.difficulty));
+  const questions = (parsed.questions || []).filter((q) => {
+    if (typeof q.question !== "string" || !q.question.trim() ||
+        typeof q.topic_name !== "string" || !q.topic_name.trim() ||
+        typeof q.answer !== "string" || !q.answer.trim() ||
+        typeof q.explanation !== "string" || !q.explanation.trim() ||
+        !["쉬움", "보통", "어려움"].includes(q.difficulty) ||
+        !Array.isArray(q.options)) return false;
+    if (q.question_type === "객관식") {
+      return q.options.length === 5 &&
+        q.options.every((option) => typeof option === "string" && option.trim()) &&
+        new Set(q.options).size === 5 && q.options.includes(q.answer);
+    }
+    if (q.question_type === "OX") {
+      return q.options.length === 2 && q.options[0] === "O" && q.options[1] === "X" &&
+        ["O", "X"].includes(q.answer);
+    }
+    if (q.question_type === "주관식") return q.options.length === 0;
+    return false;
+  });
   const unique = [...new Map(questions.map((q) => [q.question.trim(), q])).values()];
-  if (unique.length !== 20) throw new Error(`문제 검증 실패: 20개 요청, ${unique.length}개 유효`);
+  const counts = {
+    choice: unique.filter((q) => q.question_type === "객관식").length,
+    ox: unique.filter((q) => q.question_type === "OX").length,
+    short: unique.filter((q) => q.question_type === "주관식").length,
+  };
+  if (unique.length !== 20 || counts.choice !== 7 || counts.ox !== 7 || counts.short !== 6) {
+    throw new Error(`문제 검증 실패: 전체 ${unique.length}/20, 5지선다 ${counts.choice}/7, OX ${counts.ox}/7, 주관식 ${counts.short}/6`);
+  }
   return unique;
 }
 
@@ -646,7 +669,7 @@ async function generateDaily(env) {
       try {
         const questions = await createQuestions(unit, env);
         const rows = questions.map((q) => ({
-          unit_id: unit.id, question: q.question, question_type: "객관식", topic_name: q.topic_name,
+          unit_id: unit.id, question: q.question, question_type: q.question_type, topic_name: q.topic_name,
           options: q.options, answer: q.answer, explanation: q.explanation,
           difficulty: q.difficulty, generation_run_id: run.id,
         }));
