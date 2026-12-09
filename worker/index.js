@@ -493,7 +493,10 @@ async function submitAnswer(body, user, env) {
     }
     if (result?.reason === "invalid_index") return json({ error: "답안 순서가 올바르지 않습니다." }, 400);
     if (result?.reason === "question_missing") return json({ error: "문제를 찾을 수 없습니다." }, 404);
-    return json({ error: "학습 세션이 만료되었거나 이미 제출한 답안입니다." }, 409);
+    if (result?.reason === "expired") return json({ error: "학습 세션 유효기간이 지났습니다. 다시 문제를 시작해 주세요." }, 409);
+    if (result?.reason === "already_submitted") return json({ error: "이 문제의 답안은 이미 저장되어 있습니다. 다음 문제로 이동해 주세요." }, 409);
+    if (result?.reason === "out_of_order") return json({ error: "현재 학습 위치와 답안 순서가 일치하지 않습니다. 학습을 다시 열어 이어서 풀어 주세요." }, 409);
+    return json({ error: "학습 세션을 확인할 수 없습니다. 문제를 다시 열어 주세요." }, 409);
   }
 
   const q = result.question;
