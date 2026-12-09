@@ -504,7 +504,9 @@ export default function App() {
         studentId: activeStudent?.id, grade: activeGrade, semester: activeSem, subject: subjName, unitName: activeUnit, unitId, topicName,
       })
       if (result.completed) {
-        setQuizError(result.message || `오늘의 ${subjName} 과목 문제는 다 풀었습니다.`)
+        const message = result.message || `오늘의 ${subjName} 과목 문제는 다 풀었습니다.`
+        setQuizError(message)
+        window.alert(message)
         return
       }
       if (!Array.isArray(result.questions) || result.questions.length === 0 || !result.session_id) {
