@@ -504,8 +504,11 @@ export default function App() {
         studentId: activeStudent?.id, grade: activeGrade, semester: activeSem, subject: subjName, unitName: activeUnit, unitId, topicName,
       })
       if (result.completed) {
-        window.alert(result.message || `오늘의 ${subjName} 과목 문제는 다 풀었습니다.`)
+        setQuizError(result.message || `오늘의 ${subjName} 과목 문제는 다 풀었습니다.`)
         return
+      }
+      if (!Array.isArray(result.questions) || result.questions.length === 0 || !result.session_id) {
+        throw new Error('문제 세션은 생성되었지만 출제할 문제를 받지 못했습니다. 잠시 후 다시 시도해 주세요.')
       }
       begin(result.questions, label, 'daily', false, {
         dgrade: activeGrade, dsem: activeSem, dsubject: subjName, dunitName: activeUnit, dtopicName: topicName,
