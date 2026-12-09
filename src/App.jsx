@@ -602,9 +602,13 @@ export default function App() {
     if (!run.retry && run.kind !== 'note') {
       const isDaily = run.kind === 'daily'
       const activeSem = isDaily ? (run.dsem ?? 0) : sem
+      const previousRecords = run.serverSessionId
+        ? records.filter((record) => record.sessionId !== run.serverSessionId)
+        : records
       const r = [
-        ...records,
+        ...previousRecords,
         {
+          ...(run.serverSessionId ? { sessionId: run.serverSessionId } : {}),
           subj,
           g: isDaily ? run.dgrade : grade,
           s: activeSem,
@@ -632,7 +636,14 @@ export default function App() {
         saveUser(KEYS.daily, activeStorageId, d)
       }
     }
-    return setRun({ ...run, finished: true, saved })
+    return setRun({
+      ...run,
+      finished: true,
+      saved,
+      dailyCompleteMessage: run.serverBacked && run.qs.length === 20
+        ? `오늘의 ${run.dsubject || dailySubject} 과목 문제는 다 풀었습니다.`
+        : '',
+    })
   }
   const quit = async () => {
     if (run?.serverBacked && run.serverSessionId) {
@@ -677,6 +688,7 @@ export default function App() {
           ed,
           kind: run.kind,
           label: run.label,
+          ...(run.serverSessionId ? { sessionId: run.serverSessionId, partial: true } : {}),
           score: run.score,
           total: answeredCount,
           at: Date.now(),
