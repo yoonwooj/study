@@ -1,6 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { dayIndex, todayLabel } from '../lib/date.js'
 import { fetchDailyWisdom } from '../lib/supabase.js'
+import { shuffle } from '../lib/quiz.js'
+
+const FAVORITES_KEY = 'kidsquiz:english-quote-favorites'
+
+function readFavorites() {
+  try {
+    const value = JSON.parse(localStorage.getItem(FAVORITES_KEY) || '[]')
+    return Array.isArray(value) ? value : []
+  } catch {
+    return []
+  }
+}
 
 export default function DailyWisdomPage({ grade = 1 }) {
   const isYoung = Number(grade) <= 2
@@ -12,8 +24,18 @@ export default function DailyWisdomPage({ grade = 1 }) {
   const [speechRate, setSpeechRate] = useState(1)
   const [repeat, setRepeat] = useState(false)
   const [speaking, setSpeaking] = useState(false)
+  const [puzzleWords, setPuzzleWords] = useState([])
+  const [selectedWords, setSelectedWords] = useState([])
+  const [puzzleChecked, setPuzzleChecked] = useState(false)
+  const [favorites, setFavorites] = useState(readFavorites)
+  const [recording, setRecording] = useState(false)
+  const [recordedUrl, setRecordedUrl] = useState('')
+  const [recordingError, setRecordingError] = useState('')
   const repeatRef = useRef(false)
   const currentTextRef = useRef('')
+  const recorderRef = useRef(null)
+  const streamRef = useRef(null)
+  const chunksRef = useRef([])
 
   useEffect(() => {
     const timer = window.setInterval(() => setDay(dayIndex()), 60 * 1000)
@@ -33,6 +55,9 @@ export default function DailyWisdomPage({ grade = 1 }) {
 
   const item = items.length ? items[day % items.length] : null
   const quoteText = !isYoung && item?.content ? String(item.content).trim() : ''
+  const quoteWords = quoteText.match(/[A-Za-z]+(?:['’-][A-Za-z]+)*(?:[.,!?;:]*)/g) || []
+  const quoteKey = quoteText
+  const isFavorite = !!quoteText && favorites.some((entry) => entry.content === quoteText)
 
   useEffect(() => {
     repeatRef.current = repeat
@@ -42,45 +67,33 @@ export default function DailyWisdomPage({ grade = 1 }) {
     currentTextRef.current = quoteText
     if ('speechSynthesis' in window) window.speechSynthesis.cancel()
     setSpeaking(false)
+    setSelectedWords([])
+    setPuzzleChecked(false)
+    setPuzzleWords(shuffle(quoteWords.map((word, index) => ({ id: index, word }))))
+    setRecordedUrl((previous) => {
+      if (previous) URL.revokeObjectURL(previous)
+      return ''
+    })
+    setRecordingError('')
     return () => {
       if ('speechSynthesis' in window) window.speechSynthesis.cancel()
     }
-  }, [quoteText])
+  }, [quoteKey])
 
-  const speakWord = (word) => {
-    if (!word || !('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) return
+  useEffect(() => {
+    try { localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites)) } catch { /* 저장 공간을 사용할 수 없는 경우에도 학습은 계속됩니다. */ }
+  }, [favorites])
+
+  useEffect(() => () => {
+    if (recorderRef.current && recorderRef.current.state !== 'inactive') recorderRef.current.stop()
+    streamRef.current?.getTracks().forEach((track) => track.stop())
+    if (recordedUrl) URL.revokeObjectURL(recordedUrl)
+  }, [recordedUrl])
+
+  const speakText = (text, shouldRepeat = false) => {
+    if (!text || !('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) return
     window.speechSynthesis.cancel()
-    const utterance = new SpeechSynthesisUtterance(word)
-    const voice = window.speechSynthesis.getVoices()
-      .filter((entry) => /^en(-|_)/i.test(entry.lang || ''))
-      .sort((a, b) => {
-        const score = (entry) => {
-          const name = entry.name.toLowerCase()
-          return (/google us english/.test(name) ? 100 : 0)
-            + (/microsoft.*(aria|jenny|guy|ava|andrew)/.test(name) ? 95 : 0)
-            + (/samantha|ava|allison|serena/.test(name) ? 85 : 0)
-            + (/enhanced|premium|neural|natural/.test(name) ? 30 : 0)
-            + (/en-us/i.test(entry.lang) ? 20 : 0)
-        }
-        return score(b) - score(a)
-      })[0]
-    if (voice) utterance.voice = voice
-    utterance.lang = voice?.lang || 'en-US'
-    utterance.rate = speechRate
-    utterance.pitch = 1.02
-    utterance.volume = 1
-    window.speechSynthesis.speak(utterance)
-  }
-
-  const stopSpeaking = () => {
-    if ('speechSynthesis' in window) window.speechSynthesis.cancel()
-    setSpeaking(false)
-  }
-
-  const speakQuote = () => {
-    if (!quoteText || !('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) return
-    window.speechSynthesis.cancel()
-    const utterance = new SpeechSynthesisUtterance(quoteText)
+    const utterance = new SpeechSynthesisUtterance(text)
     const voices = window.speechSynthesis.getVoices()
     const englishVoice = voices
       .filter((voice) => /^en(-|_)/i.test(voice.lang || ''))
@@ -105,11 +118,88 @@ export default function DailyWisdomPage({ grade = 1 }) {
     utterance.volume = 1
     utterance.onstart = () => setSpeaking(true)
     utterance.onend = () => {
-      if (repeatRef.current && currentTextRef.current === quoteText) speakQuote()
+      if (shouldRepeat && repeatRef.current && currentTextRef.current === text) speakText(text, true)
       else setSpeaking(false)
     }
     utterance.onerror = () => setSpeaking(false)
     window.speechSynthesis.speak(utterance)
+  }
+
+  const speakWord = (word) => {
+    const cleanWord = word.replace(/[^A-Za-z'-]/g, '')
+    if (cleanWord) speakText(cleanWord)
+  }
+  const speakQuote = () => speakText(quoteText, true)
+  const stopSpeaking = () => {
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel()
+    setSpeaking(false)
+  }
+
+  const toggleFavorite = () => {
+    if (!item || !quoteText) return
+    setFavorites((previous) => isFavorite
+      ? previous.filter((entry) => entry.content !== quoteText)
+      : [{ content: quoteText, meaning: item.meaning || '', author: item.attribution || item.title || '', savedAt: new Date().toISOString() }, ...previous])
+  }
+
+  const addPuzzleWord = (word) => {
+    if (selectedWords.some((entry) => entry.id === word.id)) return
+    setSelectedWords((previous) => [...previous, word])
+    setPuzzleChecked(false)
+  }
+  const removePuzzleWord = (word) => {
+    setSelectedWords((previous) => previous.filter((entry) => entry.id !== word.id))
+    setPuzzleChecked(false)
+  }
+  const puzzleComplete = selectedWords.length === puzzleWords.length
+    && selectedWords.map((entry) => entry.word).join(' ') === quoteWords.join(' ')
+
+  const recordingSupported = typeof navigator !== 'undefined'
+    && !!navigator.mediaDevices?.getUserMedia
+    && typeof window !== 'undefined'
+    && typeof window.MediaRecorder !== 'undefined'
+
+  const startRecording = async () => {
+    setRecordingError('')
+    if (!recordingSupported) {
+      setRecordingError('이 브라우저에서는 음성 녹음을 지원하지 않습니다. 최신 Chrome 또는 Safari를 이용해 주세요.')
+      return
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      streamRef.current = stream
+      chunksRef.current = []
+      const mimeType = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm']
+        .find((type) => MediaRecorder.isTypeSupported?.(type))
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream)
+      recorderRef.current = recorder
+      recorder.ondataavailable = (event) => {
+        if (event.data?.size) chunksRef.current.push(event.data)
+      }
+      recorder.onstop = () => {
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' })
+        const nextUrl = URL.createObjectURL(blob)
+        setRecordedUrl((previous) => {
+          if (previous) URL.revokeObjectURL(previous)
+          return nextUrl
+        })
+        stream.getTracks().forEach((track) => track.stop())
+        streamRef.current = null
+        setRecording(false)
+      }
+      recorder.start()
+      setRecording(true)
+    } catch (e) {
+      streamRef.current?.getTracks().forEach((track) => track.stop())
+      streamRef.current = null
+      setRecordingError(e.name === 'NotAllowedError'
+        ? '마이크 사용을 허용해 주세요. 브라우저 주소창의 사이트 권한에서 마이크를 켤 수 있어요.'
+        : '마이크를 시작하지 못했습니다. 기기의 마이크 권한을 확인해 주세요.')
+    }
+  }
+
+  const stopRecording = () => {
+    if (recorderRef.current && recorderRef.current.state !== 'inactive') recorderRef.current.stop()
   }
 
   const speechSupported = typeof window !== 'undefined'
@@ -130,65 +220,105 @@ export default function DailyWisdomPage({ grade = 1 }) {
       ) : !item ? (
         <section className="card daily-wisdom-error">등록된 콘텐츠가 없습니다.</section>
       ) : (
-        <section className="card daily-wisdom-card">
-          {isYoung && <span className="daily-wisdom-day">DAY {String((day % 100) + 1).padStart(2, '0')} · 100일 콘텐츠</span>}
-          {isYoung ? (
-            <>
-              <h2 className="daily-wisdom-title">{item.title}</h2>
-              <p className="daily-wisdom-meaning">{item.meaning}</p>
-              <p className="daily-wisdom-example">💡 예시: {item.content}</p>
-            </>
-          ) : (
-            <>
-              <p className="daily-wisdom-original" aria-label="단어를 선택해 발음을 들어보세요">
-                “{String(item.content).split(/(\s+)/).map((part, index) => {
-                  if (!part.trim()) return part
-                  const word = part.replace(/^[^A-Za-z]+|[^A-Za-z'-]+$/g, '')
-                  if (!word) return part
-                  return <button
-                    key={`${word}-${index}`}
-                    type="button"
-                    className="quote-word"
-                    onClick={() => speakWord(word)}
-                    
-                    title={`${word} 발음 듣기`}
-                  >{part}</button>
-                })}”
-              </p>
-              <p className="daily-wisdom-meaning">{item.meaning}</p>
-              <p className="daily-wisdom-author">— {item.attribution || item.title}</p>
-              <div className="quote-audio" aria-label="영어 명언 듣기 기능">
-                <div className="quote-audio-actions">
-                  <button type="button" className="quote-audio-play" onClick={speakQuote} disabled={!speechSupported}>
-                    <span aria-hidden="true">▶</span> {speaking ? '다시 듣기' : '영어 듣기'}
-                  </button>
-                  <button type="button" className="quote-audio-stop" onClick={stopSpeaking} disabled={!speechSupported}>
-                    정지
-                  </button>
-                  <button
-                    type="button"
-                    className={`quote-audio-repeat ${repeat ? 'active' : ''}`}
-                    onClick={() => setRepeat((value) => !value)}
-                    aria-pressed={repeat}
-                    disabled={!speechSupported}
-                  >
-                    ↻ 반복 {repeat ? '켜짐' : '꺼짐'}
+        <>
+          <section className="card daily-wisdom-card">
+            {isYoung && <span className="daily-wisdom-day">DAY {String((day % 100) + 1).padStart(2, '0')} · 100일 콘텐츠</span>}
+            {isYoung ? (
+              <>
+                <h2 className="daily-wisdom-title">{item.title}</h2>
+                <p className="daily-wisdom-meaning">{item.meaning}</p>
+                <p className="daily-wisdom-example">💡 예시: {item.content}</p>
+              </>
+            ) : (
+              <>
+                <div className="daily-wisdom-favorite-row">
+                  <span className="daily-wisdom-day">TODAY'S QUOTE</span>
+                  <button type="button" className={`quote-favorite ${isFavorite ? 'active' : ''}`} onClick={toggleFavorite} aria-pressed={isFavorite} aria-label={isFavorite ? '저장한 명언에서 삭제' : '오늘의 명언 저장'}>
+                    {isFavorite ? '★ 저장됨' : '☆ 명언 저장'}
                   </button>
                 </div>
-                <label className="quote-audio-rate">
-                  <span>재생 속도</span>
-                  <select value={speechRate} onChange={(event) => setSpeechRate(Number(event.target.value))}>
-                    <option value="0.75">느리게 · 0.75배</option>
-                    <option value="1">보통 · 1배</option>
-                    <option value="1.25">빠르게 · 1.25배</option>
-                  </select>
-                </label>
-                {!speechSupported && <p className="quote-audio-help">이 브라우저에서는 음성 재생을 지원하지 않습니다.</p>}
-                {speechSupported && <p className="quote-audio-help">음질은 브라우저와 기기에 따라 달라집니다.</p>}
-              </div>
+                <p className="daily-wisdom-original" aria-label="단어를 선택해 발음을 들어보세요">
+                  “{String(item.content).split(/(\s+)/).map((part, index) => {
+                    if (!part.trim()) return part
+                    const word = part.replace(/^[^A-Za-z]+|[^A-Za-z'-]+$/g, '')
+                    if (!word) return part
+                    return <button key={`${word}-${index}`} type="button" className="quote-word" onClick={() => speakWord(word)} title={`${word} 발음 듣기`}>{part}</button>
+                  })}”
+                </p>
+                <p className="daily-wisdom-meaning">{item.meaning}</p>
+                <p className="daily-wisdom-author">— {item.attribution || item.title}</p>
+                <div className="quote-audio" aria-label="영어 명언 듣기 기능">
+                  <div className="quote-audio-actions">
+                    <button type="button" className="quote-audio-play" onClick={speakQuote} disabled={!speechSupported}><span aria-hidden="true">▶</span> {speaking ? '다시 듣기' : '영어 듣기'}</button>
+                    <button type="button" className="quote-audio-stop" onClick={stopSpeaking} disabled={!speechSupported}>정지</button>
+                    <button type="button" className={`quote-audio-repeat ${repeat ? 'active' : ''}`} onClick={() => setRepeat((value) => !value)} aria-pressed={repeat} disabled={!speechSupported}>↻ 반복 {repeat ? '켜짐' : '꺼짐'}</button>
+                  </div>
+                  <label className="quote-audio-rate">
+                    <span>재생 속도</span>
+                    <select value={speechRate} onChange={(event) => setSpeechRate(Number(event.target.value))}>
+                      <option value="0.75">느리게 · 0.75배</option>
+                      <option value="1">보통 · 1배</option>
+                      <option value="1.25">빠르게 · 1.25배</option>
+                    </select>
+                  </label>
+                  <div className="quote-recording">
+                    <p className="quote-recording-title">🎙️ 내 목소리로 따라 말하기</p>
+                    <p className="quote-audio-help">명언을 소리 내어 읽고 녹음한 뒤, 원어민 음성과 번갈아 들어보세요.</p>
+                    <div className="quote-audio-actions">
+                      {!recording
+                        ? <button type="button" onClick={startRecording} disabled={!recordingSupported}>● 따라 말하기 · 녹음</button>
+                        : <button type="button" className="quote-record-stop" onClick={stopRecording}>■ 녹음 끝내기</button>}
+                      {recordedUrl && <button type="button" onClick={() => speakQuote()}>▶ 원어민 음성 듣기</button>}
+                    </div>
+                    {recordedUrl && <div className="quote-recorded"><span>내 목소리 녹음</span><audio controls src={recordedUrl}>녹음 재생을 지원하지 않는 브라우저입니다.</audio></div>}
+                    {recording && <p className="quote-recording-live" role="status">녹음 중이에요. 다 읽었으면 녹음 끝내기를 눌러주세요.</p>}
+                    {recordingError && <p className="quote-recording-error" role="alert">{recordingError}</p>}
+                    <p className="quote-audio-help">녹음은 이 기기에서만 재생되며 서버로 전송되지 않습니다. 마이크 권한이 필요합니다.</p>
+                  </div>
+                  {!speechSupported && <p className="quote-audio-help">이 브라우저에서는 음성 재생을 지원하지 않습니다.</p>}
+                  {speechSupported && <p className="quote-audio-help">음질은 브라우저와 기기에 따라 달라집니다.</p>}
+                </div>
+              </>
+            )}
+          </section>
+          {!isYoung && (
+            <>
+              <section className="card quote-puzzle">
+                <div className="quote-section-heading">
+                  <div><span>MINI GAME</span><h2>🧩 단어 퍼즐로 문장 완성하기</h2></div>
+                  <button type="button" className="quote-puzzle-reset" onClick={() => { setSelectedWords([]); setPuzzleChecked(false) }}>다시 하기</button>
+                </div>
+                <p className="sub">아래 단어 카드를 순서대로 톡톡 눌러 오늘의 명언을 완성해 보세요.</p>
+                <div className={`quote-puzzle-answer ${puzzleChecked ? (puzzleComplete ? 'correct' : 'incorrect') : ''}`} aria-live="polite">
+                  {selectedWords.length
+                    ? selectedWords.map((word) => <button type="button" key={word.id} onClick={() => removePuzzleWord(word)} title="눌러서 선택 취소">{word.word}</button>)
+                    : <span>여기에 단어를 순서대로 놓아주세요.</span>}
+                </div>
+                <div className="quote-puzzle-words">
+                  {puzzleWords.map((word) => {
+                    const used = selectedWords.some((entry) => entry.id === word.id)
+                    return <button type="button" key={word.id} disabled={used} onClick={() => addPuzzleWord(word)}>{word.word}</button>
+                  })}
+                </div>
+                <button type="button" className="btn block quote-puzzle-check" disabled={selectedWords.length !== puzzleWords.length} onClick={() => setPuzzleChecked(true)}>문장 확인하기</button>
+                {puzzleChecked && <p className={`quote-puzzle-feedback ${puzzleComplete ? 'correct' : 'incorrect'}`}>{puzzleComplete ? '🎉 정답이에요! 문장을 멋지게 완성했어요.' : '다시 순서를 생각해 보세요. 선택한 단어를 눌러 자리를 바꿀 수 있어요.'}</p>}
+              </section>
+              <section className="card quote-favorites">
+                <div className="quote-section-heading"><div><span>MY COLLECTION</span><h2>⭐ 저장한 명언</h2></div><small>{favorites.length}개</small></div>
+                {favorites.length ? favorites.map((entry) => (
+                  <article className="quote-favorite-item" key={entry.content}>
+                    <p>{entry.content}</p>
+                    <small>— {entry.author}</small>
+                    <div>
+                      <button type="button" onClick={() => speakText(entry.content)}>▶ 다시 듣기</button>
+                      <button type="button" onClick={() => setFavorites((previous) => previous.filter((saved) => saved.content !== entry.content))}>삭제</button>
+                    </div>
+                  </article>
+                )) : <p className="sub">마음에 드는 명언의 별표를 눌러 저장해 보세요.</p>}
+              </section>
             </>
           )}
-        </section>
+        </>
       )}
     </main>
   )
