@@ -41,9 +41,10 @@ export default function HanjaPage() {
     () => h ? shuffle([h, ...shuffle(hanja.filter((x) => x.c !== h.c)).slice(0, 3)]) : [],
     [h, hanja]
   )
-  const recent = h
-    ? [1, 2, 3, 4, 5, 6].map((k) => hanja[((day - k) % hanja.length + hanja.length) % hanja.length])
-    : []
+  // 지난 한자 목록은 당분간 화면에서 숨깁니다.
+  // const recent = h
+  //   ? [1, 2, 3, 4, 5, 6].map((k) => hanja[((day - k) % hanja.length + hanja.length) % hanja.length])
+  //   : []
 
   if (loading) return <main className="page"><section className="card center">한자 정보를 불러오는 중입니다.</section></main>
   if (!h) return <main className="page"><section className="card center"><p>{loadError || '등록된 한자 데이터가 없습니다.'}</p></section></main>
@@ -74,10 +75,12 @@ export default function HanjaPage() {
         <p className="sub">획순이 표시돼요. 손가락이나 펜으로 따라 써 보세요.</p>
         <HanjaWrite key={pc} c={pc} />
       </section>
+      {/* 지난 한자 선택 영역은 요청에 따라 임시 비활성화합니다.
       <section className="card">
         <h2>지난 한자 (눌러서 써 보기)</h2>
         <div className="recent">{[h, ...recent].map((x) => <button key={x.c} aria-pressed={pc === x.c} onClick={() => setPc(x.c)}><b>{x.c}</b><small>{x.hun} {x.eum}</small></button>)}</div>
       </section>
+      */}
     </main>
   )
 }
