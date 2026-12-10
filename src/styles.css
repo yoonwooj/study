@@ -1012,3 +1012,40 @@ textarea:focus-visible){
 .student-picker-arrow{font-size:1.5rem;color:var(--sub)}
 
 .student-picker-logout{display:block;margin:18px auto 0;padding:9px 18px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--sub);font-size:.85rem;font-weight:700}
+
+/* 영어명언 학습 활동 */
+.daily-wisdom-favorite-row,.quote-section-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%}
+.quote-favorite{padding:8px 12px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--sub);font-size:.82rem;font-weight:800}
+.quote-favorite.active{background:#fff5d7;border-color:#f2c14e;color:#9b6800}
+.quote-recording{display:grid;gap:9px;padding-top:12px;border-top:1px solid var(--line)}
+.quote-recording-title{font-size:.9rem;font-weight:800;color:var(--ink);text-align:center}
+.quote-record-stop{background:#fff0f0!important;border-color:#f3c1c1!important;color:#b42323!important}
+.quote-recording-live,.quote-recording-error{font-size:.8rem;text-align:center;line-height:1.5}
+.quote-recording-live{color:#c25a00}
+.quote-recording-error{color:var(--no)}
+.quote-recorded{display:grid;gap:6px;font-size:.8rem;font-weight:700}
+.quote-recorded audio{width:100%;height:42px}
+.quote-puzzle{gap:13px}
+.quote-section-heading>div{display:grid;gap:3px}
+.quote-section-heading>div>span{font-size:.68rem;font-weight:900;letter-spacing:.08em;color:var(--pri-text,var(--pri))}
+.quote-section-heading h2{font-size:1.05rem}
+.quote-section-heading>small{font-size:.8rem;color:var(--sub)}
+.quote-puzzle-reset{flex:0 0 auto;padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:var(--bg);font-size:.78rem;font-weight:700}
+.quote-puzzle-answer{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:7px;min-height:82px;padding:12px;border:2px dashed var(--line);border-radius:14px;background:var(--bg)}
+.quote-puzzle-answer>span{font-size:.8rem;color:var(--sub)}
+.quote-puzzle-answer button,.quote-puzzle-words button{padding:9px 12px;border:1px solid #b9dce2;border-radius:10px;background:#fff;color:#15566a;font-size:.9rem;font-weight:750;box-shadow:0 2px 0 rgba(8,127,159,.1)}
+.quote-puzzle-answer.correct{border-color:#24a56a;background:#effaf4}
+.quote-puzzle-answer.incorrect{border-color:#e59a3c;background:#fff8ed}
+.quote-puzzle-words{display:flex;justify-content:center;flex-wrap:wrap;gap:8px}
+.quote-puzzle-words button:disabled{opacity:.28;box-shadow:none}
+.quote-puzzle-check{min-height:46px;background:#087f9f;color:#fff}
+.quote-puzzle-check:disabled{opacity:.45}
+.quote-puzzle-feedback{text-align:center;font-size:.84rem;font-weight:800;line-height:1.5}
+.quote-puzzle-feedback.correct{color:#168354}
+.quote-puzzle-feedback.incorrect{color:#b56a12}
+.quote-favorites{gap:12px}
+.quote-favorite-item{display:grid;gap:6px;padding:13px;border-radius:12px;background:var(--bg)}
+.quote-favorite-item p{font-size:.92rem;font-weight:700;line-height:1.6}
+.quote-favorite-item small{font-size:.76rem;color:var(--sub)}
+.quote-favorite-item>div{display:flex;gap:8px;margin-top:4px}
+.quote-favorite-item button{padding:7px 11px;border:1px solid var(--line);border-radius:9px;background:var(--card);font-size:.78rem;font-weight:700}
