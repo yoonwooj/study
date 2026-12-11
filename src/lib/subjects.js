@@ -1,5 +1,5 @@
-// 학년별로 보이는 과목: 1·2학년은 국어·통합·바른생활, 3~6학년은 국어·사회·과학
-export const subjectsFor = (grade) => (grade <= 2 ? ['국어', '통합', '바른생활'] : ['국어', '사회', '과학'])
+// 학년별로 보이는 과목: 1·2학년은 국어·수학·통합, 3~6학년은 국어·사회·과학
+export const subjectsFor = (grade) => (grade <= 2 ? ['국어', '수학', '통합'] : ['국어', '사회', '과학'])
 export const defaultSubject = (grade) => (grade <= 2 ? '통합' : '국어')
 
 // 화면에 보이는 과목 이름 → Supabase textbook_units.subject 값.
