@@ -37,6 +37,7 @@ const today = () => new Date().toDateString()
 const SUBJECT_CODE_BY_NAME = {
   국어: 'kor',
   통합: 'int',
+  수학: 'math',
   바른생활: 'eth',
   사회: 'soc',
   과학: 'sci',
