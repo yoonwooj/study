@@ -1,28 +1,43 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { signUp, checkLoginId } from '../lib/auth.js'
 import SchoolPicker from './SchoolPicker.jsx'
 import KakaoLoginButton from './KakaoLoginButton.jsx'
 
+const SIGNUP_DRAFT_KEY = 'study.signup-draft'
+
+function readSignupDraft() {
+  try {
+    const draft = JSON.parse(window.localStorage.getItem(SIGNUP_DRAFT_KEY) || 'null')
+    return draft && typeof draft === 'object' ? draft : {}
+  } catch { return {} }
+}
+
+function saveSignupDraft(draft) {
+  try { window.localStorage.setItem(SIGNUP_DRAFT_KEY, JSON.stringify(draft)) } catch {}
+}
+
 export default function SignupPage({ onLogin }) {
-  const [email, setEmail] = useState('')
-  const [loginId, setLoginId] = useState('')
+  const [email, setEmail] = useState(() => readSignupDraft().email || '')
+  const [loginId, setLoginId] = useState(() => readSignupDraft().loginId || '')
   const [loginIdChecked, setLoginIdChecked] = useState(false)
   const [loginIdMessage, setLoginIdMessage] = useState('')
   const [checkingId, setCheckingId] = useState(false)
-  const [phone, setPhone] = useState(() => {
-    try { return window.sessionStorage.getItem('study.pending-guardian-phone') || '' } catch { return '' }
-  })
-  const [studentName, setStudentName] = useState('')
-  const [school, setSchool] = useState(null)
-  const [grade, setGrade] = useState('3')
-  const [familyPlan, setFamilyPlan] = useState(false)
-  const [extraChildren, setExtraChildren] = useState([])
+  const [phone, setPhone] = useState(() => readSignupDraft().phone || '')
+  const [studentName, setStudentName] = useState(() => readSignupDraft().studentName || '')
+  const [school, setSchool] = useState(() => readSignupDraft().school || null)
+  const [grade, setGrade] = useState(() => readSignupDraft().grade || '3')
+  const [familyPlan, setFamilyPlan] = useState(() => Boolean(readSignupDraft().familyPlan))
+  const [extraChildren, setExtraChildren] = useState(() => Array.isArray(readSignupDraft().extraChildren) ? readSignupDraft().extraChildren : [])
   const [password, setPassword] = useState('')
   const [passwordConfirm, setPasswordConfirm] = useState('')
   const [agreed, setAgreed] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [emailConfirmation, setEmailConfirmation] = useState(false)
+
+  useEffect(() => {
+    saveSignupDraft({ email, loginId, phone, studentName, school, grade, familyPlan, extraChildren, agreed })
+  }, [email, loginId, phone, studentName, school, grade, familyPlan, extraChildren, agreed])
 
   const phoneValid = /^01[016789]\d{7,8}$/.test(phone.replace(/[^0-9]/g, ''))
   const extraChildrenValid = !familyPlan || extraChildren.every((child) => child.name.trim() && child.school?.school_name && child.grade)
@@ -61,6 +76,7 @@ export default function SignupPage({ onLogin }) {
     if (password !== passwordConfirm) return setError('비밀번호가 서로 일치하지 않습니다.')
     if (!agreed) return setError('서비스 이용 및 개인정보 처리에 동의해 주세요.')
     setLoading(true)
+    saveSignupDraft({ email, loginId, phone, studentName, school, grade, familyPlan, extraChildren, agreed })
     try {
       try {
         window.sessionStorage.setItem('study.pending-guardian-phone', phone.replace(/[^0-9]/g, ''))
@@ -70,6 +86,7 @@ export default function SignupPage({ onLogin }) {
       } catch {}
       const result = await signUp(email, password, loginId, 'member', { student_name: studentName.trim(), school_name: school.school_name, school_code: school.sd_schul_code, education_office: school.atpt_ofcdc_sc_nm, grade, is_family: familyPlan, family_children: familyPlan ? extraChildren.map((child) => ({ student_name: child.name.trim(), school_name: child.school.school_name, school_code: child.school.sd_schul_code, education_office: child.school.atpt_ofcdc_sc_nm, grade: Number(child.grade) })) : [] })
       if (result.session) {
+        try { window.localStorage.removeItem(SIGNUP_DRAFT_KEY) } catch {}
         await onLogin({ session: result.session, user: result.session.user.email })
         window.location.replace('/payment?mode=member')
       } else {
