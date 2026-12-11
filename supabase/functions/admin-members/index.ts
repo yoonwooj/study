@@ -47,7 +47,7 @@ Deno.serve(async (req) => {
       email_confirmed: !!u.email_confirmed_at,
       profile: profileMap.get(u.id) || null,
       subscription: subMap.get(u.id) || null,
-      is_test: !!profileMap.get(u.id)?.is_test,
+      is_test: u.app_metadata?.kidsquiz_test_account === true || !!profileMap.get(u.id)?.is_test,
     }));
     const now = Date.now();
     const active = members.filter((m) => m.subscription?.status === "active" && new Date(m.subscription.ends_at).getTime() >= now).length;
@@ -66,6 +66,7 @@ Deno.serve(async (req) => {
     const { data: created, error: createError } = await db.auth.admin.createUser({
       email, password, email_confirm: true,
       user_metadata: { is_test_account: true, display_name, grade },
+      app_metadata: { kidsquiz_test_account: true },
     });
     if (createError || !created.user) return json({ error: createError?.message || "테스트 계정을 생성하지 못했습니다." }, 400);
     const userId = created.user.id;
@@ -91,6 +92,49 @@ Deno.serve(async (req) => {
       return json({ error: "테스트 계정 이용권 생성 실패: " + subscriptionError.message }, 500);
     }
     return json({ user: { id: userId, email, display_name, grade }, message: "테스트 계정이 생성되었습니다." });
+  }
+
+  if (body.action === "set_test_account") {
+    const userId = String(body.user_id || "");
+    const isTest = body.is_test === true;
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId)) {
+      return json({ error: "회원 식별 정보가 올바르지 않습니다." }, 400);
+    }
+
+    const { data: target, error: targetError } = await db.auth.admin.getUserById(userId);
+    if (targetError || !target?.user) return json({ error: "회원을 찾을 수 없습니다." }, 404);
+
+    const previousAppMetadata = target.user.app_metadata || {};
+    const nextAppMetadata = { ...previousAppMetadata };
+    if (isTest) nextAppMetadata.kidsquiz_test_account = true;
+    else delete nextAppMetadata.kidsquiz_test_account;
+
+    const { error: metadataError } = await db.auth.admin.updateUserById(userId, {
+      app_metadata: nextAppMetadata,
+    });
+    if (metadataError) return json({ error: "테스트 계정 권한을 변경하지 못했습니다: " + metadataError.message }, 500);
+
+    const now = new Date().toISOString();
+    const { data: existingProfile, error: existingProfileError } = await db
+      .from("member_profiles").select("user_id").eq("user_id", userId).maybeSingle();
+    if (existingProfileError) {
+      await db.auth.admin.updateUserById(userId, { app_metadata: previousAppMetadata });
+      return json({ error: "회원 프로필을 확인하지 못했습니다." }, 500);
+    }
+
+    const profileResult = existingProfile
+      ? await db.from("member_profiles").update({ is_test: isTest, updated_at: now }).eq("user_id", userId)
+      : await db.from("member_profiles").insert({ user_id: userId, is_test: isTest, created_at: now, updated_at: now });
+    if (profileResult.error) {
+      await db.auth.admin.updateUserById(userId, { app_metadata: previousAppMetadata });
+      return json({ error: "테스트 계정 표시를 저장하지 못했습니다: " + profileResult.error.message }, 500);
+    }
+
+    return json({
+      user_id: userId,
+      is_test: isTest,
+      message: isTest ? "운영자 테스트 계정으로 지정되었습니다." : "일반 회원 계정으로 변경되었습니다.",
+    });
   }
 
   if (body.action === "save_subscription") {
