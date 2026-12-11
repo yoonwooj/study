@@ -30,6 +30,8 @@ export default function AdminPage() {
   const [passwordError, setPasswordError] = useState('')
   const [passwordSaving, setPasswordSaving] = useState(false)
   const [members, setMembers] = useState([])
+  const [deletedMembers, setDeletedMembers] = useState([])
+  const [memberView, setMemberView] = useState('active')
   const [summary, setSummary] = useState({ total: 0, active: 0, expired: 0, no_subscription: 0 })
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all')
@@ -55,6 +57,13 @@ export default function AdminPage() {
     if (!session?.access_token) return
     setLoading(true); setError('')
     try { const data = await callAdmin({ action: 'list' }); setMembers(data.members || []); setSummary(data.summary || summary) }
+    catch (e) { setError(e.message) }
+    finally { setLoading(false) }
+  }
+  const loadDeletedMembers = async () => {
+    if (!session?.access_token) return
+    setLoading(true); setError('')
+    try { const data = await callAdmin({ action: 'list_deleted' }); setDeletedMembers(data.deleted_members || []) }
     catch (e) { setError(e.message) }
     finally { setLoading(false) }
   }
@@ -160,8 +169,8 @@ export default function AdminPage() {
     try {
       await callAdmin({ action: 'delete_test_user', user_id: member.id })
       setMembers((current) => current.filter((item) => item.id !== member.id))
-      await loadMembers()
-      window.alert('테스트 계정과 연결된 데이터가 삭제되었습니다.')
+      await Promise.all([loadMembers(), loadDeletedMembers()])
+      window.alert('테스트 계정이 삭제되고 삭제 계정 관리에 보관되었습니다.')
     } catch (e) {
       setError(e.message || '테스트 계정을 삭제하지 못했습니다.')
     } finally {
@@ -175,9 +184,17 @@ export default function AdminPage() {
     <section className="admin-content"><div className="admin-title"><div><h1>회원 관리</h1><p>가입 회원의 학습 허용 학년, 구독 상태와 이용 기간을 관리합니다.</p></div><span className="admin-live">SUPABASE 연결</span></div>
       <div className="admin-stats"><article><span>전체 회원</span><strong>{summary.total.toLocaleString()}</strong></article><article><span>구독 이용 중</span><strong>{summary.active.toLocaleString()}</strong></article><article><span>기간 만료</span><strong>{summary.expired.toLocaleString()}</strong></article><article><span>미구독 회원</span><strong>{summary.no_subscription.toLocaleString()}</strong></article></div>
       <section className="test-create-panel"><div><h2>테스트 계정 만들기</h2><p>이메일 인증 없이 생성되며, 12개월 테스트 이용권이 자동으로 지급됩니다.</p></div><form onSubmit={createTestAccount}><label>이메일<input type="email" value={testEmail} onChange={(e) => setTestEmail(e.target.value)} placeholder="test01@example.com" required /></label><label>비밀번호<input type="password" value={testPassword} onChange={(e) => setTestPassword(e.target.value)} minLength={8} placeholder="8자 이상" required /></label><label>학생 이름<input value={testName} onChange={(e) => setTestName(e.target.value)} placeholder="테스트 학생" /></label><label>허용 학년<select value={testGrade} onChange={(e) => setTestGrade(e.target.value)}>{[1,2,3,4,5,6].map((g) => <option key={g} value={g}>{g}학년</option>)}</select></label><button disabled={loading}>{loading ? "생성 중…" : "테스트 계정 생성"}</button></form>{testSuccess && <div className="test-success">{testSuccess}</div>}</section>
-      <div className="admin-toolbar"><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="이메일 또는 이름 검색"/><select value={filter} onChange={(e) => setFilter(e.target.value)}><option value="all">전체 회원</option><option value="active">구독 이용 중</option><option value="expired">기간 만료</option><option value="none">미구독</option></select><span>{filtered.length}명</span></div>
-      {error && <div className="admin-error wide">{error}</div>}
-      <div className="admin-table-wrap"><table><thead><tr><th>회원</th><th>허용 학년</th><th>가입일</th><th>구독 상품</th><th>이용 기간</th><th>결제 상태</th><th>관리</th></tr></thead><tbody>{filtered.map((m) => { const s = m.subscription; const active = s?.status === 'active' && new Date(s.ends_at) >= new Date(); return <tr key={m.id}><td><b>{m.profile?.display_name || '이름 미등록'}</b>{m.is_test && <em className="test-tag">테스트</em>}<small>{m.email || m.phone || m.id}</small></td><td>{m.profile?.grade ? `${m.profile.grade}학년` : '미설정'}</td><td>{date(m.created_at)}</td><td>{s ? (s.is_trial ? '2주 체험' : `${s.plan_months}개월`) : '미구독'}</td><td>{s ? `${date(s.starts_at)} ~ ${date(s.ends_at)}` : '—'}</td><td><i className={`status ${active ? 'on' : s ? 'off' : 'none'}`}>{active ? '이용 중' : s ? '만료/중지' : '미구독'}</i><small>{s?.payment_status === 'paid' ? '결제 완료' : s?.payment_status === 'pending' ? '결제 대기' : s?.payment_status === 'refunded' ? '환불' : s ? '수동 등록' : ''}</small></td><td><button className="small" onClick={() => openEdit(m)}>회원정보</button> <button className="small" onClick={() => openSubscription(m)}>구독 관리</button> <button className="small" onClick={() => toggleTestAccount(m)}>{m.is_test ? '테스트 해제' : '테스트 지정'}</button> {m.is_test && <button className="small danger" onClick={() => deleteTestAccount(m)} disabled={loading}>테스트 삭제</button>}</td></tr> })}{!filtered.length && <tr><td colSpan="7" className="empty">{loading ? '불러오는 중…' : '표시할 회원이 없습니다.'}</td></tr>}</tbody></table></div>
+      <div className="admin-member-tabs"><button className={memberView === 'active' ? 'selected' : ''} onClick={() => { setMemberView('active'); loadMembers() }}>회원 목록</button><button className={memberView === 'deleted' ? 'selected' : ''} onClick={() => { setMemberView('deleted'); loadDeletedMembers() }}>삭제 계정 관리</button></div>
+      {memberView === 'active' ? <>
+        <div className="admin-toolbar"><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="이메일 또는 이름 검색"/><select value={filter} onChange={(e) => setFilter(e.target.value)}><option value="all">전체 회원</option><option value="active">구독 이용 중</option><option value="expired">기간 만료</option><option value="none">미구독</option></select><span>{filtered.length}명</span></div>
+        {error && <div className="admin-error wide">{error}</div>}
+        <div className="admin-table-wrap"><table><thead><tr><th>회원</th><th>허용 학년</th><th>가입일</th><th>구독 상품</th><th>이용 기간</th><th>결제 상태</th><th>관리</th></tr></thead><tbody>{filtered.map((m) => { const s = m.subscription; const active = s?.status === 'active' && new Date(s.ends_at) >= new Date(); return <tr key={m.id}><td><b>{m.profile?.display_name || '이름 미등록'}</b>{m.is_test && <em className="test-tag">테스트</em>}<small>{m.email || m.phone || m.id}</small></td><td>{m.profile?.grade ? `${m.profile.grade}학년` : '미설정'}</td><td>{date(m.created_at)}</td><td>{s ? (s.is_trial ? '2주 체험' : `${s.plan_months}개월`) : '미구독'}</td><td>{s ? `${date(s.starts_at)} ~ ${date(s.ends_at)}` : '—'}</td><td><i className={`status ${active ? 'on' : s ? 'off' : 'none'}`}>{active ? '이용 중' : s ? '만료/중지' : '미구독'}</i><small>{s?.payment_status === 'paid' ? '결제 완료' : s?.payment_status === 'pending' ? '결제 대기' : s?.payment_status === 'refunded' ? '환불' : s ? '수동 등록' : ''}</small></td><td><button className="small" onClick={() => openEdit(m)}>회원정보</button> <button className="small" onClick={() => openSubscription(m)}>구독 관리</button> <button className="small" onClick={() => toggleTestAccount(m)}>{m.is_test ? '테스트 해제' : '테스트 지정'}</button> {m.is_test && <button className="small danger" onClick={() => deleteTestAccount(m)} disabled={loading}>테스트 삭제</button>}</td></tr> })}{!filtered.length && <tr><td colSpan="7" className="empty">{loading ? '불러오는 중…' : '표시할 회원이 없습니다.'}</td></tr>}</tbody></table></div>
+      </> : <>
+        <div className="admin-toolbar"><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="삭제된 이메일 또는 이름 검색"/><span>{deletedMembers.filter((m) => `${m.email || ''} ${m.display_name || ''}`.toLowerCase().includes(search.toLowerCase())).length}명</span></div>
+        {error && <div className="admin-error wide">{error}</div>}
+        <div className="admin-table-wrap"><table><thead><tr><th>회원</th><th>학년</th><th>원래 가입일</th><th>삭제일</th><th>삭제 사유</th><th>계정 유형</th></tr></thead><tbody>{deletedMembers.filter((m) => `${m.email || ''} ${m.display_name || ''}`.toLowerCase().includes(search.toLowerCase())).map((m) => <tr key={m.id}><td><b>{m.display_name || '이름 미등록'}</b><small>{m.email || m.phone || m.user_id}</small></td><td>{m.grade ? `${m.grade}학년` : '—'}</td><td>{date(m.original_created_at)}</td><td>{date(m.deleted_at)}</td><td>{m.deletion_reason || '관리자 삭제'}</td><td>{m.is_test ? '테스트 계정' : '일반 계정'}</td></tr>)}{!deletedMembers.length && <tr><td colSpan="6" className="empty">{loading ? '불러오는 중…' : '삭제된 계정이 없습니다.'}</td></tr>}</tbody></table></div>
+      </>}
+
       <p className="admin-footnote">테스트 지정은 관리자만 할 수 있으며, 지정된 계정만 무료 체험 중복 제한을 예외 적용합니다. 일반 회원의 이메일·휴대폰 중복 제한은 유지됩니다. 실제 카드 결제 및 자동 갱신은 결제 PG 연동 후 활성화해야 합니다.</p>
     </section>
     {passwordModalOpen && <div className="admin-modal-bg" onClick={() => !passwordSaving && setPasswordModalOpen(false)}><form className="admin-modal" onSubmit={changeAdminPassword} onClick={(e) => e.stopPropagation()}><button type="button" className="modal-x" onClick={() => !passwordSaving && setPasswordModalOpen(false)}>×</button><h2>관리자 비밀번호 변경</h2><p>{session.user?.email}</p><label>새 비밀번호<input type="password" value={newPassword} onChange={(e) => { setNewPassword(e.target.value); setPasswordError(''); setPasswordMessage('') }} minLength={8} autoComplete="new-password" placeholder="8자 이상 입력" required /></label><label>새 비밀번호 확인<input type="password" value={confirmPassword} onChange={(e) => { setConfirmPassword(e.target.value); setPasswordError(''); setPasswordMessage('') }} minLength={8} autoComplete="new-password" placeholder="새 비밀번호 다시 입력" required /></label>{passwordError && <div className="admin-error" role="alert">{passwordError}</div>}{passwordMessage && <div className="admin-reset-success" role="status">{passwordMessage}</div>}<button disabled={passwordSaving || !newPassword || !confirmPassword}>{passwordSaving ? '변경 중…' : '비밀번호 변경'}</button></form></div>}
