@@ -847,12 +847,14 @@ export default function App() {
     />
   )
   const signupMode = auth.user?.user_metadata?.signup_mode
-  // 결제/무료체험 화면은 사용자가 해당 절차를 명시적으로 시작한 경우에만 표시합니다.
-  // 기존 계정의 user_metadata.signup_mode 값만으로 일반 로그인을 결제 화면으로 보내지 않습니다.
-  if (auth.intent === 'trial' && signupMode === 'trial' && !auth.subscription) {
-    return <PaymentPage auth={auth} onComplete={handlePaymentComplete} />
+  // 무료체험 신청 경로로 직접 들어온 경우에만 무료체험 등록 화면을 표시합니다.
+  // 일반 로그인은 과거 signup_mode 값과 관계없이 무료체험 화면 대신 정식 이용권 화면으로 안내합니다.
+  if (!auth.subscription && signupMode === 'trial') {
+    return auth.intent === 'trial'
+      ? <PaymentPage auth={auth} onComplete={handlePaymentComplete} />
+      : <PaymentPage auth={auth} onComplete={handlePaymentComplete} mode="member" />
   }
-  if (auth.intent === 'signup' && signupMode === 'member' && !auth.subscription) {
+  if (!auth.subscription && (signupMode === 'member' || auth.settings?.grade == null)) {
     return <PaymentPage auth={auth} onComplete={handlePaymentComplete} mode="member" />
   }
   const trialEndTime = auth.subscription?.is_trial ? new Date(auth.subscription.ends_at).getTime() : 0
