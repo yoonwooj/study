@@ -249,7 +249,7 @@ export async function completeKakaoLogin() {
       subscription: access.subscription || null,
       provider: 'kakao',
     },
-    needsProfile: !profile?.grade,
+    needsProfile: !profile?.grade || !session.user?.user_metadata?.login_id,
     intent,
   }
 }
