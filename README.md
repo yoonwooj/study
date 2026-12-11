@@ -85,5 +85,23 @@ npm run dev
 
 1~6학년의 모든 과목·출판사 단원이 등록된 것은 아닙니다. 목차가 추가되면 React 선택 목록에 자동으로 반영됩니다. 세부 학습목표가 확인되지 않은 단원은 등록된 검증 메모를 OpenAI 프롬프트에 전달해, 확인되지 않은 교과서 내용을 사실처럼 출제하지 않도록 제한합니다.
 
+### 7. 카카오 로그인 설정 (외부 콘솔 작업 필요)
+
+코드에 카카오 OAuth 로그인·첫 로그인 추가 정보 입력 흐름이 들어 있습니다. 실제로 동작하려면 아래 두 곳을 설정해야 합니다.
+
+1. **Kakao Developers** (https://developers.kakao.com)
+   - 내 애플리케이션 → 사용 중인 앱 → **카카오 로그인** 활성화
+   - **동의항목**에서 `카카오계정(이메일)`을 필수 동의로 설정 (Supabase가 `account_email` scope를 요청합니다. 이메일 동의가 없으면 Supabase가 로그인을 거부합니다.)
+   - **플랫폼 → Web**에 서비스 도메인 등록: `https://study.yoonwooj.workers.dev`
+   - **제품 설정 → 카카오 로그인 → Redirect URI** 등록: `https://bcrpgtvrvlqfadiqryif.supabase.co/auth/v1/callback`
+   - **앱 키**의 `REST API 키`를 복사하고, **보안 → Client Secret**에서 코드를 생성해 값 확인
+2. **Supabase Dashboard → Authentication → Providers → Kakao**
+   - `REST API 키` → **Client ID**, `Client Secret` → **Client Secret** 입력 후 Kakao Provider 활성화
+   - **Authentication → URL Configuration → Redirect URLs**에 `https://study.yoonwooj.workers.dev/auth/callback` 추가 (Site URL도 `https://study.yoonwooj.workers.dev`로 확인)
+
+설정 전에는 로그인 화면의 카카오 버튼을 누르면 "카카오 로그인이 아직 준비되지 않았습니다" 안내만 표시됩니다(`/auth/v1/settings`의 `external.kakao` 확인). Redirect URLs가 없어 Site URL(`/`)로 돌아오는 경우에도 이 탭에서 로그인을 시작했다면 `?code=`를 콜백으로 처리합니다.
+
+흐름: `/auth/callback`에서 `grant_type=pkce`로 세션 교환 → `student-session`의 `claim` → `member_profiles`에 학년이 없으면 추가 정보 입력 화면(`SignupCompletePage`) → 계정 메타데이터(`account_type=guardian`, `signup_mode`) 저장 → 체험은 기존 `complete_trial`, 정식 회원은 `/payment?mode=member`로 이어집니다. 기존 이메일 로그인·가입은 그대로 유지됩니다.
+
 ### 6. 보안 메모
 학생 로그인은 Supabase Auth 이메일·비밀번호 인증을 사용합니다. 회원가입 시 프로젝트의 이메일 확인 설정에 따라 인증 메일 확인이 필요할 수 있습니다. 한 계정은 브라우저 프로필 기준 한 기기에서만 활성화되며, 다른 기기에서 로그인하면 기존 기기는 다음 세션 확인 시 로그아웃됩니다. 같은 브라우저의 여러 탭은 동일 기기로 취급합니다. 로그인 세션은 Supabase Edge Function `student-session`과 RLS가 활성화된 `student_sessions` 테이블로 관리합니다. 현재 학습 기록·오답노트 등 일부 데이터는 브라우저 localStorage에 저장되므로 기기를 바꿔 로그인해도 자동 동기화되지 않습니다. 또한 현재 퀴즈 판정은 브라우저에서 수행하므로 정답 데이터가 네트워크 응답에서 확인될 수 있습니다. 상용 서비스 전에는 사용자별 RLS 정책과 서버 측 채점으로 전환하는 것이 좋습니다.
