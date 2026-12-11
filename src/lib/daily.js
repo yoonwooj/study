@@ -47,12 +47,14 @@ export function dailyQs(grade, day = dayIndex(), semester = null, unitName = '',
   const subjectCode = {
     국어: 'kor',
     통합: 'mor',
-    바른생활: 'mor',
+    수학: 'math',
     사회: 'soc',
     과학: 'sci',
   }[subjectName]
 
   // 과목이 지정되면 해당 과목의 문제만 구성합니다.
+  if (subjectCode && !CUR[subjectCode]?.[g]) return []
+
   if (subjectCode && CUR[subjectCode]?.[g]) {
     const list = seededShuffle(pool(subjectCode, g, s, unitName), g * 1000 + subjectCode.length + (s || 0) * 100)
     const picks = Array.from(
