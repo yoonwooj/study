@@ -46,6 +46,7 @@ export default function AdminPage() {
   const [payStatus, setPayStatus] = useState('manual')
   const [amount, setAmount] = useState('')
   const [memo, setMemo] = useState('')
+  const [testLoginId, setTestLoginId] = useState('')
   const [testEmail, setTestEmail] = useState('')
   const [testPassword, setTestPassword] = useState('')
   const [testName, setTestName] = useState('')
@@ -135,9 +136,9 @@ export default function AdminPage() {
     e.preventDefault()
     setLoading(true); setError(''); setTestSuccess('')
     try {
-      const data = await callAdmin({ action: 'create_test_user', email: testEmail, password: testPassword, display_name: testName, grade: Number(testGrade) })
+      const data = await callAdmin({ action: 'create_test_user', login_id: testLoginId, email: testEmail, password: testPassword, display_name: testName, grade: Number(testGrade) })
       setTestSuccess('테스트 계정 ' + data.user.email + ' 생성 완료 · 12개월 이용권 자동 지급')
-      setTestEmail(''); setTestPassword(''); setTestName(''); setTestGrade('3')
+      setTestLoginId(''); setTestEmail(''); setTestPassword(''); setTestName(''); setTestGrade('3')
       await loadMembers()
     } catch (e) { setError(e.message) }
     finally { setLoading(false) }
@@ -183,7 +184,7 @@ export default function AdminPage() {
   return <main className="admin-shell"><header className="admin-header"><div><div className="admin-mark">STUDY<span>ADMIN</span></div><p>회원 및 구독 관리</p></div><div className="admin-actions"><span>{session.user?.email}</span><button className="light" onClick={loadMembers}>새로고침</button><button className="light" onClick={openPasswordModal}>비밀번호 변경</button><button className="light" onClick={logout}>로그아웃</button></div></header>
     <section className="admin-content"><div className="admin-title"><div><h1>회원 관리</h1><p>가입 회원의 학습 허용 학년, 구독 상태와 이용 기간을 관리합니다.</p></div><span className="admin-live">SUPABASE 연결</span></div>
       <div className="admin-stats"><article><span>전체 회원</span><strong>{summary.total.toLocaleString()}</strong></article><article><span>구독 이용 중</span><strong>{summary.active.toLocaleString()}</strong></article><article><span>기간 만료</span><strong>{summary.expired.toLocaleString()}</strong></article><article><span>미구독 회원</span><strong>{summary.no_subscription.toLocaleString()}</strong></article></div>
-      <section className="test-create-panel"><div><h2>테스트 계정 만들기</h2><p>이메일 인증 없이 생성되며, 12개월 테스트 이용권이 자동으로 지급됩니다.</p></div><form onSubmit={createTestAccount}><label>이메일<input type="email" value={testEmail} onChange={(e) => setTestEmail(e.target.value)} placeholder="test01@example.com" required /></label><label>비밀번호<input type="password" value={testPassword} onChange={(e) => setTestPassword(e.target.value)} minLength={8} placeholder="8자 이상" required /></label><label>학생 이름<input value={testName} onChange={(e) => setTestName(e.target.value)} placeholder="테스트 학생" /></label><label>허용 학년<select value={testGrade} onChange={(e) => setTestGrade(e.target.value)}>{[1,2,3,4,5,6].map((g) => <option key={g} value={g}>{g}학년</option>)}</select></label><button disabled={loading}>{loading ? "생성 중…" : "테스트 계정 생성"}</button></form>{testSuccess && <div className="test-success">{testSuccess}</div>}</section>
+      <section className="test-create-panel"><div><h2>테스트 계정 만들기</h2><p>이메일 인증 없이 생성되며, 12개월 테스트 이용권이 자동으로 지급됩니다.</p></div><form onSubmit={createTestAccount}><label>로그인 아이디<input value={testLoginId} onChange={(e) => setTestLoginId(e.target.value.toLowerCase())} placeholder="test03" minLength={4} maxLength={16} pattern="[a-z][a-z0-9]{3,15}" required /></label><label>이메일<input type="email" value={testEmail} onChange={(e) => setTestEmail(e.target.value)} placeholder="test01@example.com" required /></label><label>비밀번호<input type="password" value={testPassword} onChange={(e) => setTestPassword(e.target.value)} minLength={8} placeholder="8자 이상" required /></label><label>학생 이름<input value={testName} onChange={(e) => setTestName(e.target.value)} placeholder="테스트 학생" /></label><label>허용 학년<select value={testGrade} onChange={(e) => setTestGrade(e.target.value)}>{[1,2,3,4,5,6].map((g) => <option key={g} value={g}>{g}학년</option>)}</select></label><button disabled={loading}>{loading ? "생성 중…" : "테스트 계정 생성"}</button></form>{testSuccess && <div className="test-success">{testSuccess}</div>}</section>
       <div className="admin-member-tabs"><button className={memberView === 'active' ? 'selected' : ''} onClick={() => { setMemberView('active'); loadMembers() }}>회원 목록</button><button className={memberView === 'deleted' ? 'selected' : ''} onClick={() => { setMemberView('deleted'); loadDeletedMembers() }}>삭제 계정 관리</button></div>
       {memberView === 'active' ? <>
         <div className="admin-toolbar"><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="이메일 또는 이름 검색"/><select value={filter} onChange={(e) => setFilter(e.target.value)}><option value="all">전체 회원</option><option value="active">구독 이용 중</option><option value="expired">기간 만료</option><option value="none">미구독</option></select><span>{filtered.length}명</span></div>
