@@ -467,7 +467,7 @@ async function startQuiz(body, user, env) {
       a: isChoice ? options.indexOf(row.answer) : isOx ? row.answer === "O" : [row.answer],
       e: row.explanation || "",
       unit: unitNameById.get(String(row.unit_id)) || "",
-      _ctx: { subj: ({ "국어": "kor", "통합": "mor", "바른생활": "mor", "도덕": "mor", "사회": "soc", "과학": "sci" })[subject] || "kor", g: grade, s: semester || selectedUnits.find((unit) => String(unit.id) === String(row.unit_id))?.semester || 1 },
+      _ctx: { subj: ({ "국어": "kor", "수학": "math", "통합": "mor", "바른생활": "mor", "도덕": "mor", "사회": "soc", "과학": "sci" })[subject] || "kor", g: grade, s: semester || selectedUnits.find((unit) => String(unit.id) === String(row.unit_id))?.semester || 1 },
     };
   });
   const inserted = await supabase(env, "student_quiz_sessions?select=id", {
