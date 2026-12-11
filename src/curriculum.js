@@ -1,9 +1,10 @@
-// 목차 기준 단원 목록 (제공해 주신 목차 그대로). 1~2학년 도덕은 통합교과 "바른 생활" 주제입니다.
+// 목차 기준 단원 목록. 1·2학년 통합교과 단원은 Supabase 교과서 목차를 사용합니다.
 import { BOOKS, EDITIONS } from './curriculum.eng.js'
 
 // 영어는 임시로 숨겼어요. 다시 켜려면 아래 eng 줄의 주석을 풀고, bank/index.js의 eng3 주석도 풀어 주세요.
 export const SUBJECTS = {
   kor: '국어',
+  math: '수학',
   // eng: '영어',
   mor: '도덕',
 }
