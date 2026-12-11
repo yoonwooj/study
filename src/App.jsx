@@ -849,14 +849,15 @@ export default function App() {
     />
   )
   const signupMode = auth.user?.user_metadata?.signup_mode
-  // 무료체험 신청 경로로 직접 들어온 경우에만 무료체험 등록 화면을 표시합니다.
+  const isTestAccount = auth.is_test_account === true || auth.user?.app_metadata?.kidsquiz_test_account === true
+  // 관리자 테스트 계정은 구독 여부와 관계없이 학습에 진입할 수 있습니다.
   // 일반 로그인은 과거 signup_mode 값과 관계없이 무료체험 화면 대신 정식 이용권 화면으로 안내합니다.
-  if (!auth.subscription && signupMode === 'trial') {
+  if (!isTestAccount && !auth.subscription && signupMode === 'trial') {
     return auth.intent === 'trial'
       ? <PaymentPage auth={auth} onComplete={handlePaymentComplete} />
       : <PaymentPage auth={auth} onComplete={handlePaymentComplete} mode="member" />
   }
-  if (!auth.subscription && (signupMode === 'member' || auth.settings?.grade == null)) {
+  if (!isTestAccount && !auth.subscription && (signupMode === 'member' || auth.settings?.grade == null)) {
     return <PaymentPage auth={auth} onComplete={handlePaymentComplete} mode="member" />
   }
   const trialEndTime = auth.subscription?.is_trial ? new Date(auth.subscription.ends_at).getTime() : 0
