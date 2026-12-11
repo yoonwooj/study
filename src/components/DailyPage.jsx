@@ -6,8 +6,8 @@ import { fetchStudentLearningCatalog, fetchStudentLearningRanges, saveStudentLea
 const DAILY_N = 20
 
 const SUBJECTS_BY_GRADE = {
-  1: ['국어', '통합', '바른생활'],
-  2: ['국어', '통합', '바른생활'],
+  1: ['국어', '수학', '통합'],
+  2: ['국어', '수학', '통합'],
   3: ['국어', '사회', '과학'],
   4: ['국어', '사회', '과학'],
   5: ['국어', '사회', '과학'],
@@ -17,7 +17,7 @@ const SUBJECTS_BY_GRADE = {
 const SUBJECT_TO_CODE = {
   국어: 'kor',
   통합: 'mor',
-  바른생활: 'mor',
+  수학: 'math',
   사회: 'soc',
   과학: 'sci',
 }
