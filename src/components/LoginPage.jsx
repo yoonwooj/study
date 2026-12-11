@@ -4,13 +4,13 @@ import { signIn } from '../lib/auth.js'
 const REMEMBER_ID_KEY = 'study.remembered-login'
 const VISIT_KEY = 'study.has-visited'
 
-function readRememberedEmail() {
+function readRememberedLoginId() {
   try { return window.localStorage.getItem(REMEMBER_ID_KEY) || '' } catch { return '' }
 }
 
 export default function LoginPage({ onLogin, notice = '' }) {
-  const [id, setId] = useState(readRememberedEmail)
-  const [rememberId, setRememberId] = useState(() => Boolean(readRememberedEmail()))
+  const [id, setId] = useState(readRememberedLoginId)
+  const [rememberId, setRememberId] = useState(() => Boolean(readRememberedLoginId()))
   const [pw, setPw] = useState('')
   const [err, setErr] = useState('')
   const [loading, setLoading] = useState(false)
@@ -54,7 +54,7 @@ export default function LoginPage({ onLogin, notice = '' }) {
       <main className="page">
         <section className="hero"><small>kids quiz</small><b>로그인</b></section>
         <form className="card login-form" onSubmit={submit}>
-          <label className="field">아이디 또는 이메일
+          <label className="field">아이디
             <input type="text" value={id} onChange={(e) => {
               const value = e.target.value
               setId(value)
@@ -65,7 +65,7 @@ export default function LoginPage({ onLogin, notice = '' }) {
                   else window.localStorage.removeItem(REMEMBER_ID_KEY)
                 } catch {}
               }
-            }} autoComplete="username" autoCapitalize="none" autoFocus required />
+            }} autoComplete="username" autoCapitalize="none" autoFocus placeholder="가입할 때 만든 아이디를 입력해 주세요" required />
           </label>
           <label className="field">비밀번호
             <input type="password" value={pw} onChange={(e) => { setPw(e.target.value); setErr('') }} autoComplete="current-password" required />
