@@ -825,7 +825,8 @@ export default function App() {
 
   // 관리자 페이지는 학생용 임시 로그인과 분리해 Supabase Auth로 인증합니다.
   const currentPath = window.location.pathname.replace(/\/+$/, '') || '/'
-  if (currentPath === '/login' && !auth) return <LoginPage onLogin={handleLogin} notice={loginNotice} />
+  // /login은 기존 세션이 남아 있어도 항상 아이디·비밀번호 입력 화면을 우선 표시합니다.
+  if (currentPath === '/login') return <LoginPage onLogin={handleLogin} notice={loginNotice} />
   if (currentPath === '/admin') return <AdminPage />
   if (currentPath === '/signup') return <SignupPage onLogin={handleLogin} />
   if (currentPath === '/trial') return <TrialPage onLogin={handleLogin} />
