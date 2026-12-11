@@ -30,7 +30,7 @@ export default function SignupPage({ onLogin }) {
   const [extraChildren, setExtraChildren] = useState(() => Array.isArray(readSignupDraft().extraChildren) ? readSignupDraft().extraChildren : [])
   const [password, setPassword] = useState('')
   const [passwordConfirm, setPasswordConfirm] = useState('')
-  const [agreed, setAgreed] = useState(false)
+  const [agreed, setAgreed] = useState(() => Boolean(readSignupDraft().agreed))
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [emailConfirmation, setEmailConfirmation] = useState(false)
