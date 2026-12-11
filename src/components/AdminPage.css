@@ -4,3 +4,11 @@
 .admin-table-wrap button.small.danger{border-color:#f3b4b4;color:#b42318;background:#fff7f6}.admin-table-wrap button.small.danger:disabled{opacity:.55;cursor:wait}
 
 .admin-member-tabs{display:flex;gap:8px;margin:0 0 14px}.admin-member-tabs button{border:1px solid #dce2eb;background:#fff;color:#667085;border-radius:9px;padding:10px 16px;font-size:12px;font-weight:800;cursor:pointer}.admin-member-tabs button.selected{background:#245eea;border-color:#245eea;color:#fff}.admin-member-tabs button:focus-visible{outline:3px solid #9db8fa;outline-offset:2px}
+
+.admin-member-cell { min-width: 260px; }
+.admin-member-cell .family-tag { display: inline-block; margin-left: 6px; padding: 2px 6px; border-radius: 5px; background: #e9f7ef; color: #16834b; font-size: 11px; font-style: normal; font-weight: 700; vertical-align: middle; }
+.admin-student-list { display: grid; gap: 5px; margin-top: 8px; }
+.admin-student-list > div { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border-radius: 6px; background: #f6f8fa; }
+.admin-student-list strong { color: #263238; font-size: 12px; }
+.admin-student-list span, .admin-no-student { color: #687782; font-size: 11px; }
+.admin-no-student { display: block; margin-top: 5px; }
