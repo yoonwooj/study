@@ -79,6 +79,11 @@ export default function DailyPage({
         })
         setRangeConfigs(nextConfigs)
         setLockedSubjects(nextLocked)
+        const hasUnconfiguredSubject = gradeSubjects.some((subjName) =>
+          !nextConfigs[subjName]?.unitId || !nextConfigs[subjName]?.topic
+        )
+        // 학생의 첫 학습 진입 시 학습 범위가 하나라도 비어 있으면 선택 창을 먼저 엽니다.
+        setShowRangePicker(hasUnconfiguredSubject)
       })
       .catch((error) => { if (alive) setRangeError(error.message || '저장된 학습 범위를 불러오지 못했습니다.') })
       .finally(() => { if (alive) setRangeLoading(false) })
