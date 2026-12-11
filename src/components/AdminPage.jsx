@@ -163,7 +163,7 @@ export default function AdminPage() {
 
   const deleteTestAccount = async (member) => {
     if (!member.is_test) return
-    const confirmed = window.confirm(`테스트 계정 ${member.email || member.profile?.display_name || ''}을(를) 완전히 삭제할까요?\\n\\n계정, 자녀 정보, 학습 기록, 오답 기록, 구독 정보가 함께 삭제되며 복구할 수 없습니다.`)
+    const confirmed = window.confirm(`테스트 계정 ${member.email || member.profile?.display_name || ''}을(를) 삭제할까요?\\n\\n회원 목록에서는 제거되고, 삭제 계정 관리에 이메일·이름·학년·삭제일이 보관됩니다. 실제 로그인 계정과 연결 데이터는 삭제되며 복구할 수 없습니다.`)
     if (!confirmed) return
     setLoading(true); setError('')
     try {
