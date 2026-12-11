@@ -12,3 +12,5 @@
 .admin-student-list strong { color: #263238; font-size: 12px; }
 .admin-student-list span, .admin-no-student { color: #687782; font-size: 11px; }
 .admin-no-student { display: block; margin-top: 5px; }
+
+.admin-login-id { display: block; margin-top: 3px; color: #315d88; font-size: 11px; font-weight: 600; }
