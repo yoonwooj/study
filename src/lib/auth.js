@@ -4,11 +4,11 @@ const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
 function config() {
   if (!SUPABASE_URL || !SUPABASE_KEY) throw new Error('Supabase 환경변수가 설정되지 않았습니다.')
 }
-async function usernameAuth(body) {
+async function usernameAuth(body, accessToken = '') {
   config()
   const response = await fetch(`${SUPABASE_URL}/functions/v1/username-auth`, {
     method: 'POST',
-    headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+    headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json', ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) },
     body: JSON.stringify(body),
   })
   const data = await response.json().catch(() => ({}))
@@ -18,8 +18,8 @@ async function usernameAuth(body) {
 export async function checkLoginId(loginId) {
   return usernameAuth({ action: 'check_login_id', login_id: String(loginId).trim().toLowerCase() })
 }
-export async function reserveLoginId(loginId, email) {
-  return usernameAuth({ action: 'reserve_login_id', login_id: String(loginId).trim().toLowerCase(), email: String(email).trim().toLowerCase() })
+export async function reserveLoginId(loginId, email, accessToken = '') {
+  return usernameAuth({ action: 'reserve_login_id', login_id: String(loginId).trim().toLowerCase(), email: String(email).trim().toLowerCase() }, accessToken)
 }
 export async function checkTrialEligibility(email, phone) {
   return usernameAuth({ action: 'trial_check', email, phone })
@@ -272,6 +272,20 @@ async function updateAccountMetadata(accessToken, data) {
 
 // 카카오로 처음 들어온 보호자 계정에 보호자 유형과 자녀 정보를 계정 메타데이터에 기록합니다.
 // student-session의 claim/complete_trial이 이 값을 기준으로 member_profiles를 만듭니다.
+export async function saveKakaoGuardianCredentials(accessToken, loginId, password) {
+  const normalizedLoginId = String(loginId || '').trim().toLowerCase()
+  if (!/^[a-z][a-z0-9]{3,15}$/.test(normalizedLoginId)) throw new Error('로그인 아이디 형식이 올바르지 않습니다.')
+  await updateAccountMetadata(accessToken, { login_id: normalizedLoginId, account_type: 'guardian' })
+  const response = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+    method: 'PUT',
+    headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password }),
+  })
+  const body = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(body.msg || body.message || body.error_description || '학생 로그인 비밀번호를 저장하지 못했습니다.')
+  return body
+}
+
 export async function saveKakaoGuardianProfile(accessToken, { studentName, schoolName, schoolCode, educationOffice, grade, mode }) {
   return updateAccountMetadata(accessToken, {
     account_type: 'guardian',
