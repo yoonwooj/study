@@ -843,7 +843,7 @@ export default function App() {
       auth={auth}
       onComplete={handleProfileComplete}
       onSwitchAccount={() => { void logout(); window.location.replace('/login') }}
-      defaultMode={auth.intent === 'signup' ? 'member' : 'trial'}
+      defaultMode={auth.intent === 'trial' ? 'trial' : 'member'}
     />
   )
   const signupMode = auth.user?.user_metadata?.signup_mode
