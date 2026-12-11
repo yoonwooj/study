@@ -64,7 +64,7 @@ export default function PaymentPage({ auth, onComplete, mode }) {
         <section className="hero signup-hero payment-hero">
           <small>{selectingPlan ? 'MEMBERSHIP' : 'START YOUR FREE TRIAL'}</small>
           <b>{memberSignup ? '정식 회원 이용권 선택' : extending ? '학습 이용권 연장' : '14일 무료 체험 등록'}</b>
-          <p>{selectingPlan ? '원하는 이용 기간을 선택해 학습을 시작해 주세요.' : '보호자와 자녀 정보를 등록하면 오늘부터 14일 동안 자유롭게 학습할 수 있어요.'}</p>
+          <p>{memberSignup ? '로그인은 완료되었습니다. 현재 활성 이용권이 없어 학습을 시작할 수 없습니다. 결제 기능이 준비되면 이용권을 구매할 수 있습니다.' : selectingPlan ? '원하는 이용 기간을 선택해 학습을 시작해 주세요.' : '보호자와 자녀 정보를 등록하면 오늘부터 14일 동안 자유롭게 학습할 수 있어요.'}</p>
           {!selectingPlan && <div className="signup-trial"><strong>14일 무료</strong><span>자동 결제 없음 · 카드 등록 없음</span></div>}
         </section>
 
