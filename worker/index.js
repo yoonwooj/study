@@ -660,7 +660,7 @@ async function generateDaily(env) {
   // Current catalog records are unverified, so generation safely skips them until verification_status is set to "verified".
   const semesterTwoUnits = (allUnits || []).filter((unit) =>
     Number(unit.semester) === 2 &&
-    unit.verification_status === "verified" &&
+    ["verified", "official_curriculum_verified"].includes(unit.verification_status) &&
     !["TEST-SEED", "테스트용(임시)"].includes(unit.publisher)
   );
   if (!semesterTwoUnits.length) return { status: "skipped", reason: "no_verified_semester_two_units", generation_date: date };
