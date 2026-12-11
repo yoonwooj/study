@@ -78,7 +78,7 @@ export default function SignupPage({ onLogin }) {
     } catch (e) {
       const message = e.message || ''
       setError(/already registered|user already exists|already been registered/i.test(message)
-        ? '이미 카카오로 가입된 이메일입니다. 위의 “카카오로 3초 만에 가입하기”를 눌러 기존 계정으로 로그인한 뒤, 학생 로그인 아이디와 비밀번호를 설정해 주세요.'
+        ? '이미 카카오로 가입된 이메일입니다. 위의 “카카오로 가입하기”를 눌러 기존 계정으로 로그인한 뒤, 학생 로그인 아이디와 비밀번호를 설정해 주세요.'
         : (message || '회원가입에 실패했습니다.'))
     } finally {
       setLoading(false)
@@ -115,7 +115,7 @@ export default function SignupPage({ onLogin }) {
         </section>
 
         <form className="card login-form signup-card" onSubmit={submit}>
-          <KakaoLoginButton intent="signup" label="카카오로 3초 만에 가입하기" hint="카카오 계정으로 가입하면 자녀 정보는 다음 화면에서 한 번만 입력해요." />
+          <KakaoLoginButton intent="signup" label="카카오로 가입하기" hint="카카오 계정으로 가입하면 자녀 정보는 다음 화면에서 한 번만 입력해요." />
           <div className="oauth-divider signup-grid-full" role="separator" aria-label="이메일로 가입"><span>또는 이메일로 직접 입력</span></div>
           <div className="signup-section-title signup-grid-full">
             <span>01</span><div><strong>보호자 정보</strong><small>로그인 정보와 보호자 연락처를 입력해 주세요.</small></div>
