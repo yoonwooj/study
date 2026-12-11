@@ -19,7 +19,7 @@ h1,h2,h3,p{margin:0}
 .sub{color:var(--sub);font-size:.88rem}
 
 /* 앱바 */
-.appbar{position:sticky;top:0;z-index:5;display:flex;align-items:baseline;justify-content:space-between;padding:calc(14px + env(safe-area-inset-top,0px)) 20px 0px;background:var(--bg)}
+.appbar{position:sticky;top:0;z-index:5;display:flex;align-items:baseline;justify-content:space-between;padding:calc(14px + env(safe-area-inset-top,0px)) 20px 10px;background:var(--bg)}
 .appbar h1{font-size:1.4rem;font-weight:700}
 .page{padding:16px 16px 0;display:grid;gap:12px}
 .notes-page{padding-bottom:50px}
