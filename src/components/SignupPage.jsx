@@ -61,7 +61,10 @@ export default function SignupPage({ onLogin }) {
         setEmailConfirmation(true)
       }
     } catch (e) {
-      setError(e.message || '회원가입에 실패했습니다.')
+      const message = e.message || ''
+      setError(/already registered|user already exists|already been registered/i.test(message)
+        ? '이미 카카오로 가입된 이메일입니다. 위의 “카카오로 3초 만에 가입하기”를 눌러 기존 계정으로 로그인한 뒤, 학생 로그인 아이디와 비밀번호를 설정해 주세요.'
+        : (message || '회원가입에 실패했습니다.'))
     } finally {
       setLoading(false)
     }
