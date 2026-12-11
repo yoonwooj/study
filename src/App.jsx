@@ -132,7 +132,7 @@ export default function App() {
   const name = auth
     ? (activeStudent?.display_name || auth.profile?.display_name || auth.profile?.student_name || auth.user?.user_metadata?.student_name || (typeof auth.user === 'string' ? auth.user : auth.user?.email) || '')
     : ''
-  const handleLogin = async ({ user, settings, session }) => {
+  const handleLogin = async ({ user, settings, session, needsProfile = false, intent = null }) => {
     const verifiedSession = session
     const assignedGrade = Number(verifiedSession?.profile?.grade || verifiedSession?.user?.user_metadata?.grade) || null
     const nextSettings = settings
@@ -155,7 +155,7 @@ export default function App() {
     const selectedSettings = defaultStudent
       ? { grade: selectedGrade, semester: null, unitName: '', subject: defaultSubject(selectedGrade) }
       : nextSettings
-    const a = { user, settings: selectedSettings, ...verifiedSession, activeStudent: defaultStudent }
+    const a = { user, settings: selectedSettings, ...verifiedSession, activeStudent: defaultStudent, ...(needsProfile ? { needsProfile: true } : {}), ...(intent ? { intent } : {}) }
     migrateLegacyUserData(session.user.id)
     setActiveStudent(defaultStudent)
     try { window.localStorage.removeItem(`study:last-activity:${session.user.id}`) } catch { /* 저장소 사용이 제한된 환경은 무시 */ }
