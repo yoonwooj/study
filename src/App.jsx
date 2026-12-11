@@ -847,9 +847,14 @@ export default function App() {
     />
   )
   const signupMode = auth.user?.user_metadata?.signup_mode
-  if (signupMode === 'trial' && !auth.subscription) return <PaymentPage auth={auth} onComplete={handlePaymentComplete} />
-  if (signupMode === 'member' && !auth.subscription) return <PaymentPage auth={auth} onComplete={handlePaymentComplete} mode="member" />
-  if (auth.settings?.grade == null) return <PaymentPage auth={auth} onComplete={handlePaymentComplete} />
+  // 결제/무료체험 화면은 사용자가 해당 절차를 명시적으로 시작한 경우에만 표시합니다.
+  // 기존 계정의 user_metadata.signup_mode 값만으로 일반 로그인을 결제 화면으로 보내지 않습니다.
+  if (auth.intent === 'trial' && signupMode === 'trial' && !auth.subscription) {
+    return <PaymentPage auth={auth} onComplete={handlePaymentComplete} />
+  }
+  if (auth.intent === 'signup' && signupMode === 'member' && !auth.subscription) {
+    return <PaymentPage auth={auth} onComplete={handlePaymentComplete} mode="member" />
+  }
   const trialEndTime = auth.subscription?.is_trial ? new Date(auth.subscription.ends_at).getTime() : 0
   const trialDaysLeft = trialEndTime ? Math.ceil((trialEndTime - Date.now()) / 86400000) : null
   const runTheme = (run && run.catalogMeta && SUBJECT_THEME[run.catalogMeta.subject]) || subj
