@@ -24,6 +24,21 @@ export default function SignupPage({ onLogin }) {
   const [loading, setLoading] = useState(false)
   const [emailConfirmation, setEmailConfirmation] = useState(false)
 
+  const phoneValid = /^01[016789]\d{7,8}$/.test(phone.replace(/[^0-9]/g, ''))
+  const extraChildrenValid = !familyPlan || extraChildren.every((child) => child.name.trim() && child.school?.school_name && child.grade)
+  const submitDisabled = !email || !loginIdChecked || !phoneValid || !studentName.trim() || !school?.school_name || password.length < 8 || password !== passwordConfirm || !extraChildrenValid || !agreed || loading
+  const submitDisabledReason = loading ? '가입 정보를 확인하고 있습니다.' :
+    !loginId ? '로그인 아이디를 입력해 주세요.' :
+    !loginIdChecked ? '로그인 아이디 입력 후 [중복 확인]을 눌러 주세요.' :
+    !email ? '보호자 이메일을 입력해 주세요.' :
+    password.length < 8 ? '비밀번호를 8자 이상 입력해 주세요.' :
+    password !== passwordConfirm ? '비밀번호 확인이 일치하지 않습니다.' :
+    !phoneValid ? '보호자 휴대폰 번호를 확인해 주세요.' :
+    !studentName.trim() ? '자녀 이름을 입력해 주세요.' :
+    !school?.school_name ? '학교 검색 후 목록에서 학교를 선택해 주세요.' :
+    !extraChildrenValid ? '추가 자녀의 이름·학교·학년을 모두 입력해 주세요.' :
+    !agreed ? '필수 약관에 동의해 주세요.' : ''
+
   const verifyLoginId = async () => {
     setLoginIdMessage('')
     if (!/^[a-z][a-z0-9]{3,15}$/.test(loginId)) return setLoginIdMessage('영문 소문자로 시작하는 4~16자의 영문 소문자·숫자 조합으로 입력해 주세요.')
@@ -175,9 +190,10 @@ export default function SignupPage({ onLogin }) {
             <span><strong>(필수)</strong> 회원가입 및 서비스 제공을 위한 보호자 이메일·휴대폰 번호와 자녀 이름·학교·학년의 수집·이용, 서비스 이용약관 및 개인정보 처리방침에 동의합니다. 무료 체험은 상단의 2주 체험 메뉴에서 별도로 신청할 수 있습니다.</span>
           </label>
           {error && <p className="err" role="alert">{error}</p>}
-          <button className="btn block signup-submit" type="submit" disabled={!email || !loginIdChecked || !/^01[016789]\d{7,8}$/.test(phone.replace(/[^0-9]/g, '')) || !studentName.trim() || !school?.school_name || password.length < 8 || password !== passwordConfirm || !agreed || loading}>
+          <button className="btn block signup-submit" type="submit" disabled={submitDisabled}>
             {loading ? '가입 처리 중…' : '회원가입'}
           </button>
+          {submitDisabledReason && <small className="signup-note" role="status">{submitDisabledReason}</small>}
         </form>
       </main>
     </div>
