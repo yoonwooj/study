@@ -4,6 +4,7 @@ import { fmt } from '../lib/quiz.js'
 
 const SUBJECT_NAMES = {
   kor: '국어',
+  math: '수학',
   mor: '도덕',
   soc: '사회',
   sci: '과학',
@@ -13,8 +14,8 @@ const SUBJECT_NAMES = {
 }
 
 const GRADE_SUBJECT_CODES = {
-  1: ['kor', 'int', 'eth'],
-  2: ['kor', 'int', 'eth'],
+  1: ['kor', 'math', 'int'],
+  2: ['kor', 'math', 'int'],
   3: ['kor', 'soc', 'sci'],
   4: ['kor', 'soc', 'sci'],
   5: ['kor', 'soc', 'sci'],
@@ -23,7 +24,7 @@ const GRADE_SUBJECT_CODES = {
 
 const normalizeSubjCode = (code, grade) => {
   if (!code) return 'kor'
-  if (code === 'mor') return Number(grade) <= 2 ? 'int' : 'eth'
+  if (code === 'mor' || code === 'eth') return Number(grade) <= 2 ? 'int' : 'eth'
   return code
 }
 
@@ -34,7 +35,8 @@ const matchesSubj = (recordSubj, selectedSubj, grade) => {
 }
 
 const labelOfSubject = (code, grade) => {
-  if (code === 'eth' || code === 'mor') return Number(grade) <= 2 ? '바른생활' : '도덕'
+  if (code === 'int') return '통합'
+  if (code === 'eth' || code === 'mor') return '도덕'
   return SUBJECTS[code] || SUBJECT_NAMES[code] || code || '과목'
 }
 
