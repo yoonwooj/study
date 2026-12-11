@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { checkStudentSession, refreshSessionIfNeeded, releaseStudentSession, refreshGuardianProfiles } from './lib/auth.js'
+import { checkStudentSession, refreshSessionIfNeeded, releaseStudentSession, refreshGuardianProfiles, isKakaoCallbackUrl } from './lib/auth.js'
 import { CORE_N, shuffle, prep, isRight } from './lib/quiz.js'
 import { KEYS, load, save, loadUser, saveUser, migrateLegacyUserData } from './lib/storage.js'
 import { startStudentDailyQuiz, submitStudentDailyAnswer, discardStudentDailyQuizSession } from './lib/supabase.js'
@@ -28,6 +28,8 @@ import PasswordRecoveryPage from './components/PasswordRecoveryPage.jsx'
 import FindIdPage from './components/FindIdPage.jsx'
 import PasswordResetRequestPage from './components/PasswordResetRequestPage.jsx'
 import StudentPicker from './components/StudentPicker.jsx'
+import OAuthCallbackPage from './components/OAuthCallbackPage.jsx'
+import SignupCompletePage from './components/SignupCompletePage.jsx'
 
 const SHOW_NOTICE = false // 안내 팝업 임시 비활성화 (다시 켜려면 true)
 const today = () => new Date().toDateString()
@@ -227,6 +229,26 @@ export default function App() {
     setAuth(updated)
     save(KEYS.auth, updated)
     window.location.replace('/')
+  }
+  // 카카오 첫 로그인에서 추가 정보 입력을 마쳤을 때: 프로필·이용권·자녀 목록을 세션에 반영하고
+  // 체험은 학습 화면으로, 정식 회원은 기존 이용권 선택(/payment?mode=member)으로 보냅니다.
+  const handleProfileComplete = (result, target = '/') => {
+    const profile = result?.profile || {}
+    const grade = Number(profile.grade) || 1
+    const settings = { grade, semester: null, unitName: '', subject: defaultSubject(grade) }
+    const updated = {
+      ...auth,
+      settings,
+      profile,
+      students: result?.students || auth.students || [],
+      activeStudent: null,
+      subscription: result?.subscription || null,
+      needsProfile: false,
+    }
+    setActiveStudent(null)
+    setAuth(updated)
+    save(KEYS.auth, updated)
+    window.location.replace(target)
   }
   const logout = async () => {
     const accessToken = auth?.access_token
@@ -798,6 +820,9 @@ export default function App() {
   const recoveryParams = new URLSearchParams(window.location.hash.replace(/^#/, ''))
   if (recoveryParams.get('type') === 'recovery') return <PasswordRecoveryPage />
 
+  // 카카오 로그인 복귀(/auth/callback): 세션 교환 뒤 기존 로그인과 같은 claim 단계를 거칩니다.
+  if (isKakaoCallbackUrl()) return <OAuthCallbackPage onLogin={handleLogin} />
+
   // 관리자 페이지는 학생용 임시 로그인과 분리해 Supabase Auth로 인증합니다.
   const currentPath = window.location.pathname.replace(/\/+$/, '') || '/'
   if (currentPath === '/login' && !auth) return <LoginPage onLogin={handleLogin} notice={loginNotice} />
@@ -812,6 +837,15 @@ export default function App() {
   if (currentPath === '/reset-password') return <PasswordRecoveryPage />
 
   if (!auth) return <LoginPage onLogin={handleLogin} notice={loginNotice} />
+  // 카카오 첫 로그인: 아직 자녀·보호자 정보가 없으면 추가 정보 입력 화면을 먼저 보여줍니다.
+  if (auth.needsProfile) return (
+    <SignupCompletePage
+      auth={auth}
+      onComplete={handleProfileComplete}
+      onSwitchAccount={() => { void logout(); window.location.replace('/login') }}
+      defaultMode={auth.intent === 'signup' ? 'member' : 'trial'}
+    />
+  )
   const signupMode = auth.user?.user_metadata?.signup_mode
   if (signupMode === 'trial' && !auth.subscription) return <PaymentPage auth={auth} onComplete={handlePaymentComplete} />
   if (signupMode === 'member' && !auth.subscription) return <PaymentPage auth={auth} onComplete={handlePaymentComplete} mode="member" />

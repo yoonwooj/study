@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { signIn } from '../lib/auth.js'
+import KakaoLoginButton from './KakaoLoginButton.jsx'
 
 const REMEMBER_ID_KEY = 'study.remembered-login'
 const VISIT_KEY = 'study.has-visited'
@@ -93,6 +94,8 @@ export default function LoginPage({ onLogin, notice = '' }) {
 
           </nav>
         </form>
+        <div className="oauth-divider" role="separator" aria-label="다른 로그인 방법"><span>또는</span></div>
+        <KakaoLoginButton intent="login" label="카카오로 시작하기" hint="카카오 계정이 있으면 회원가입 없이 바로 시작할 수 있어요." />
       </main>
       {visitToast && (
         <div className="visit-toast" role="status" aria-live="polite">

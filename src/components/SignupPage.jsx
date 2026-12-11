@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { signUp, checkLoginId } from '../lib/auth.js'
 import SchoolPicker from './SchoolPicker.jsx'
+import KakaoLoginButton from './KakaoLoginButton.jsx'
 
 export default function SignupPage({ onLogin }) {
   const [email, setEmail] = useState('')
@@ -96,6 +97,8 @@ export default function SignupPage({ onLogin }) {
         </section>
 
         <form className="card login-form signup-card" onSubmit={submit}>
+          <KakaoLoginButton intent="signup" label="카카오로 3초 만에 가입하기" hint="카카오 계정으로 가입하면 자녀 정보는 다음 화면에서 한 번만 입력해요." />
+          <div className="oauth-divider signup-grid-full" role="separator" aria-label="이메일로 가입"><span>또는 이메일로 직접 입력</span></div>
           <div className="signup-section-title signup-grid-full">
             <span>01</span><div><strong>보호자 정보</strong><small>로그인 정보와 보호자 연락처를 입력해 주세요.</small></div>
           </div>

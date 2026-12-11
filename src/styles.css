@@ -1049,3 +1049,35 @@ textarea:focus-visible){
 .quote-favorite-item small{font-size:.76rem;color:var(--sub)}
 .quote-favorite-item>div{display:flex;gap:8px;margin-top:4px}
 .quote-favorite-item button{padding:7px 11px;border:1px solid var(--line);border-radius:9px;background:var(--card);font-size:.78rem;font-weight:700}
+
+
+/* ── 카카오 로그인 ── */
+.kakao-login-wrap{display:grid;gap:6px;width:100%}
+.signup-card>.kakao-login-wrap,.login-form .kakao-login-wrap{grid-column:1/-1}
+.kakao-login{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:50px;padding:0 16px;border:1px solid #e3c700;border-radius:14px;background:#FEE500;color:#191600;font:inherit;font-size:.95rem;font-weight:800;cursor:pointer;transition:background .15s ease,transform .1s ease}
+.kakao-login:hover:not(:disabled){background:#f6dd00}
+.kakao-login:active:not(:disabled){transform:scale(.99)}
+.kakao-login:disabled{opacity:.65;cursor:progress}
+.kakao-login-icon{width:20px;height:20px;flex:0 0 auto}
+.kakao-login-hint{color:var(--sub);font-size:.76rem;font-weight:400;line-height:1.45}
+.kakao-login-error{color:var(--no);font-size:.78rem;font-weight:700;line-height:1.45}
+.oauth-divider{display:flex;align-items:center;gap:10px;margin:2px 0;color:var(--sub);font-size:.76rem;font-weight:700}
+.oauth-divider::before,.oauth-divider::after{content:"";height:1px;flex:1;background:var(--line)}
+
+/* 카카오 첫 로그인 추가 정보 입력 */
+.oauth-plan-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.oauth-plan{display:flex;align-items:flex-start;gap:9px;padding:12px;border:2px solid var(--line);border-radius:13px;background:var(--bg);cursor:pointer;font-size:.85rem;line-height:1.45}
+.oauth-plan.selected{border-color:#13a66b;background:var(--soft)}
+.oauth-plan input{width:17px;height:17px;margin:2px 0 0;flex:0 0 auto;accent-color:#13a66b}
+.oauth-plan>span{display:grid;gap:3px}
+.oauth-plan strong{font-size:.92rem}
+.oauth-plan small{color:var(--sub);font-size:.76rem;font-weight:400}
+.oauth-complete-hero{background:linear-gradient(135deg,#13a66b,#54c98f)}
+
+/* 카카오 콜백 대기 화면 */
+.oauth-callback-card{justify-items:center;text-align:center}
+.oauth-callback-card>.sub{margin:0;color:var(--sub);font-size:.86rem}
+.oauth-callback-spinner{width:34px;height:34px;border-radius:50%;border:3px solid var(--line);border-top-color:#13a66b;animation:oauth-spin .8s linear infinite}
+@keyframes oauth-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.oauth-callback-spinner{animation:none}}
+@media(max-width:520px){.oauth-plan-grid{grid-template-columns:1fr}}
