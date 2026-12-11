@@ -398,7 +398,7 @@ export async function signIn(identifier, password) {
   const session = normalizeSession(data.session || data)
   const access = await sessionAction(session.access_token, 'claim')
   const safeSession = stripGuardianPhone(session)
-  return { ...safeSession, profile: access.profile || null, students: access.students || [], subscription: access.subscription || null }
+  return { ...safeSession, profile: access.profile || null, students: access.students || [], subscription: access.subscription || null, is_test_account: access.is_test_account === true }
 }
 export async function signUp(email, password, loginId = '', signupMode = 'member', profile = {}) {
   const normalizedEmail = String(email).trim().toLowerCase()
