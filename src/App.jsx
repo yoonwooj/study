@@ -133,6 +133,7 @@ export default function App() {
     ? (activeStudent?.display_name || auth.profile?.display_name || auth.profile?.student_name || auth.user?.user_metadata?.student_name || (typeof auth.user === 'string' ? auth.user : auth.user?.email) || '')
     : ''
   const handleLogin = async ({ user, settings, session, needsProfile = false, intent = null }) => {
+    try { window.localStorage.removeItem('study.signup-draft') } catch { /* 저장소 사용이 제한된 환경은 무시 */ }
     const verifiedSession = session
     const assignedGrade = Number(verifiedSession?.profile?.grade || verifiedSession?.user?.user_metadata?.grade) || null
     const nextSettings = settings
