@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 
 const ITEMS = [
-  { k: 'daily', icon: '⭐', label: '오늘의 학습' },
   { k: 'week', icon: '📅', label: '이번주 학습 전체보기' },
   { k: 'hanja', icon: '📜', label: '하루한자' },
 ]
@@ -22,11 +21,11 @@ export default function SideMenu({ open, onClose, onGo, onLogout, onSwitchStuden
         <div className="drawer-head"><b>메뉴</b><button className="icon" onClick={onClose} aria-label="메뉴 닫기">✕</button></div>
         <p className="sub">{name}님, 오늘도 한 걸음 더!</p>
         <nav className="drawer-list">
-          {hasMultipleStudents && <button onClick={onSwitchStudent}><span>👨‍👧‍👦</span>자녀 변경<i>›</i></button>}
           {[...ITEMS, { k: 'wisdom', icon: '💬', label: Number(grade) <= 2 ? '하루속담' : '영어명언' }].map((it) => (
             <button key={it.k} onClick={() => onGo(it.k)}><span>{it.icon}</span>{it.label}<i>›</i></button>
           ))}
           <button onClick={() => onGo('range')}><span>📚</span>단원·장 선택<i>›</i></button>
+          {hasMultipleStudents && <button onClick={onSwitchStudent}><span>👨‍👧‍👦</span>학생 변경<i>›</i></button>}
         </nav>
         <button className="logout" onClick={onLogout}>로그아웃</button>
       </aside>
