@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { completeTrialSetup, refreshGuardianProfiles, saveKakaoGuardianProfile } from '../lib/auth.js'
+import { checkLoginId, reserveLoginId, completeTrialSetup, refreshGuardianProfiles, saveKakaoGuardianCredentials, saveKakaoGuardianProfile } from '../lib/auth.js'
 import SchoolPicker from './SchoolPicker.jsx'
 
 const GRADES = [1, 2, 3, 4, 5, 6]
@@ -19,6 +19,12 @@ function friendlyError(error) {
 // 체험/정식 모드 선택을 더하고, student-session의 기존 등록 단계를 그대로 사용합니다.
 export default function SignupCompletePage({ auth, onComplete, onSwitchAccount, defaultMode = 'trial' }) {
   const [phone, setPhone] = useState('')
+  const [loginId, setLoginId] = useState(() => auth?.user?.user_metadata?.login_id || '')
+  const [loginIdChecked, setLoginIdChecked] = useState(() => Boolean(auth?.user?.user_metadata?.login_id))
+  const [loginIdMessage, setLoginIdMessage] = useState('')
+  const [checkingId, setCheckingId] = useState(false)
+  const [password, setPassword] = useState('')
+  const [passwordConfirm, setPasswordConfirm] = useState('')
   const [studentName, setStudentName] = useState(() => auth?.user?.user_metadata?.student_name || '')
   const [school, setSchool] = useState(null)
   const [grade, setGrade] = useState(() => String(auth?.user?.user_metadata?.grade || 3))
@@ -31,10 +37,27 @@ export default function SignupCompletePage({ auth, onComplete, onSwitchAccount, 
     ? auth.user.email
     : (auth?.user?.user_metadata?.name || auth?.user?.user_metadata?.full_name || '카카오 계정')
 
+  const verifyLoginId = async () => {
+    setLoginIdMessage('')
+    if (!/^[a-z][a-z0-9]{3,15}$/.test(loginId)) return setLoginIdMessage('영문 소문자로 시작하는 4~16자의 영문 소문자·숫자 조합으로 입력해 주세요.')
+    setCheckingId(true)
+    try {
+      const result = await checkLoginId(loginId)
+      setLoginIdChecked(result.available === true)
+      setLoginIdMessage(result.available ? '사용할 수 있는 아이디입니다.' : '이미 사용 중인 아이디입니다.')
+    } catch (e) {
+      setLoginIdChecked(false)
+      setLoginIdMessage(e.message || '아이디 중복 확인에 실패했습니다.')
+    } finally { setCheckingId(false) }
+  }
+
   const submit = async (event) => {
     event.preventDefault()
     setError('')
     const normalizedPhone = phone.replace(/[^0-9]/g, '')
+    if (!/^[a-z][a-z0-9]{3,15}$/.test(loginId) || !loginIdChecked) return setError('학생 로그인 아이디 중복 확인을 완료해 주세요.')
+    if (password.length < 8) return setError('학생 로그인 비밀번호는 8자 이상 입력해 주세요.')
+    if (password !== passwordConfirm) return setError('비밀번호가 서로 일치하지 않습니다.')
     if (!/^01[016789]\d{7,8}$/.test(normalizedPhone)) return setError('보호자 휴대폰 번호를 정확히 입력해 주세요.')
     if (!studentName.trim()) return setError('자녀 이름을 입력해 주세요.')
     if (!school?.school_name) return setError('학교 검색으로 자녀의 학교를 선택해 주세요.')
@@ -42,6 +65,8 @@ export default function SignupCompletePage({ auth, onComplete, onSwitchAccount, 
 
     setLoading(true)
     try {
+      await reserveLoginId(loginId, auth.user.email, auth.access_token)
+      await saveKakaoGuardianCredentials(auth.access_token, loginId, password)
       await saveKakaoGuardianProfile(auth.access_token, {
         studentName: studentName.trim(),
         schoolName: school.school_name,
@@ -98,6 +123,17 @@ export default function SignupCompletePage({ auth, onComplete, onSwitchAccount, 
             <label className="field">카카오 계정
               <input type="text" value={accountLabel} readOnly />
             </label>
+            <div className="field">학생 로그인 아이디
+              <div className="id-check-row"><input type="text" value={loginId} onChange={(e) => { setLoginId(e.target.value.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0,16)); setLoginIdChecked(false); setLoginIdMessage(''); setError('') }} autoComplete="username" placeholder="예: student123" maxLength={16} required /><button type="button" className="id-check-button" onClick={verifyLoginId} disabled={checkingId || !loginId}>{checkingId ? '확인 중' : '중복 확인'}</button></div>
+              {loginIdMessage && <small className={loginIdChecked ? 'id-check-ok' : 'id-check-message'} role="status">{loginIdMessage}</small>}
+              <small className="id-help">영문 소문자로 시작하는 4~16자, 영문 소문자와 숫자만 사용</small>
+            </div>
+            <label className="field">학생 로그인 비밀번호
+              <input type="password" value={password} onChange={(e) => { setPassword(e.target.value); setError('') }} autoComplete="new-password" minLength={8} placeholder="8자 이상 입력" required />
+            </label>
+            <label className="field">비밀번호 확인
+              <input type="password" value={passwordConfirm} onChange={(e) => { setPasswordConfirm(e.target.value); setError('') }} autoComplete="new-password" minLength={8} placeholder="비밀번호를 한 번 더 입력" required />
+            </label>
             <label className="field">보호자 휴대폰 번호
               <input type="tel" inputMode="numeric" autoComplete="tel" value={phone} onChange={(e) => { setPhone(e.target.value.replace(/[^0-9-]/g, '').slice(0, 13)); setError('') }} placeholder="010-0000-0000" required />
             </label>
@@ -138,7 +174,7 @@ export default function SignupCompletePage({ auth, onComplete, onSwitchAccount, 
 
           {error && <p className="err" role="alert">{error}</p>}
 
-          <button className="btn block signup-submit" type="submit" disabled={!phone || !studentName.trim() || !school?.school_name || !agreed || loading}>
+          <button className="btn block signup-submit" type="submit" disabled={!phone || !loginIdChecked || password.length < 8 || password !== passwordConfirm || !studentName.trim() || !school?.school_name || !agreed || loading}>
             {loading ? '저장 중…' : mode === 'trial' ? '무료 체험 등록하고 시작하기' : '정보 저장하고 계속하기'}
           </button>
 
