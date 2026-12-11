@@ -360,6 +360,7 @@ h1,h2,h3,p{margin:0}
 }
 
 .app[data-subject=kor]{--pri:#2f6df6;--pri2:#6ea6ff;--soft:#e8f0ff;--pri-text:#1f56d8;--pri-ink:#fff}
+.app[data-subject=math]{--pri:#0f9d8a;--pri2:#58c9b8;--soft:#def7f3;--pri-text:#08796b;--pri-ink:#fff}
 .app[data-subject=int]{--pri:#ef4f91;--pri2:#ff8fbd;--soft:#ffe6f1;--pri-text:#c42b72;--pri-ink:#fff}
 .app[data-subject=soc]{--pri:#d66d5b;--pri2:#f39a8b;--soft:#ffeae5;--pri-text:#b84f40;--pri-ink:#fff}
 .app[data-subject=sci]{--pri:#7b4dff;--pri2:#b196ff;--soft:#efe9ff;--pri-text:#5b32d6;--pri-ink:#fff}
@@ -375,6 +376,7 @@ h1,h2,h3,p{margin:0}
     --shadow:0 8px 24px -12px rgba(0,0,0,.6);
   }
   .app[data-subject=kor]{--pri:#6ea0ff;--pri2:#9cc0ff;--soft:#1c2a4d;--pri-text:#9cc0ff;--pri-ink:#07142e}
+   .app[data-subject=math]{--pri:#58c9b8;--pri2:#83dfd2;--soft:#173a36;--pri-text:#83dfd2;--pri-ink:#062522}
   .app[data-subject=int]{--pri:#ff7fb2;--pri2:#ffa8cb;--soft:#42202f;--pri-text:#ffa8cb;--pri-ink:#2a0a18}
   .app[data-subject=soc]{--pri:#ff9a45;--pri2:#ffc085;--soft:#40281a;--pri-text:#ffbd80;--pri-ink:#2a1400}
   .app[data-subject=sci]{--pri:#a58aff;--pri2:#c6b6ff;--soft:#2b2448;--pri-text:#c6b6ff;--pri-ink:#150a33}
@@ -386,6 +388,7 @@ h1,h2,h3,p{margin:0}
 
 /* 오답노트·기록 페이지: 선택 과목 테마를 페이지 내부에 적용 */
 .page[data-subject=kor]{--pri:#2f6df6;--pri2:#6ea6ff;--soft:#e8f0ff;--pri-text:#1f56d8;--pri-ink:#fff}
+.page[data-subject=math]{--pri:#0f9d8a;--pri2:#58c9b8;--soft:#def7f3;--pri-text:#08796b;--pri-ink:#fff}
 .page[data-subject=int]{--pri:#ef4f91;--pri2:#ff8fbd;--soft:#ffe6f1;--pri-text:#c42b72;--pri-ink:#fff}
 .page[data-subject=soc]{--pri:#d66d5b;--pri2:#f39a8b;--soft:#ffeae5;--pri-text:#b84f40;--pri-ink:#fff}
 .page[data-subject=sci]{--pri:#7b4dff;--pri2:#b196ff;--soft:#efe9ff;--pri-text:#5b32d6;--pri-ink:#fff}
@@ -395,6 +398,7 @@ h1,h2,h3,p{margin:0}
 
 @media (prefers-color-scheme:dark){
   .page[data-subject=kor]{--pri:#6ea0ff;--pri2:#9cc0ff;--soft:#1c2a4d;--pri-text:#9cc0ff;--pri-ink:#07142e}
+   .page[data-subject=math]{--pri:#58c9b8;--pri2:#83dfd2;--soft:#173a36;--pri-text:#83dfd2;--pri-ink:#062522}
   .page[data-subject=int]{--pri:#ff7fb2;--pri2:#ffa8cb;--soft:#42202f;--pri-text:#ffa8cb;--pri-ink:#2a0a18}
   .page[data-subject=soc]{--pri:#ff9a45;--pri2:#ffc085;--soft:#40281a;--pri-text:#ffbd80;--pri-ink:#2a1400}
   .page[data-subject=sci]{--pri:#a58aff;--pri2:#c6b6ff;--soft:#2b2448;--pri-text:#c6b6ff;--pri-ink:#150a33}
@@ -471,6 +475,7 @@ h1,h2,h3,p{margin:0}
   background:var(--pc);
 }
 .subject-pills button[data-theme=kor]{--pc:#2f6df6}
+.subject-pills button[data-theme=math]{--pc:#0f9d8a}
 .subject-pills button[data-theme=int]{--pc:#ef4f91}
 .subject-pills button[data-theme=soc]{--pc:#d66d5b}
 .subject-pills button[data-theme=sci]{--pc:#7b4dff}
@@ -584,6 +589,7 @@ h1,h2,h3,p{margin:0}
 
 /* 오답노트 하단 다시 풀기 버튼: Hero와 동일한 과목 테마 */
 .cta[data-subject=kor]{--pri:#2f6df6;--pri2:#6ea6ff;--soft:#e8f0ff;--pri-text:#1f56d8;--pri-ink:#fff}
+.cta[data-subject=math]{--pri:#0f9d8a;--pri2:#58c9b8;--soft:#def7f3;--pri-text:#08796b;--pri-ink:#fff}
 .cta[data-subject=int]{--pri:#ef4f91;--pri2:#ff8fbd;--soft:#ffe6f1;--pri-text:#c42b72;--pri-ink:#fff}
 .cta[data-subject=soc]{--pri:#d66d5b;--pri2:#f39a8b;--soft:#ffeae5;--pri-text:#b84f40;--pri-ink:#fff}
 .cta[data-subject=sci]{--pri:#7b4dff;--pri2:#b196ff;--soft:#efe9ff;--pri-text:#5b32d6;--pri-ink:#fff}
