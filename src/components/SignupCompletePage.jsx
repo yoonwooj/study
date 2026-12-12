@@ -15,8 +15,9 @@ function friendlyError(error) {
 }
 
 // 카카오로 처음 로그인한 보호자가 보호자·자녀 정보를 한 번만 입력하는 화면.
-// 기존 TrialPage/PaymentPage와 같은 항목(휴대폰·자녀 이름·학교·학년)에
-// 체험/정식 모드 선택을 더하고, student-session의 기존 등록 단계를 그대로 사용합니다.
+// 기존 TrialPage/PaymentPage와 같은 항목(휴대폰·자녀 이름·학교·학년)만 받고,
+// 이용 방식은 화면에서 고르지 않고 어디서 들어왔는지(defaultMode)로만 정해집니다.
+// 무료체험(/trial)은 체험 등록으로, 회원가입·일반 로그인은 이용권 선택으로 이어집니다.
 export default function SignupCompletePage({ auth, onComplete, onSwitchAccount, defaultMode = 'trial' }) {
   const [phone, setPhone] = useState('')
   const [loginId, setLoginId] = useState(() => auth?.user?.user_metadata?.login_id || '')
@@ -28,7 +29,7 @@ export default function SignupCompletePage({ auth, onComplete, onSwitchAccount, 
   const [studentName, setStudentName] = useState(() => auth?.user?.user_metadata?.student_name || '')
   const [school, setSchool] = useState(null)
   const [grade, setGrade] = useState(() => String(auth?.user?.user_metadata?.grade || 3))
-  const [mode, setMode] = useState(defaultMode === 'member' ? 'member' : 'trial')
+  const mode = defaultMode === 'trial' ? 'trial' : 'member'
   const [agreed, setAgreed] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -138,7 +139,7 @@ export default function SignupCompletePage({ auth, onComplete, onSwitchAccount, 
               <input type="tel" inputMode="numeric" autoComplete="tel" value={phone} onChange={(e) => { setPhone(e.target.value.replace(/[^0-9-]/g, '').slice(0, 13)); setError('') }} placeholder="010-0000-0000" required />
             </label>
           </div>
-          <p className="signup-note">휴대폰 번호는 무료 체험 중복 확인을 위해 서버에서 해시·암호화 처리합니다. 문자 본인인증은 하지 않습니다.</p>
+          <p className="signup-note">{mode === 'trial' ? '휴대폰 번호는 무료 체험 중복 확인을 위해 서버에서 해시·암호화 처리합니다. 문자 본인인증은 하지 않습니다.' : '보호자 휴대폰 번호는 계정 확인 및 안내를 위해 안전하게 암호화 보관합니다. 문자 본인인증은 하지 않습니다.'}</p>
 
           <div className="signup-divider" />
           <div className="signup-section-title signup-grid-full"><span>02</span><div><strong>자녀 정보</strong><small>학습에 참여할 자녀의 정보를 입력해 주세요.</small></div></div>
@@ -152,19 +153,6 @@ export default function SignupCompletePage({ auth, onComplete, onSwitchAccount, 
               </select>
             </label>
             <div className="field signup-grid-full"><SchoolPicker value={school} onChange={(value) => { setSchool(value); setError('') }} /></div>
-          </div>
-
-          <div className="signup-divider" />
-          <div className="signup-section-title signup-grid-full"><span>03</span><div><strong>이용 방식</strong><small>무료 체험과 정식 회원 중에서 고르세요.</small></div></div>
-          <div className="oauth-plan-grid" role="radiogroup" aria-label="이용 방식 선택">
-            <label className={`oauth-plan${mode === 'trial' ? ' selected' : ''}`}>
-              <input type="radio" name="oauth-plan" value="trial" checked={mode === 'trial'} onChange={() => { setMode('trial'); setError('') }} />
-              <span><strong>14일 무료 체험</strong><small>카드 등록 없이 14일 동안 학습 · 최초 1회</small></span>
-            </label>
-            <label className={`oauth-plan${mode === 'member' ? ' selected' : ''}`}>
-              <input type="radio" name="oauth-plan" value="member" checked={mode === 'member'} onChange={() => { setMode('member'); setError('') }} />
-              <span><strong>정식 회원</strong><small>정보를 저장하고 이용권 선택 화면으로 이동</small></span>
-            </label>
           </div>
 
           <label className="signup-consent">
