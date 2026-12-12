@@ -146,12 +146,12 @@ export default function SignupCompletePage({ auth, onComplete, onSwitchAccount, 
             <label className="field">학생 이름
               <input type="text" value={studentName} onChange={(e) => { setStudentName(e.target.value.slice(0, 20)); setError('') }} autoComplete="off" placeholder="학생 이름" maxLength={20} required />
             </label>
-            <div className="field"><SchoolPicker value={school} onChange={(value) => { setSchool(value); setError('') }} /></div>
             <label className="field">현재 학년
               <select value={grade} onChange={(e) => { setGrade(e.target.value); setError('') }}>
                 {GRADES.map((g) => <option key={g} value={g}>{g}학년</option>)}
               </select>
             </label>
+            <div className="field signup-grid-full"><SchoolPicker value={school} onChange={(value) => { setSchool(value); setError('') }} /></div>
           </div>
 
           <div className="signup-divider" />

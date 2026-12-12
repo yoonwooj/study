@@ -29,23 +29,29 @@ export default function SchoolPicker({ value, onChange }) {
   }
 
   return <div className="school-picker">
-    <label htmlFor={regionId}>학교 소재 지역</label>
-    <select id={regionId} value={region} onChange={e => { setRegion(e.target.value); setSchools([]); setSearched(false); setError(''); onChange(null) }}>
-      {REGIONS.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
-    </select>
-    <label htmlFor={searchId}>학교 이름</label>
-    <div className="school-search-row">
-      <input id={searchId} type="text" value={query} onChange={e => { setQuery(e.target.value.slice(0,50)); setSchools([]); setSearched(false); setError(''); onChange(null) }} onKeyDown={e => { if (e.key === 'Enter') search(e) }} placeholder="학교 이름을 정확히 입력" maxLength={50} autoComplete="off" />
-      <button type="button" className="school-search-button" onClick={search} disabled={loading || query.trim().length < 2}>{loading ? '검색 중' : '학교 검색'}</button>
+    <div className="school-picker-grid">
+      <div className="field">
+        <label htmlFor={regionId}>학교 소재 지역</label>
+        <select id={regionId} value={region} onChange={e => { setRegion(e.target.value); setSchools([]); setSearched(false); setError(''); onChange(null) }}>
+          {REGIONS.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+        </select>
+      </div>
+      <div className="field">
+        <label htmlFor={searchId}>학교 이름</label>
+        <div className="school-search-row">
+          <input id={searchId} type="text" value={query} onChange={e => { setQuery(e.target.value.slice(0,50)); setSchools([]); setSearched(false); setError(''); onChange(null) }} onKeyDown={e => { if (e.key === 'Enter') search(e) }} placeholder="학교 이름을 정확히 입력" maxLength={50} autoComplete="off" />
+          <button type="button" className="school-search-button" onClick={search} disabled={loading || query.trim().length < 2}>{loading ? '검색 중' : '학교 검색'}</button>
+        </div>
+      </div>
+      {schools.length > 0 && <div className="school-search-results" role="listbox" aria-label="검색된 학교 목록">
+        {schools.map(s => <button type="button" className={value?.sd_schul_code === s.sd_schul_code ? 'selected' : ''} key={s.atpt_ofcdc_sc_code + s.sd_schul_code} onClick={() => { onChange(s); setSchools([]); setError('') }}>
+          <strong>{s.school_name}</strong><span>{s.atpt_ofcdc_sc_nm} · {s.address || '주소 정보 없음'}</span>
+        </button>)}
+      </div>}
+      {value ? <p className="school-selected" role="status">✓ NEIS 등록 학교 확인: {value.school_name} ({value.atpt_ofcdc_sc_nm})</p> : null}
+      {error && <small className="school-picker-message" role="status">{error}</small>}
+      {searched && !schools.length && !value && !error && <small className="school-picker-message">검색 결과를 확인해 주세요.</small>}
+      <small className="school-picker-help">교육부 NEIS에 등록된 초등학교만 선택할 수 있습니다.</small>
     </div>
-    {schools.length > 0 && <div className="school-search-results" role="listbox" aria-label="검색된 학교 목록">
-      {schools.map(s => <button type="button" className={value?.sd_schul_code === s.sd_schul_code ? 'selected' : ''} key={s.atpt_ofcdc_sc_code + s.sd_schul_code} onClick={() => { onChange(s); setSchools([]); setError('') }}>
-        <strong>{s.school_name}</strong><span>{s.atpt_ofcdc_sc_nm} · {s.address || '주소 정보 없음'}</span>
-      </button>)}
-    </div>}
-    {value ? <p className="school-selected" role="status">✓ NEIS 등록 학교 확인: {value.school_name} ({value.atpt_ofcdc_sc_nm})</p> : null}
-    {error && <small className="school-picker-message" role="status">{error}</small>}
-    {searched && !schools.length && !value && !error && <small className="school-picker-message">검색 결과를 확인해 주세요.</small>}
-    <small className="school-picker-help">교육부 NEIS에 등록된 초등학교만 선택할 수 있습니다.</small>
   </div>
 }

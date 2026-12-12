@@ -643,9 +643,9 @@ h1,h2,h3,p{margin:0}
 
 /* 보호자 가입 · 무료 체험 등록 분리 */
 
-.signup-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px}
+.signup-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px;align-items:start}
 .signup-grid-full{grid-column:1/-1}
-.signup-form-grid .field{min-width:0}
+.signup-form-grid .field{min-width:0;align-content:start}
 .signup-form-grid input,.signup-form-grid select{width:100%;min-width:0}
 .signup-confirm-card{max-width:560px;margin:0 auto}
 .payment-page{gap:16px}
@@ -707,8 +707,15 @@ h1,h2,h3,p{margin:0}
 
 
 /* NEIS 학교 검색 선택 */
-.school-picker{display:grid;gap:8px;width:100%}
-.school-picker>label{font-size:.92rem;font-weight:700;color:var(--ink)}
+.school-picker{display:block;width:100%}
+.school-picker-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px;align-items:start}
+.school-picker-grid>*{min-width:0}
+.school-picker-grid .field{min-width:0;align-content:start}
+.school-picker>label,.school-picker .field>label{font-size:.85rem;font-weight:700;color:var(--sub)}
+.school-picker-grid .school-search-results,
+.school-picker-grid .school-selected,
+.school-picker-grid .school-picker-message,
+.school-picker-grid .school-picker-help{grid-column:1/-1}
 .school-search-row{display:flex;gap:8px;align-items:stretch}
 .school-search-row input{flex:1;min-width:0}
 .school-search-button{flex:0 0 auto;padding:0 14px;border:0;border-radius:10px;background:var(--pri);color:#fff;font:inherit;font-weight:700;cursor:pointer}
@@ -720,6 +727,7 @@ h1,h2,h3,p{margin:0}
 .school-selected{margin:0;color:#168354;font-size:.84rem;font-weight:700}
 .school-picker-message{color:#d34b4b;font-size:.8rem}
 .school-picker-help{color:var(--sub);font-size:.76rem;line-height:1.45}
+@media(max-width:699px){.school-picker-grid{grid-template-columns:1fr}}
 @media(max-width:520px){.school-search-row{gap:6px}.school-search-button{padding:0 10px;font-size:.86rem}}
 
 
