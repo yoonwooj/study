@@ -207,7 +207,7 @@ export default function SignupPage({ onLogin }) {
             <input type="checkbox" checked={agreed} onChange={(e) => { setAgreed(e.target.checked); setError('') }} />
             <span><GuardianConsentText mode="signup" /></span>
           </label>
-          <p className="signup-note">이미 체험 이력이 있는 이메일·휴대폰 번호는 신청이 제한됩니다. 무료 체험은 상단의 2주 체험 메뉴에서 별도로 신청할 수 있습니다.</p>
+          <p className="signup-note">무료 체험은 상단의 2주 체험 메뉴에서 별도로 신청할 수 있습니다.</p>
           {error && <p className="err" role="alert">{error}</p>}
           <button className="btn block signup-submit" type="submit" disabled={submitDisabled}>
             {loading ? '가입 처리 중…' : '회원가입'}
