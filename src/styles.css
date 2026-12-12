@@ -974,9 +974,11 @@ textarea:focus-visible){
 .learning-range-heading small{font-size:.76rem;color:var(--pri-text,var(--pri));font-weight:800}
 .learning-range-heading h2{font-size:1.12rem;line-height:1.4}
 .learning-range-close{
-  width:34px;height:34px;flex:0 0 auto;border-radius:50%;background:var(--bg);
-  color:var(--sub);font-size:1.5rem;line-height:1;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;
+  padding:0;border:0;width:34px;height:34px;flex:0 0 auto;border-radius:50%;
+  background:var(--bg);color:var(--sub);cursor:pointer;
 }
+.learning-range-close svg{display:block;width:16px;height:16px;pointer-events:none}
 .learning-range-field{display:grid;gap:8px;min-width:0}
 .learning-range-field>span{font-size:.86rem;font-weight:800}
 .learning-range-field select{

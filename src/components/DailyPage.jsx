@@ -304,7 +304,11 @@ export default function DailyPage({
                     <h2 id="learning-range-title">과목별 학기 · 단원 · 장 선택</h2>
                     <p className="learning-range-notice">일주일에 한 번만 변경하니 신중하게 선택해 주세요.</p>
                   </div>
-                  <button type="button" className="learning-range-close" onClick={handleCloseRangePicker} aria-label="닫기">×</button>
+                  <button type="button" className="learning-range-close" onClick={handleCloseRangePicker} aria-label="닫기">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+                      <path d="M18 6L6 18M6 6l12 12" />
+                    </svg>
+                  </button>
                 </div>
                 <div className="learning-range-field">
                   <span>과목</span>
