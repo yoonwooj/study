@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { checkStudentSession, refreshSessionIfNeeded, releaseStudentSession, refreshGuardianProfiles, isKakaoCallbackUrl } from './lib/auth.js'
 import { CORE_N, shuffle, prep, isRight } from './lib/quiz.js'
 import { KEYS, load, save, loadUser, saveUser, migrateLegacyUserData } from './lib/storage.js'
-import { startStudentDailyQuiz, submitStudentDailyAnswer, discardStudentDailyQuizSession } from './lib/supabase.js'
+import { startStudentDailyQuiz, submitStudentDailyAnswer, discardStudentDailyQuizSession, fetchStudentWrongNotes, saveStudentWrongNotes, deleteStudentWrongNote } from './lib/supabase.js'
 import { ymd, streakFrom } from './lib/date.js'
 import { editionsOf } from './curriculum.js'
 import { SUBJECT_THEME } from './lib/theme.js'
@@ -302,6 +302,50 @@ export default function App() {
     handleSelectStudent(student)
   }, [auth?.user?.id, auth?.students, auth?.profile?.is_family, auth?.user?.user_metadata?.is_family, activeStudent?.id])
 
+  // 오답노트를 서버(Supabase)에서 불러와 기기 간에 같은 목록을 유지합니다.
+  // 이 기기에만 남아 있던 예전 오답은 계정·자녀별로 한 번만 서버로 올립니다.
+  useEffect(() => {
+    if (!auth?.access_token || !auth?.user?.id || !activeStudent?.id) return undefined
+    const accessToken = auth.access_token
+    const userId = auth.user.id
+    const studentId = activeStudent.id
+    const storageId = `${userId}:${studentId}`
+    const migratedKey = `study:notes-migrated:${storageId}`
+    let alive = true
+    const syncNotes = async () => {
+      const localNotes = loadUser(KEYS.notes, storageId, [])
+      let migrated = false
+      try { migrated = window.localStorage.getItem(migratedKey) === '1' } catch { /* 저장소 제한 환경 */ }
+      let serverNotes
+      try {
+        serverNotes = await fetchStudentWrongNotes(accessToken, studentId)
+      } catch (error) {
+        // 서버를 부르지 못하면 지금 화면의 오답을 그대로 둡니다.
+        return
+      }
+      if (!alive) return
+      let nextNotes = serverNotes
+      if (!migrated) {
+        const serverKeys = new Set(serverNotes.map((note) => note.key))
+        const onlyLocal = (Array.isArray(localNotes) ? localNotes : [])
+          .filter((note) => note?.key && note?.q?.q && !serverKeys.has(note.key))
+        if (onlyLocal.length) {
+          try {
+            await saveStudentWrongNotes(accessToken, studentId, onlyLocal)
+            // 서버가 저장한 순서와 맞추기 위해 이 기기 목록을 그대로 보여 줍니다.
+            nextNotes = [...onlyLocal, ...serverNotes]
+          } catch (error) { /* 다음 진입에서 다시 시도합니다. */ }
+        }
+        try { window.localStorage.setItem(migratedKey, '1') } catch { /* 저장소 제한 환경 */ }
+      }
+      if (!alive) return
+      setNotes(nextNotes)
+      saveUser(KEYS.notes, storageId, nextNotes)
+    }
+    void syncNotes()
+    return () => { alive = false }
+  }, [auth?.access_token, auth?.user?.id, activeStudent?.id])
+
   // 모바일 브라우저의 백그라운드 타이머 정지에 대비해 마지막 활동 시각을 저장하고 복귀 시 다시 확인합니다.
   useEffect(() => {
     if (!auth?.access_token) return undefined
@@ -588,7 +632,19 @@ export default function App() {
       saveUser(KEYS.notes, activeStorageId, n)
       return n
     })
-  const delNote = (key) => updateNotes((p) => p.filter((x) => x.key !== key))
+  // 오답노트는 서버(student_wrong_notes)가 원본입니다. 화면을 먼저 바꾸고 서버에 반영합니다.
+  const pushNoteToServer = (note) => {
+    if (!auth?.access_token || !activeStudent?.id || !note?.key || !note?.q?.q) return
+    saveStudentWrongNotes(auth.access_token, activeStudent.id, [note]).catch(() => {})
+  }
+  const removeNoteFromServer = (key) => {
+    if (!auth?.access_token || !activeStudent?.id || !key) return
+    deleteStudentWrongNote(auth.access_token, activeStudent.id, key).catch(() => {})
+  }
+  const delNote = (key) => {
+    updateNotes((p) => p.filter((x) => x.key !== key))
+    removeNoteFromServer(key)
+  }
   const submit = async (v) => {
     const q = run.qs[run.i]
     if (run.serverBacked) {
@@ -670,14 +726,19 @@ export default function App() {
     const ok = isRight(q, v)
     const ctx = q._ctx || { subj, g: grade, s: sem, ed }
     const key = `${ctx.subj}|${ctx.g}|${ctx.s}|${ctx.ed ? ctx.ed + '|' : ''}${q.q}`
+    const note = { key, ...ctx, unit: q.unit, at: Date.now(), q: { t: q.t, q: q.q, o: q.o, a: q.a, e: q.e } }
     if (!run.previewOnly) {
+      const alreadyNoted = notes.some((item) => item.key === key)
       const nextNotes = ok
         ? notes.filter((item) => item.key !== key)
-        : notes.some((item) => item.key === key)
+        : alreadyNoted
           ? notes
-          : [{ key, ...ctx, unit: q.unit, at: Date.now(), q: { t: q.t, q: q.q, o: q.o, a: q.a, e: q.e } }, ...notes].slice(0, 300)
+          : [note, ...notes].slice(0, 300)
       setNotes(nextNotes)
       saveUser(KEYS.notes, activeStorageId, nextNotes)
+      // 서버를 거치지 않는 문제(오답노트 복습·미리보기 제외)도 DB에 반영합니다.
+      if (ok) removeNoteFromServer(key)
+      else if (!alreadyNoted) pushNoteToServer(note)
     }
     setRun({
       ...run,

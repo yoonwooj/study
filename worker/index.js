@@ -2,7 +2,7 @@ const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 const CORS_HEADERS = {
   "access-control-allow-origin": "*",
   "access-control-allow-headers": "authorization, content-type",
-  "access-control-allow-methods": "POST, OPTIONS",
+  "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
 };
 
 function json(data, status = 200) {
@@ -71,6 +71,50 @@ async function getOwnedStudent(body, user, env) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(studentId)) return null;
   const rows = await supabase(env, `student_profiles?select=id,display_name,school_name,grade,is_primary&id=eq.${studentId}&guardian_user_id=eq.${user.id}&limit=1`);
   return rows?.[0] || null;
+}
+
+// 오답노트 키는 브라우저(localStorage)와 같은 규칙을 씁니다: 과목|학년|학기|(판본|)문제
+function wrongNoteKey({ subj, g, s, ed, question }) {
+  return `${subj}|${g}|${s}|${ed ? ed + "|" : ""}${question}`;
+}
+function wrongNoteRow(ctx, question) {
+  return {
+    subject: ctx.subj || null,
+    grade: Number(ctx.g) || null,
+    semester: ctx.s == null || ctx.s === "" ? null : Number(ctx.s),
+    edition: ctx.ed || null,
+    unit: question.unit || null,
+    question: {
+      t: question.t,
+      q: question.q,
+      ...(question.o ? { o: question.o } : {}),
+      a: question.a,
+      e: question.e || "",
+    },
+  };
+}
+// 채점 결과를 오답노트에 반영합니다. 틀리면 upsert, 맞히면 삭제.
+// 오답노트 저장 실패가 이미 저장된 답안 응답을 막지 않도록 호출부에서 감쌉니다.
+async function syncWrongNoteFromAnswer(env, userId, studentId, ctx, question, isCorrect) {
+  if (!ctx?.subj || question?.q == null) return;
+  const key = wrongNoteKey({ subj: ctx.subj, g: ctx.g, s: ctx.s, ed: ctx.ed, question: question.q });
+  if (isCorrect) {
+    await supabase(env,
+      `student_wrong_notes?user_id=eq.${userId}&student_id=eq.${studentId}&note_key=eq.${encodeURIComponent(key)}`,
+      { method: "DELETE", headers: { Prefer: "return=minimal" } });
+    return;
+  }
+  await supabase(env, "student_wrong_notes?on_conflict=user_id,student_id,note_key", {
+    method: "POST",
+    headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+    body: JSON.stringify({
+      user_id: userId,
+      student_id: studentId,
+      note_key: key,
+      ...wrongNoteRow(ctx, question),
+      updated_at: new Date().toISOString(),
+    }),
+  });
 }
 
 async function getStudentCatalog(body, user, env) {
@@ -533,6 +577,23 @@ async function submitAnswer(body, user, env) {
   }
 
   const q = result.question;
+  // 세션에 저장된 문제의 _ctx(과목·학년·학기)로 오답노트를 서버에서 자동 동기화합니다.
+  // _ctx가 없는 예전 세션은 세션 행에서 과목 정보를 보완합니다.
+  try {
+    let ctx = q?._ctx || null;
+    if (!ctx?.subj) {
+      const sessionRows = await supabase(env,
+        `student_quiz_sessions?select=subject,grade,semester&id=eq.${sessionId}&user_id=eq.${user.id}&student_id=eq.${student.id}&limit=1`);
+      const sessionRow = sessionRows?.[0];
+      if (sessionRow) {
+        const subj = ({ "국어": "kor", "수학": "math", "통합": "mor", "바른생활": "mor", "도덕": "mor", "사회": "soc", "과학": "sci" })[sessionRow.subject] || "kor";
+        ctx = { subj, g: sessionRow.grade, s: sessionRow.semester };
+      }
+    }
+    await syncWrongNoteFromAnswer(env, user.id, student.id, ctx, q, Boolean(result.is_correct));
+  } catch (error) {
+    console.error("Wrong-note sync failed:", error);
+  }
   return json({
     is_correct: Boolean(result.is_correct),
     correct_answer_value: q.a,
@@ -781,6 +842,88 @@ async function testQuestionStorage(env) {
   };
 }
 
+function wrongNoteForClient(row) {
+  return {
+    key: row.note_key,
+    subj: row.subject,
+    g: row.grade,
+    s: row.semester,
+    ...(row.edition ? { ed: row.edition } : {}),
+    unit: row.unit || "",
+    at: row.created_at ? Date.parse(row.created_at) : Date.now(),
+    q: row.question || {},
+  };
+}
+
+async function listWrongNotes(student, user, env) {
+  const rows = await supabase(env,
+    `student_wrong_notes?select=note_key,subject,grade,semester,edition,unit,question,created_at&user_id=eq.${user.id}&student_id=eq.${student.id}&order=created_at.desc&limit=300`);
+  return json({ notes: (rows || []).map(wrongNoteForClient) });
+}
+
+async function saveWrongNotes(body, student, user, env) {
+  const incoming = Array.isArray(body.notes) ? body.notes : body.note ? [body.note] : [];
+  const rows = [];
+  for (const note of incoming) {
+    const key = String(note?.key || "").trim();
+    const question = note?.q;
+    if (!key || !question || typeof question.q !== "string" || !question.q.trim()) continue;
+    rows.push({
+      user_id: user.id,
+      student_id: student.id,
+      note_key: key,
+      ...wrongNoteRow({ subj: note.subj, g: note.g, s: note.s, ed: note.ed }, question),
+      created_at: Number(note.at) > 0 ? new Date(Number(note.at)).toISOString() : new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+  }
+  if (!rows.length) return json({ ok: true, saved: 0 });
+  await supabase(env, "student_wrong_notes?on_conflict=user_id,student_id,note_key", {
+    method: "POST",
+    headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+    body: JSON.stringify(rows.slice(0, 300)),
+  });
+  return json({ ok: true, saved: Math.min(rows.length, 300) });
+}
+
+async function removeWrongNote(body, url, student, user, env) {
+  const keys = [
+    ...(Array.isArray(body.keys) ? body.keys : []),
+    ...(body.note_key ? [body.note_key] : []),
+    ...(url.searchParams.get("note_key") ? [url.searchParams.get("note_key")] : []),
+  ].map((key) => String(key || "").trim()).filter(Boolean);
+  const unique = [...new Set(keys)].slice(0, 50);
+  if (!unique.length) return json({ error: "삭제할 오답을 지정해 주세요." }, 400);
+  const filter = unique.map((key) => encodeURIComponent(key)).join(",");
+  await supabase(env,
+    `student_wrong_notes?user_id=eq.${user.id}&student_id=eq.${student.id}&note_key=in.(${filter})`,
+    { method: "DELETE", headers: { Prefer: "return=minimal" } });
+  return json({ ok: true, deleted: unique.length });
+}
+
+async function handleWrongNotes(request, env) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
+  try { envCheck(env); } catch (error) { return json({ error: error.message }, 500); }
+  const user = await authenticate(request, env);
+  if (!user?.id) return json({ error: "로그인이 필요합니다." }, 401);
+  const url = new URL(request.url);
+  let body = {};
+  if (request.method !== "GET") {
+    try { body = await request.json(); } catch { body = {}; }
+  }
+  const studentId = request.method === "GET" ? url.searchParams.get("student_id") : body.student_id;
+  const student = await getOwnedStudent({ student_id: studentId }, user, env);
+  if (!student) return json({ error: "학습할 자녀를 선택해 주세요." }, 403);
+  try {
+    if (request.method === "GET") return await listWrongNotes(student, user, env);
+    if (request.method === "POST") return await saveWrongNotes(body, student, user, env);
+    if (request.method === "DELETE") return await removeWrongNote(body, url, student, user, env);
+    return json({ error: "지원하지 않는 요청입니다." }, 405);
+  } catch (error) {
+    return json({ error: error.message || "오답노트 요청을 처리하지 못했습니다." }, 500);
+  }
+}
+
 async function handleRecoveryLookup(request, env) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
   if (request.method !== "POST") return json({ error: "POST 요청만 허용됩니다." }, 405);
@@ -878,6 +1021,7 @@ export default {
     if (url.pathname.startsWith("/audio/")) return handleAudio(request, env);
     if (url.pathname === "/api/find-id") return handleRecoveryLookup(request, env);
     if (url.pathname === "/api/student-daily-quiz") return handleApi(request, env);
+    if (url.pathname === "/api/student/wrong-notes") return handleWrongNotes(request, env);
     if (url.pathname === "/api/admin/test-save") {
       if (request.method !== "POST") return json({ error: "POST 요청만 허용됩니다." }, 405);
       const expected = env.ADMIN_TEST_TOKEN;
@@ -886,7 +1030,7 @@ export default {
       try { return json(await testQuestionStorage(env)); }
       catch (error) { return json({ status: "failed", error: error.message || String(error) }, 500); }
     }
-    if (url.pathname === "/api/health") return json({ status: "ok", service: "study-worker", build: "2026-12-09-session-recovery-v2" });
+    if (url.pathname === "/api/health") return json({ status: "ok", service: "study-worker", build: "2026-12-12-wrong-notes-db-v1" });
     if (url.pathname === "/api/env-check" && request.method === "GET") {
       return json({
         worker: "study",

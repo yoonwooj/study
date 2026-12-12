@@ -79,6 +79,46 @@ export async function discardStudentDailyQuizSession(accessToken, { sessionId, s
   })
 }
 
+// 오답노트는 Supabase student_wrong_notes에 저장해 기기 간에 같은 목록을 봅니다.
+async function wrongNotesRequest(accessToken, path, { method = 'GET', body } = {}) {
+  config()
+  const response = await fetch(path, {
+    method,
+    headers: {
+      apikey: SUPABASE_KEY,
+      Authorization: `Bearer ${accessToken}`,
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  })
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    const error = new Error(data.error || '오답노트를 동기화하지 못했습니다.')
+    error.status = response.status
+    throw error
+  }
+  return data
+}
+
+export async function fetchStudentWrongNotes(accessToken, studentId) {
+  const data = await wrongNotesRequest(accessToken, `/api/student/wrong-notes?student_id=${encodeURIComponent(studentId)}`)
+  return Array.isArray(data.notes) ? data.notes : []
+}
+
+export async function saveStudentWrongNotes(accessToken, studentId, notes) {
+  return wrongNotesRequest(accessToken, '/api/student/wrong-notes', {
+    method: 'POST',
+    body: { student_id: studentId, notes },
+  })
+}
+
+export async function deleteStudentWrongNote(accessToken, studentId, noteKey) {
+  return wrongNotesRequest(accessToken, '/api/student/wrong-notes', {
+    method: 'DELETE',
+    body: { student_id: studentId, note_key: noteKey },
+  })
+}
+
  
 // Supabase에 저장된 한자 사전(공개 읽기 전용)을 불러옵니다.
 export async function fetchHanjaDictionary() {
