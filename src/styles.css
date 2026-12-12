@@ -564,11 +564,11 @@ h1,h2,h3,p{margin:0}
 
 /* ── 탭바 활성 탭 전용 고정 컬러(과목 테마와 무관하게 동일 유지) ── */
 :root {
-  --tab-active: #2f6df6;
+  --tab-active: #191F28;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --tab-active: #6ea0ff;
+    --tab-active: #F2F4F6;
   }
 }
 
