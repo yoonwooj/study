@@ -853,11 +853,12 @@ async function handleAudio(request, env) {
     const match = /^bytes=(\d*)-(\d*)/i.exec(rangeHeader.trim());
     const rawStart = match ? match[1] : "";
     const rawEnd = match ? match[2] : "";
-    // "bytes=-500" is a suffix range: the last 500 bytes.
+    // "bytes=-500" is a suffix range: the last 500 bytes, so it also ends at total - 1.
+    const suffixRange = rawStart === "" && rawEnd !== "";
     let start = rawStart === ""
-      ? (rawEnd === "" ? NaN : Math.max(0, total - Number(rawEnd)))
+      ? (suffixRange ? Math.max(0, total - Number(rawEnd)) : NaN)
       : Number(rawStart);
-    let end = rawEnd === "" ? total - 1 : Number(rawEnd);
+    let end = suffixRange || rawEnd === "" ? total - 1 : Number(rawEnd);
     end = Math.min(end, total - 1);
     if (!match || Number.isNaN(start) || start >= total || start > end) {
       headers.set("content-range", `bytes */${total}`);
