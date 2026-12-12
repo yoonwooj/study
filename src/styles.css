@@ -986,6 +986,7 @@ textarea:focus-visible){
   color:var(--ink);font-family:inherit;font-size:1rem;font-weight:400;line-height:normal;
 }
 .learning-range-dialog>.btn{min-height:48px;margin-top:2px}
+.learning-range-dialog>.learning-range-skip{min-height:44px;margin-top:-9px;font-size:.9rem;font-weight:700}
 @media(max-width:480px){
   .learning-range-backdrop{align-items:center;justify-items:center;padding:10px}
   .learning-range-dialog{max-height:88dvh;padding:20px 16px;border-radius:20px}

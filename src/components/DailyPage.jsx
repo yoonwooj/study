@@ -79,11 +79,13 @@ export default function DailyPage({
         })
         setRangeConfigs(nextConfigs)
         setLockedSubjects(nextLocked)
-        const hasUnconfiguredSubject = gradeSubjects.some((subjName) =>
-          !nextConfigs[subjName]?.unitId || !nextConfigs[subjName]?.topic
-        )
-        // 학생의 첫 학습 진입 시 학습 범위가 하나라도 비어 있으면 선택 창을 먼저 엽니다.
-        setShowRangePicker(hasUnconfiguredSubject)
+        const configuredCount = gradeSubjects.filter((subjName) =>
+          Boolean(nextConfigs[subjName]?.unitId && nextConfigs[subjName]?.topic)
+        ).length
+        // 학습 범위가 한 과목도 없는 학생에게만 선택 창을 자동으로 엽니다.
+        // 이미 한 과목 이상 설정해 둔 학생이 '다른 과목은 다음에 선택하기'로 닫으면
+        // 새로고침·재로그인 때마다 다시 강제로 뜨지 않습니다.
+        setShowRangePicker(configuredCount === 0)
       })
       .catch((error) => { if (alive) setRangeError(error.message || '저장된 학습 범위를 불러오지 못했습니다.') })
       .finally(() => { if (alive) setRangeLoading(false) })
@@ -200,8 +202,26 @@ export default function DailyPage({
   const missingSubjects = gradeSubjects.filter((subjName) => !configuredSubjects.includes(subjName))
 
   const handleCloseRangePicker = () => {
+    // 범위를 아직 불러오는 중이면 확인할 수 없으므로 닫기를 막지 않습니다.
+    if (rangeLoading) {
+      setShowRangePicker(false)
+      return
+    }
+    // 한 과목도 설정하지 않았을 때만 닫기를 막습니다.
+    if (configuredSubjects.length === 0) {
+      window.alert('최소 1개 과목의 학습 범위를 설정해 주세요.')
+      return
+    }
     if (missingSubjects.length > 0) {
-      window.alert('아직 학습 범위를 저장하지 않은 과목이 있습니다. ' + missingSubjects.join(', ') + ' 과목을 설정해 주세요.')
+      const goNext = window.confirm(`아직 설정하지 않은 과목(${missingSubjects.join(', ')})이 있습니다.\n다른 과목은 다음에 선택하시겠습니까?`)
+      if (!goNext) {
+        // 설정된 과목을 보고 있었다면 아직 설정하지 않은 과목으로 이동해 이어서 고르게 합니다.
+        if (!missingSubjects.includes(activeSubject)) handleSelectSubject(missingSubjects[0])
+        return
+      }
+      setShowRangePicker(false)
+      // 지금 과목이 미설정이면 설정된 첫 과목으로 바꿔 바로 문제를 풀 수 있게 합니다.
+      if (!configuredSubjects.includes(activeSubject)) handleSelectSubject(configuredSubjects[0])
       return
     }
     setShowRangePicker(false)
@@ -346,6 +366,11 @@ export default function DailyPage({
                 >
                   {rangeSaving ? '저장 중…' : lockedSubjects.includes(activeSubject) ? '이번 주 설정 완료' : activeSubject + ' 설정 완료'}
                 </button>
+                {configuredSubjects.length > 0 && missingSubjects.length > 0 && (
+                  <button type="button" className="btn ghost block learning-range-skip" onClick={handleCloseRangePicker}>
+                    다른 과목은 다음에 선택하기
+                  </button>
+                )}
               </section>
             </div>
           )}
@@ -367,6 +392,12 @@ export default function DailyPage({
             className="btn block"
             disabled={loading || catalogLoading}
             onClick={() => {
+              const activeConfigured = Boolean(rangeConfigs[activeSubject]?.unitId && rangeConfigs[activeSubject]?.topic)
+              if (!activeConfigured) {
+                // 아직 이 과목의 학습 범위가 없으면 안내만 하지 않고 선택 창을 바로 엽니다.
+                setShowRangePicker(true)
+                return
+              }
               if (!selectedUnitId || !selectedTopic) {
                 window.alert('메뉴에서 단원·장 선택을 먼저 완료해 주세요.')
                 return
