@@ -831,9 +831,50 @@ async function handleApi(request, env) {
   }
 }
 
+// Cloudflare's static asset layer answers a ranged request with 200 and the whole
+// file, which makes iOS Safari abandon MP3 playback. Read the whole file and answer
+// Range requests here so Safari gets a real 206 Partial Content.
+async function handleAudio(request, env) {
+  const url = new URL(request.url);
+  const assetRes = await env.ASSETS.fetch(new Request(url.toString(), { method: "GET" }));
+  if (!assetRes.ok) return assetRes;
+  const buf = await assetRes.arrayBuffer();
+  const total = buf.byteLength;
+  const headers = new Headers({
+    "content-type": assetRes.headers.get("content-type") || "audio/mpeg",
+    "accept-ranges": "bytes",
+    "cache-control": "public, max-age=86400",
+  });
+  const etag = assetRes.headers.get("etag");
+  if (etag) headers.set("etag", etag);
+  const bodyFor = (body) => (request.method === "HEAD" ? null : body);
+  const rangeHeader = request.headers.get("range");
+  if (rangeHeader) {
+    const match = /^bytes=(\d*)-(\d*)/i.exec(rangeHeader.trim());
+    const rawStart = match ? match[1] : "";
+    const rawEnd = match ? match[2] : "";
+    // "bytes=-500" is a suffix range: the last 500 bytes.
+    let start = rawStart === ""
+      ? (rawEnd === "" ? NaN : Math.max(0, total - Number(rawEnd)))
+      : Number(rawStart);
+    let end = rawEnd === "" ? total - 1 : Number(rawEnd);
+    end = Math.min(end, total - 1);
+    if (!match || Number.isNaN(start) || start >= total || start > end) {
+      headers.set("content-range", `bytes */${total}`);
+      return new Response(null, { status: 416, headers });
+    }
+    headers.set("content-range", `bytes ${start}-${end}/${total}`);
+    headers.set("content-length", String(end - start + 1));
+    return new Response(bodyFor(buf.slice(start, end + 1)), { status: 206, headers });
+  }
+  headers.set("content-length", String(total));
+  return new Response(bodyFor(buf), { status: 200, headers });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/audio/")) return handleAudio(request, env);
     if (url.pathname === "/api/find-id") return handleRecoveryLookup(request, env);
     if (url.pathname === "/api/student-daily-quiz") return handleApi(request, env);
     if (url.pathname === "/api/admin/test-save") {
