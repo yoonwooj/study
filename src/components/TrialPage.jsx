@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { signUp, checkLoginId, checkTrialEligibility, recordTrialApplication } from '../lib/auth.js'
 import SchoolPicker from './SchoolPicker.jsx'
 import KakaoLoginButton from './KakaoLoginButton.jsx'
+import { GuardianConsentText } from './LegalContent.jsx'
 
 export default function TrialPage({ onLogin }) {
   const [loginId,setLoginId]=useState('')
@@ -87,7 +88,7 @@ export default function TrialPage({ onLogin }) {
           <div className="field signup-grid-full"><SchoolPicker value={school} onChange={setSchool}/></div>
         </div>
         <p className="signup-note">이메일과 휴대폰 번호는 기존 체험 이력 확인에 사용됩니다. 이미 체험 이력이 확인되면 신청이 제한됩니다.</p>
-        <label className="signup-consent"><input type="checkbox" checked={agreed} onChange={e=>setAgreed(e.target.checked)}/><span><strong>(필수)</strong> 14일 무료 체험 제공, 계정 관리 및 학습 서비스 제공을 위한 보호자 이메일·휴대폰 번호와 자녀 정보의 수집·이용에 동의합니다. 체험 중복 방지를 위한 이력은 안전하게 암호화·해시 처리하여 보관합니다.</span></label>
+        <label className="signup-consent"><input type="checkbox" checked={agreed} onChange={e=>setAgreed(e.target.checked)}/><span><GuardianConsentText mode="trial" /></span></label>
         {error&&<p className="err" role="alert">{error}</p>}
         <button className="btn block signup-submit" type="submit" disabled={!email||!loginIdChecked||!phone||!studentName.trim()||!school?.school_name||password.length<8||password!==passwordConfirm||!agreed||loading}>{loading?'신청 처리 중…':'14일 무료 체험 신청하기'}</button>
         <p className="signup-trial-caption">체험은 보호자 이메일 또는 휴대폰 번호 기준 최초 1회만 제공됩니다. 14일 후 자동 결제되지 않습니다.</p>

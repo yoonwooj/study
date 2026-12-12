@@ -30,6 +30,7 @@ import PasswordResetRequestPage from './components/PasswordResetRequestPage.jsx'
 import StudentPicker from './components/StudentPicker.jsx'
 import OAuthCallbackPage from './components/OAuthCallbackPage.jsx'
 import SignupCompletePage from './components/SignupCompletePage.jsx'
+import LegalPage from './components/LegalPage.jsx'
 
 const SHOW_NOTICE = false // 안내 팝업 임시 비활성화 (다시 켜려면 true)
 const today = () => new Date().toDateString()
@@ -827,6 +828,9 @@ export default function App() {
 
   // 관리자 페이지는 학생용 임시 로그인과 분리해 Supabase Auth로 인증합니다.
   const currentPath = window.location.pathname.replace(/\/+$/, '') || '/'
+  // 약관·개인정보 처리방침은 로그인 여부와 관계없이 열리는 공개 문서입니다(뒤로가기·닫기 지원).
+  if (currentPath === '/terms') return <LegalPage doc="terms" />
+  if (currentPath === '/privacy') return <LegalPage doc="privacy" />
   // 로그인 전에는 /login에서 아이디·비밀번호를 표시하고, 인증 성공 후에는 학습 화면으로 진입합니다.
   if (currentPath === '/login' && !auth) return <LoginPage onLogin={handleLogin} notice={loginNotice} />
   if (currentPath === '/admin') return <AdminPage />

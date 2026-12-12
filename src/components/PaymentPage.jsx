@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { completeTrialSetup } from '../lib/auth.js'
+import { GuardianConsentText, LegalLinks } from './LegalContent.jsx'
 
 const GRADES = [1, 2, 3, 4, 5, 6]
 
@@ -77,6 +78,10 @@ export default function PaymentPage({ auth, onComplete, mode }) {
               <article className="payment-plan"><strong>12개월 이용권</strong><span>장기 학습을 위한 선택</span></article>
             </div>
             <p className="signup-note">현재 결제 대행사(PG)와 이용권 가격이 확정되지 않아 실제 결제는 아직 진행하지 않습니다. 결제 기능 연결 후 이 화면에서 결제할 수 있습니다.</p>
+            <div className="legal-payment-notice">
+              <p>유료 이용권은 결제일로부터 7일 이내에 이용하지 않은 경우 전액 환불되며, 이용 시작 후 해지 시에는 남은 기간을 일할 계산해 환불합니다. 자동 결제(정기결제)는 없습니다.</p>
+              <LegalLinks />
+            </div>
             <button className="btn block" type="button" disabled>결제 기능 준비 중</button>
             <a className="login-help-links payment-back" href="/">학습 화면으로 돌아가기</a>
           </section>
@@ -107,7 +112,7 @@ export default function PaymentPage({ auth, onComplete, mode }) {
             </div>
             <label className="signup-consent">
               <input type="checkbox" checked={agreed} onChange={(e) => { setAgreed(e.target.checked); setError('') }} />
-              <span><strong>(필수)</strong> 보호자 휴대폰 번호 및 자녀 정보를 무료 체험 발급, 계정 관리, 학습 제공을 위해 수집·이용하는 데 동의합니다. 휴대폰 번호는 해시 또는 암호화 처리하며, 무료 체험 중복 방지를 위한 이력은 탈퇴 후에도 서비스 운영 기간 동안 보관됩니다.</span>
+              <span><GuardianConsentText mode="trial" /></span>
             </label>
             {error && <p className="err" role="alert">{error}</p>}
             <button className="btn block signup-submit" type="submit" disabled={!phone || !studentName.trim() || !schoolName.trim() || !agreed || loading}>

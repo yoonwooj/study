@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { signUp, checkLoginId } from '../lib/auth.js'
 import SchoolPicker from './SchoolPicker.jsx'
 import KakaoLoginButton from './KakaoLoginButton.jsx'
+import { GuardianConsentText } from './LegalContent.jsx'
 
 const SIGNUP_DRAFT_KEY = 'study.signup-draft'
 
@@ -204,8 +205,9 @@ export default function SignupPage({ onLogin }) {
 
           <label className="signup-consent">
             <input type="checkbox" checked={agreed} onChange={(e) => { setAgreed(e.target.checked); setError('') }} />
-            <span><strong>(필수)</strong> 회원가입 및 서비스 제공을 위한 보호자 이메일·휴대폰 번호와 자녀 이름·학교·학년의 수집·이용, 서비스 이용약관 및 개인정보 처리방침에 동의합니다. 무료 체험은 상단의 2주 체험 메뉴에서 별도로 신청할 수 있습니다.</span>
+            <span><GuardianConsentText mode="signup" /></span>
           </label>
+          <p className="signup-note">이미 체험 이력이 있는 이메일·휴대폰 번호는 신청이 제한됩니다. 무료 체험은 상단의 2주 체험 메뉴에서 별도로 신청할 수 있습니다.</p>
           {error && <p className="err" role="alert">{error}</p>}
           <button className="btn block signup-submit" type="submit" disabled={submitDisabled}>
             {loading ? '가입 처리 중…' : '회원가입'}

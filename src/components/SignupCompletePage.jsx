@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { checkLoginId, reserveLoginId, completeTrialSetup, refreshGuardianProfiles, saveKakaoGuardianCredentials, saveKakaoGuardianProfile } from '../lib/auth.js'
 import SchoolPicker from './SchoolPicker.jsx'
+import { GuardianConsentText } from './LegalContent.jsx'
 
 const GRADES = [1, 2, 3, 4, 5, 6]
 
@@ -157,7 +158,7 @@ export default function SignupCompletePage({ auth, onComplete, onSwitchAccount, 
 
           <label className="signup-consent">
             <input type="checkbox" checked={agreed} onChange={(e) => { setAgreed(e.target.checked); setError('') }} />
-            <span><strong>(필수)</strong> 회원가입 및 학습 서비스 제공을 위한 보호자 이메일·휴대폰 번호와 자녀 이름·학교·학년의 수집·이용, 서비스 이용약관 및 개인정보 처리방침에 동의합니다.</span>
+            <span><GuardianConsentText mode={mode === 'trial' ? 'trial' : 'signup'} /></span>
           </label>
 
           {error && <p className="err" role="alert">{error}</p>}
