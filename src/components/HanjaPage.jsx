@@ -51,7 +51,7 @@ export default function HanjaPage() {
 
   return (
     <main className="page">
-      <section className="hero"><small>{todayLabel()}</small><b>오늘의 한자</b></section>
+      <section className="hero hanja-hero"><small>{todayLabel()}</small><b>오늘의 한자</b><p>매일 한 글자씩, 어휘력과 문해력이 자라요.</p></section>
       <section className="card center">
         <div className="hanja" aria-label={`${h.hun} ${h.eum}`}>{h.c}</div>
         <p className="hun">{h.hun} {h.eum}</p>
