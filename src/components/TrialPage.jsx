@@ -66,7 +66,7 @@ export default function TrialPage({ onLogin }) {
         <p className="sub"><strong>{email}</strong> 주소로 인증 메일을 보냈어요. 이메일 인증을 마친 뒤 로그인하면 체험 등록을 이어갈 수 있습니다.</p>
         <a className="btn block signup-link" href="/login">로그인 화면으로 이동</a>
       </section> : <form className="card signup-card" onSubmit={submit}>
-        <KakaoLoginButton intent="trial" label="카카오로 3초 만에 체험 시작하기" hint="카카오 계정으로 시작하면 14일 무료 체험도 바로 등록할 수 있어요." />
+        <KakaoLoginButton intent="trial" label="카카오로 시작하기" hint="카카오 계정으로 시작하면 14일 무료 체험도 바로 등록할 수 있어요." />
         <div className="oauth-divider signup-grid-full" role="separator" aria-label="이메일로 신청"><span>또는 이메일로 직접 신청</span></div>
         <div className="signup-section-title signup-grid-full"><span>01</span><div><strong>보호자 계정 정보</strong><small>체험 신청 후 로그인할 때 사용할 정보입니다.</small></div></div>
         <div className="signup-form-grid">

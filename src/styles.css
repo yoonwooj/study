@@ -1072,7 +1072,7 @@ textarea:focus-visible){
 /* ── 카카오 로그인 ── */
 .kakao-login-wrap{display:grid;gap:6px;width:100%}
 .signup-card>.kakao-login-wrap,.login-form .kakao-login-wrap{grid-column:1/-1}
-.kakao-login{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:50px;padding:0 16px;border:1px solid #e3c700;border-radius:14px;background:#FEE500;color:#191600;font:inherit;font-size:.95rem;font-weight:800;cursor:pointer;transition:background .15s ease,transform .1s ease}
+.kakao-login{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:50px;padding:0 16px;border:1px solid #e3c700;border-radius:14px;background:#FEE500;color:#191600;font:inherit;font-size:.95rem;font-weight:400;cursor:pointer;transition:background .15s ease,transform .1s ease}
 .kakao-login:hover:not(:disabled){background:#f6dd00}
 .kakao-login:active:not(:disabled){transform:scale(.99)}
 .kakao-login:disabled{opacity:.65;cursor:progress}
