@@ -1106,7 +1106,7 @@ textarea:focus-visible){
 /* ── 약관·개인정보 처리방침 ─────────────────────────────── */
 .legal-inline-links{display:inline-flex;flex-wrap:wrap;gap:4px 8px;margin-left:2px}
 .legal-inline-link{padding:1px 0;background:none;border:0;font:inherit;font-size:.78rem;font-weight:700;color:var(--pri-text,var(--pri));text-decoration:underline;text-underline-offset:2px;line-height:1.5}
-.signup-consent .legal-inline-link{color:#13a66b}
+.signup-consent .legal-inline-link,.legal-payment-notice .legal-inline-link{color:#13a66b}
 .legal-inline-link:hover{opacity:.75}
 .legal-payment-notice{display:grid;gap:6px;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);font-size:.78rem;line-height:1.6;color:var(--sub)}
 .legal-payment-notice p{margin:0}
