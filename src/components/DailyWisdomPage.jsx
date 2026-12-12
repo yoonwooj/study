@@ -4,6 +4,15 @@ import { fetchDailyWisdom } from '../lib/supabase.js'
 import { shuffle } from '../lib/quiz.js'
 
 const FAVORITES_KEY = 'kidsquiz:english-quote-favorites'
+const FAVORITE_LIMIT = 20
+
+function normalizeWord(value) {
+  return String(value || '')
+    .replace(/[\u2018\u2019]/g, "'")
+    .toLowerCase()
+    .replace(/[^a-z'-]/g, '')
+    .replace(/^['-]+|['-]+$/g, '')
+}
 
 function readFavorites() {
   try {
@@ -33,6 +42,8 @@ export default function DailyWisdomPage({ grade = 1 }) {
   const [recordingError, setRecordingError] = useState('')
   const repeatRef = useRef(false)
   const currentTextRef = useRef('')
+  const audioRef = useRef(null)
+  const [favoriteLimitOpen, setFavoriteLimitOpen] = useState(false)
   const recorderRef = useRef(null)
   const streamRef = useRef(null)
   const chunksRef = useRef([])
@@ -66,6 +77,10 @@ export default function DailyWisdomPage({ grade = 1 }) {
   useEffect(() => {
     currentTextRef.current = quoteText
     if ('speechSynthesis' in window) window.speechSynthesis.cancel()
+    if (audioRef.current) {
+      audioRef.current.pause()
+      audioRef.current = null
+    }
     setSpeaking(false)
     setSelectedWords([])
     setPuzzleChecked(false)
@@ -81,6 +96,17 @@ export default function DailyWisdomPage({ grade = 1 }) {
   }, [quoteKey])
 
   useEffect(() => {
+    if (audioRef.current) audioRef.current.playbackRate = speechRate
+  }, [speechRate])
+
+  useEffect(() => () => {
+    if (audioRef.current) {
+      audioRef.current.pause()
+      audioRef.current = null
+    }
+  }, [])
+
+  useEffect(() => {
     try { localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites)) } catch { /* 저장 공간을 사용할 수 없는 경우에도 학습은 계속됩니다. */ }
   }, [favorites])
 
@@ -90,7 +116,7 @@ export default function DailyWisdomPage({ grade = 1 }) {
     if (recordedUrl) URL.revokeObjectURL(recordedUrl)
   }, [recordedUrl])
 
-  const speakText = (text, shouldRepeat = false) => {
+  const speakWithBrowser = (text, shouldRepeat = false) => {
     if (!text || !('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) return
     window.speechSynthesis.cancel()
     const utterance = new SpeechSynthesisUtterance(text)
@@ -118,28 +144,88 @@ export default function DailyWisdomPage({ grade = 1 }) {
     utterance.volume = 1
     utterance.onstart = () => setSpeaking(true)
     utterance.onend = () => {
-      if (shouldRepeat && repeatRef.current && currentTextRef.current === text) speakText(text, true)
+      if (shouldRepeat && repeatRef.current && currentTextRef.current === text) speakWithBrowser(text, true)
       else setSpeaking(false)
     }
     utterance.onerror = () => setSpeaking(false)
     window.speechSynthesis.speak(utterance)
   }
 
-  const speakWord = (word) => {
-    const cleanWord = word.replace(/[^A-Za-z'-]/g, '')
-    if (cleanWord) speakText(cleanWord)
+  // 뉴럴 TTS MP3를 먼저 재생하고, 파일을 불러오지 못할 때만 브라우저 음성으로 대신 읽습니다.
+  const playAudio = (url, { fallbackText = '', shouldRepeat = false } = {}) => {
+    stopSpeaking()
+    if (typeof Audio === 'undefined') {
+      if (fallbackText) speakWithBrowser(fallbackText, shouldRepeat)
+      return
+    }
+    const audio = new Audio(url)
+    audio.preload = 'auto'
+    audio.playbackRate = speechRate
+    audioRef.current = audio
+    audio.onplay = () => setSpeaking(true)
+    audio.onended = () => {
+      if (audioRef.current !== audio) return
+      if (shouldRepeat && repeatRef.current) {
+        audio.currentTime = 0
+        audio.play().catch(() => {
+          audioRef.current = null
+          setSpeaking(false)
+        })
+      } else {
+        setSpeaking(false)
+      }
+    }
+    audio.onerror = () => {
+      if (audioRef.current === audio) audioRef.current = null
+      setSpeaking(false)
+      if (fallbackText) speakWithBrowser(fallbackText, shouldRepeat)
+    }
+    audio.play().catch((error) => {
+      if (audioRef.current === audio) audioRef.current = null
+      setSpeaking(false)
+      if (fallbackText && error?.name !== 'AbortError') speakWithBrowser(fallbackText, shouldRepeat)
+    })
   }
-  const speakQuote = () => speakText(quoteText, true)
+
+  const speakWord = (word) => {
+    const normalized = normalizeWord(word)
+    if (!normalized) return
+    playAudio(`/audio/words/${encodeURIComponent(normalized)}.mp3`, { fallbackText: normalized })
+  }
+  const speakQuote = () => {
+    if (!item?.id) return
+    playAudio(`/audio/quotes/${item.id}.mp3`, { fallbackText: quoteText, shouldRepeat: true })
+  }
+  const playQuoteByContent = (text) => {
+    const target = String(text || '').trim()
+    const match = items.find((entry) => String(entry.content || '').trim() === target)
+    if (match?.id) playAudio(`/audio/quotes/${match.id}.mp3`, { fallbackText: target })
+    else speakWithBrowser(target)
+  }
   const stopSpeaking = () => {
+    const audio = audioRef.current
+    audioRef.current = null
+    if (audio) {
+      audio.onended = null
+      audio.onerror = null
+      audio.pause()
+      audio.currentTime = 0
+    }
     if ('speechSynthesis' in window) window.speechSynthesis.cancel()
     setSpeaking(false)
   }
 
   const toggleFavorite = () => {
     if (!item || !quoteText) return
-    setFavorites((previous) => isFavorite
-      ? previous.filter((entry) => entry.content !== quoteText)
-      : [{ content: quoteText, meaning: item.meaning || '', author: item.attribution || item.title || '', savedAt: new Date().toISOString() }, ...previous])
+    if (isFavorite) {
+      setFavorites((previous) => previous.filter((entry) => entry.content !== quoteText))
+      return
+    }
+    if (favorites.length >= FAVORITE_LIMIT) {
+      setFavoriteLimitOpen(true)
+      return
+    }
+    setFavorites((previous) => [{ content: quoteText, meaning: item.meaning || '', author: item.attribution || item.title || '', savedAt: new Date().toISOString() }, ...previous])
   }
 
   const addPuzzleWord = (word) => {
@@ -249,9 +335,9 @@ export default function DailyWisdomPage({ grade = 1 }) {
                 <p className="daily-wisdom-author">— {item.attribution || item.title}</p>
                 <div className="quote-audio" aria-label="영어 명언 듣기 기능">
                   <div className="quote-audio-actions">
-                    <button type="button" className="quote-audio-play" onClick={speakQuote} disabled={!speechSupported}><span aria-hidden="true">▶</span> {speaking ? '다시 듣기' : '영어 듣기'}</button>
-                    <button type="button" className="quote-audio-stop" onClick={stopSpeaking} disabled={!speechSupported}>정지</button>
-                    <button type="button" className={`quote-audio-repeat ${repeat ? 'active' : ''}`} onClick={() => setRepeat((value) => !value)} aria-pressed={repeat} disabled={!speechSupported}>↻ 반복 {repeat ? '켜짐' : '꺼짐'}</button>
+                    <button type="button" className="quote-audio-play" onClick={speakQuote} disabled={!quoteText}><span aria-hidden="true">▶</span> {speaking ? '다시 듣기' : '영어 듣기'}</button>
+                    <button type="button" className="quote-audio-stop" onClick={stopSpeaking}>정지</button>
+                    <button type="button" className={`quote-audio-repeat ${repeat ? 'active' : ''}`} onClick={() => setRepeat((value) => !value)} aria-pressed={repeat}>↻ 반복 {repeat ? '켜짐' : '꺼짐'}</button>
                   </div>
                   <label className="quote-audio-rate">
                     <span>재생 속도</span>
@@ -276,7 +362,7 @@ export default function DailyWisdomPage({ grade = 1 }) {
                     <p className="quote-audio-help">녹음은 이 기기에서만 재생되며 서버로 전송되지 않습니다. 마이크 권한이 필요합니다.</p>
                   </div>
                   {!speechSupported && <p className="quote-audio-help">이 브라우저에서는 음성 재생을 지원하지 않습니다.</p>}
-                  {speechSupported && <p className="quote-audio-help">음질은 브라우저와 기기에 따라 달라집니다.</p>}
+                  {speechSupported && <p className="quote-audio-help">원어민 성우(미국 영어)가 읽어 줍니다. 음성이 나오지 않으면 브라우저 음성으로 대신 읽어 줍니다.</p>}
                 </div>
               </>
             )}
@@ -304,13 +390,13 @@ export default function DailyWisdomPage({ grade = 1 }) {
                 {puzzleChecked && <p className={`quote-puzzle-feedback ${puzzleComplete ? 'correct' : 'incorrect'}`}>{puzzleComplete ? '🎉 정답이에요! 문장을 멋지게 완성했어요.' : '다시 순서를 생각해 보세요. 선택한 단어를 눌러 자리를 바꿀 수 있어요.'}</p>}
               </section>
               <section className="card quote-favorites">
-                <div className="quote-section-heading"><div><span>MY COLLECTION</span><h2>⭐ 저장한 명언</h2></div><small>{favorites.length}개</small></div>
+                <div className="quote-section-heading"><div><span>MY COLLECTION</span><h2>⭐ 저장한 명언</h2></div><small>{favorites.length} / {FAVORITE_LIMIT}개</small></div>
                 {favorites.length ? favorites.map((entry) => (
                   <article className="quote-favorite-item" key={entry.content}>
                     <p>{entry.content}</p>
                     <small>— {entry.author}</small>
                     <div>
-                      <button type="button" onClick={() => speakText(entry.content)}>▶ 다시 듣기</button>
+                      <button type="button" onClick={() => playQuoteByContent(entry.content)}>▶ 다시 듣기</button>
                       <button type="button" onClick={() => setFavorites((previous) => previous.filter((saved) => saved.content !== entry.content))}>삭제</button>
                     </div>
                   </article>
@@ -319,6 +405,18 @@ export default function DailyWisdomPage({ grade = 1 }) {
             </>
           )}
         </>
+      )}
+      {favoriteLimitOpen && (
+        <div className="modal" role="dialog" aria-modal="true" aria-labelledby="favoriteLimitTitle" onClick={() => setFavoriteLimitOpen(false)}>
+          <div className="modal-card" onClick={(event) => event.stopPropagation()}>
+            <h2 id="favoriteLimitTitle">⭐ 저장한 명언</h2>
+            <p>최대 저장은 20개까지 가능합니다.</p>
+            <p className="sub">저장한 명언을 하나 삭제한 뒤 다시 저장해 주세요.</p>
+            <div className="modal-btns">
+              <button type="button" className="btn" onClick={() => setFavoriteLimitOpen(false)}>확인</button>
+            </div>
+          </div>
+        </div>
       )}
     </main>
   )

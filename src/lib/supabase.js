@@ -115,7 +115,7 @@ export async function fetchDailyWisdom(category, grade) {
     grade_max: `gte.${grade}`,
     is_active: 'eq.true',
     order: 'display_order.asc',
-    limit: 100,
+    limit: 500,
   })
   return rows
 }
