@@ -611,6 +611,33 @@ function outputText(payload) {
   }
   throw new Error("OpenAI 응답에서 문제 JSON을 찾지 못했습니다.");
 }
+// 주관식 정답이 자동 채점에서 흔들리지 않도록, AI가 새로 만든 주관식 정답은
+// 1~6자의 단어 하나나 순수 숫자 하나여야 한다. 다만 프롬프트와 똑같이 6자로 조이면
+// "증산작용"처럼 조금 긴 용어 하나 때문에 단원 20문제가 통째로 버려지므로,
+// 여기서는 문장형(서술형)만 확실히 걸러 내는 선에서 막는다.
+// 이미 DB에 쌓인 문제는 이 함수를 거치지 않는다(student-questions의 valid 필터는 그대로).
+const SHORT_ANSWER_MAX_COMPACT_LENGTH = 12;
+function isClearShortAnswer(answer) {
+  const text = String(answer ?? "").trim();
+  if (!text) return false;
+  const compact = text.replace(/\s+/g, "");
+  if (!compact) return false;
+  // 공백을 빼도 12자를 넘으면 단답형이 아니라 문장형이다.
+  if (compact.length > SHORT_ANSWER_MAX_COMPACT_LENGTH) return false;
+  // 마침표·물음표·느낌표로 끝나면 문장형이다.
+  if (/[.!?。？！]$/.test(compact)) return false;
+  // "~합니다", "~해요", "~예요" 같은 서술 어미로 끝나면 문장형이다.
+  if (/(?:니다|합니다|습니다|해요|예요|이에요|어요|아요|지요|까요|나요|네요|죠)$/.test(compact)) return false;
+  // 세 글자 이상이면서 "~다"로 끝나면 서술형이다("변한다", "자란다"). "바다" 같은 두 글자 낱말은 살린다.
+  if (compact.length >= 3 && /다$/.test(compact)) return false;
+  // 쉼표로 답을 여러 개 늘어놓으면 정답이 하나로 정해지지 않는다.
+  if (/,|、/.test(compact)) return false;
+  return true;
+}
+
+// 검증에서 주관식이 걸러져 20문제 배분이 깨졌을 때 한 번만 다시 요청하는 보정 문구.
+const SHORT_ANSWER_RETRY_NOTE = `직전 답변에서 〈주관식 정답 규칙〉을 어긴 문제가 있었다. 주관식 answer는 1~6자의 단어 하나 또는 순수 숫자 하나로만 쓰고, 문장·서술형 정답("~이다", "~해요", "~한다", 마침표로 끝나는 문장)과 여러 단어를 이어 붙인 정답은 쓰지 않는다. 단위가 있는 값은 단위를 문제 문장에 적고 answer에는 숫자만 쓴다. 20문제와 유형 배분(5지선다 7, OX 7, 주관식 6)은 그대로 지킨다.`;
+
 async function createQuestions(unit, env) {
   if (!env.OPENAI_API_KEY) throw new Error("Cloudflare Worker Secret OPENAI_API_KEY가 등록되지 않았습니다.");
   const schema = {
@@ -636,8 +663,15 @@ async function createQuestions(unit, env) {
 정확히 20개의 서로 다른 문제를 작성하고 유형을 반드시 다음과 같이 배분한다.
 - 5지선다 객관식 7개: options는 서로 다른 보기 5개, answer는 보기 중 하나와 글자까지 정확히 일치
 - OX 7개: options는 ["O","X"], answer는 "O" 또는 "X"
-- 주관식 6개: options는 빈 배열 [], answer는 짧고 명확한 정답 문자열
+- 주관식 6개: options는 빈 배열 [], answer는 아래 〈주관식 정답 규칙〉을 모두 지킨 단답형 문자열
 question_type은 반드시 "객관식", "OX", "주관식" 중 하나로 지정한다.
+〈주관식 정답 규칙〉 주관식 6문제 모두 빠짐없이 지킨다.
+1) answer는 교과서 핵심 단어 1개(1~6자의 명사·고유어·용어) 또는 순수 숫자 하나로만 쓴다. "~이다", "~해요", "~한다"처럼 서술하는 문장형 정답, 여러 단어를 이어 붙인 정답, 설명하듯 늘어놓은 정답은 절대 금지한다.
+2) 단위가 있는 값(cm, mm, m, km, g, kg, mL, 원, 개, 명, 시, 분, 초 등)은 단위를 문제 문장 안에 적고(예: "지우개는 (____ cm)입니다.") answer에는 숫자만 넣는다(예: answer: "12"). answer에 단위를 붙이지 않는다.
+3) 띄어쓰기나 동의어로 답이 갈릴 수 있는 문제는 문제 문장에 빈칸 글자 수 힌트(예: "○○○ 세 글자")나 정답이 하나로만 좁혀지는 조건을 넣어, 정답이 단 하나로 정해지게 한다.
+4) 문제 문장에는 정답이 들어갈 자리를 밑줄(____)이나 괄호로 표시한다.
+5) answer에는 마침표를 찍지 않고, 앞뒤 공백 없이 정답 글자만 쓴다.
+6) 해설에서는 정답 단어를 한 번 더 분명하게 밝힌다.
 학년 수준에 맞는 짧고 명확한 문장을 사용한다.
 각 문제의 해설은 어린이가 이해하기 쉽게 한두 문장으로 설명한다.
 난이도는 쉬움 7개, 보통 8개, 어려움 5개를 목표로 배분한다.
@@ -655,48 +689,59 @@ question_type은 반드시 "객관식", "OX", "주관식" 중 하나로 지정�
 검증 상태: ${unit.verification_status || "미기재"}
 확인된 학습 정보: ${unit.learning_goal || "세부 학습 정보 미확인"}
 출처 메모: ${unit.source_note || "추가 출처 메모 없음"}`;
-  const response = await fetch("https://api.openai.com/v1/responses", {
-    method: "POST",
-    headers: { authorization: `Bearer ${env.OPENAI_API_KEY}`, "content-type": "application/json" },
-    body: JSON.stringify({
-      model: env.OPENAI_MODEL || "gpt-4o-mini",
-      input: [{ role: "user", content: [{ type: "input_text", text: prompt }] }],
-      max_output_tokens: 4000,
-      text: { format: { type: "json_schema", name: "daily_questions", strict: true, schema } },
-    }),
-  });
-  const payload = await response.json();
-  if (!response.ok) throw new Error(`OpenAI API 오류(${response.status}): ${JSON.stringify(payload).slice(0, 350)}`);
-  const parsed = JSON.parse(outputText(payload));
-  const questions = (parsed.questions || []).filter((q) => {
-    if (typeof q.question !== "string" || !q.question.trim() ||
-        typeof q.topic_name !== "string" || !q.topic_name.trim() ||
-        typeof q.answer !== "string" || !q.answer.trim() ||
-        typeof q.explanation !== "string" || !q.explanation.trim() ||
-        !["쉬움", "보통", "어려움"].includes(q.difficulty) ||
-        !Array.isArray(q.options)) return false;
-    if (q.question_type === "객관식") {
-      return q.options.length === 5 &&
-        q.options.every((option) => typeof option === "string" && option.trim()) &&
-        new Set(q.options).size === 5 && q.options.includes(q.answer);
-    }
-    if (q.question_type === "OX") {
-      return q.options.length === 2 && q.options[0] === "O" && q.options[1] === "X" &&
-        ["O", "X"].includes(q.answer);
-    }
-    if (q.question_type === "주관식") return q.options.length === 0;
-    return false;
-  });
-  const unique = [...new Map(questions.map((q) => [q.question.trim(), q])).values()];
-  const counts = {
-    choice: unique.filter((q) => q.question_type === "객관식").length,
-    ox: unique.filter((q) => q.question_type === "OX").length,
-    short: unique.filter((q) => q.question_type === "주관식").length,
+  const askOnce = async (inputText) => {
+    const response = await fetch("https://api.openai.com/v1/responses", {
+      method: "POST",
+      headers: { authorization: `Bearer ${env.OPENAI_API_KEY}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        model: env.OPENAI_MODEL || "gpt-4o-mini",
+        input: [{ role: "user", content: [{ type: "input_text", text: inputText }] }],
+        max_output_tokens: 4000,
+        text: { format: { type: "json_schema", name: "daily_questions", strict: true, schema } },
+      }),
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(`OpenAI API 오류(${response.status}): ${JSON.stringify(payload).slice(0, 350)}`);
+    return JSON.parse(outputText(payload));
   };
-  if (unique.length !== 20 || counts.choice !== 7 || counts.ox !== 7 || counts.short !== 6) {
-    throw new Error(`문제 검증 실패: 전체 ${unique.length}/20, 5지선다 ${counts.choice}/7, OX ${counts.ox}/7, 주관식 ${counts.short}/6`);
+  // 주관식 단답형 검증이 빡빡해져 한 문제만 걸러도 20문제 배분이 깨질 수 있으므로,
+  // 검증에 실패하면 보정 문구를 붙여 한 번만 다시 요청한다(단원당 최대 2회 호출).
+  let lastError = null;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const parsed = await askOnce(attempt === 1 ? prompt : `${prompt}\n\n${SHORT_ANSWER_RETRY_NOTE}`);
+    const questions = (parsed.questions || []).filter((q) => {
+      if (typeof q.question !== "string" || !q.question.trim() ||
+          typeof q.topic_name !== "string" || !q.topic_name.trim() ||
+          typeof q.answer !== "string" || !q.answer.trim() ||
+          typeof q.explanation !== "string" || !q.explanation.trim() ||
+          !["쉬움", "보통", "어려움"].includes(q.difficulty) ||
+          !Array.isArray(q.options)) return false;
+      if (q.question_type === "객관식") {
+        return q.options.length === 5 &&
+          q.options.every((option) => typeof option === "string" && option.trim()) &&
+          new Set(q.options).size === 5 && q.options.includes(q.answer);
+      }
+      if (q.question_type === "OX") {
+        return q.options.length === 2 && q.options[0] === "O" && q.options[1] === "X" &&
+          ["O", "X"].includes(q.answer);
+      }
+      // 주관식은 빈 보기 + 문장형이 아닌 단답형 정답만 통과시킨다(기존 DB 문제에는 적용하지 않음).
+      if (q.question_type === "주관식") return q.options.length === 0 && isClearShortAnswer(q.answer);
+      return false;
+    });
+    const unique = [...new Map(questions.map((q) => [q.question.trim(), q])).values()];
+    const counts = {
+      choice: unique.filter((q) => q.question_type === "객관식").length,
+      ox: unique.filter((q) => q.question_type === "OX").length,
+      short: unique.filter((q) => q.question_type === "주관식").length,
+    };
+    if (unique.length === 20 && counts.choice === 7 && counts.ox === 7 && counts.short === 6) {
+      if (attempt > 1) console.warn(`문제 재생성으로 검증 통과: ${unit.grade}학년 ${unit.subject} ${unit.unit_name}`);
+      return unique;
+    }
+    lastError = new Error(`문제 검증 실패: 전체 ${unique.length}/20, 5지선다 ${counts.choice}/7, OX ${counts.ox}/7, 주관식 ${counts.short}/6`);
   }
-  return unique;
+  throw lastError;
 }
 
 async function generateDaily(env) {
@@ -1030,7 +1075,7 @@ export default {
       try { return json(await testQuestionStorage(env)); }
       catch (error) { return json({ status: "failed", error: error.message || String(error) }, 500); }
     }
-    if (url.pathname === "/api/health") return json({ status: "ok", service: "study-worker", build: "2026-12-12-wrong-notes-db-v1" });
+    if (url.pathname === "/api/health") return json({ status: "ok", service: "study-worker", build: "2026-12-13-short-answer-rules-v1" });
     if (url.pathname === "/api/env-check" && request.method === "GET") {
       return json({
         worker: "study",
