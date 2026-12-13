@@ -1019,6 +1019,70 @@ async function handleApi(request, env) {
   }
 }
 
+// ── 회원 탈퇴 ────────────────────────────────────────────────
+// 본인 확인(보호자 이메일 또는 로그인 아이디 + 확인 문구)을 서버에서도 다시 검증한 뒤,
+// private 스키마에 남는 보관 정보(로그인 아이디·복구 코드·휴대폰 암호문)를 정리하고
+// 마지막에 Supabase Auth 사용자를 삭제합니다. Auth 사용자가 삭제되면 public 스키마의
+// 회원·자녀·학습·오답·이용권 행은 ON DELETE CASCADE로 함께 삭제됩니다.
+// 무료 체험 중복 방지용 단방향 해시(private.guardian_trial_history)는 남깁니다.
+function normalizedIdentifier(value) {
+  return String(value ?? "").trim().toLowerCase();
+}
+async function isAdminAccount(user, env) {
+  if (user?.app_metadata?.role === "admin") return true;
+  const rows = await supabase(env, `admin_users?select=user_id&user_id=eq.${user.id}&limit=1`);
+  return Array.isArray(rows) && rows.length > 0;
+}
+async function deleteAuthUser(userId, env) {
+  const response = await fetch(`${supabaseUrl(env)}/auth/v1/admin/users/${encodeURIComponent(userId)}`, {
+    method: "DELETE",
+    headers: {
+      apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+      authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+    },
+  });
+  // 이미 지워진 계정은 탈퇴가 끝난 상태이므로 성공으로 봅니다.
+  if (response.ok || response.status === 404) return true;
+  const raw = await response.text();
+  throw new Error(`Supabase Auth 삭제 오류(${response.status}): ${raw.slice(0, 300)}`);
+}
+async function handleWithdraw(request, env) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
+  if (request.method !== "POST") return json({ error: "POST 요청만 허용됩니다." }, 405);
+  try { envCheck(env); } catch (error) { return json({ error: error.message }, 500); }
+  const user = await authenticate(request, env);
+  if (!user?.id) return json({ error: "로그인이 필요합니다." }, 401);
+  let body = {};
+  try { body = await request.json(); } catch { return json({ error: "요청 형식이 올바르지 않습니다." }, 400); }
+
+  const identifier = normalizedIdentifier(body.identifier);
+  const phrase = String(body.confirm_phrase ?? "").trim();
+  const email = normalizedIdentifier(user.email);
+  const loginId = normalizedIdentifier(user.user_metadata?.login_id);
+  if (!identifier || !(identifier === email || (loginId && identifier === loginId))) {
+    return json({ error: "현재 로그인한 보호자 이메일 또는 로그인 아이디와 일치하지 않습니다." }, 400);
+  }
+  if (phrase !== "탈퇴합니다") {
+    return json({ error: "확인 문구로 '탈퇴합니다'를 정확히 입력해 주세요." }, 400);
+  }
+  try {
+    if (await isAdminAccount(user, env)) return json({ error: "관리자 계정은 탈퇴할 수 없습니다." }, 400);
+  } catch (error) {
+    return json({ error: error.message || "계정 유형을 확인하지 못했습니다." }, 500);
+  }
+  try {
+    const cleanup = await supabase(env, "rpc/withdraw_account_data", {
+      method: "POST",
+      body: JSON.stringify({ p_user_id: user.id, p_email: user.email || null }),
+    });
+    await deleteAuthUser(user.id, env);
+    return json({ ok: true, deleted: cleanup || {} });
+  } catch (error) {
+    console.error("Account withdrawal failed:", error);
+    return json({ error: "회원탈퇴를 처리하지 못했습니다. 잠시 후 다시 시도해 주세요." }, 500);
+  }
+}
+
 // Cloudflare's static asset layer answers a ranged request with 200 and the whole
 // file, which makes iOS Safari abandon MP3 playback. Read the whole file and answer
 // Range requests here so Safari gets a real 206 Partial Content.
@@ -1067,6 +1131,7 @@ export default {
     if (url.pathname === "/api/find-id") return handleRecoveryLookup(request, env);
     if (url.pathname === "/api/student-daily-quiz") return handleApi(request, env);
     if (url.pathname === "/api/student/wrong-notes") return handleWrongNotes(request, env);
+    if (url.pathname === "/api/account/withdraw") return handleWithdraw(request, env);
     if (url.pathname === "/api/admin/test-save") {
       if (request.method !== "POST") return json({ error: "POST 요청만 허용됩니다." }, 405);
       const expected = env.ADMIN_TEST_TOKEN;
@@ -1075,7 +1140,7 @@ export default {
       try { return json(await testQuestionStorage(env)); }
       catch (error) { return json({ status: "failed", error: error.message || String(error) }, 500); }
     }
-    if (url.pathname === "/api/health") return json({ status: "ok", service: "study-worker", build: "2026-12-13-short-answer-rules-v1" });
+    if (url.pathname === "/api/health") return json({ status: "ok", service: "study-worker", build: "2026-12-13-account-withdraw-v1" });
     if (url.pathname === "/api/env-check" && request.method === "GET") {
       return json({
         worker: "study",

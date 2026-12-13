@@ -6,7 +6,7 @@ const ITEMS = [
 ]
 
 // 열리면 뒤쪽 화면이 어두워지는(딤 처리) 오른쪽 메뉴
-export default function SideMenu({ open, onClose, onGo, onLogout, onSwitchStudent, hasMultipleStudents = false, name, grade = 1 }) {
+export default function SideMenu({ open, onClose, onGo, onLogout, onWithdraw, onSwitchStudent, hasMultipleStudents = false, name, grade = 1 }) {
   useEffect(() => {
     if (!open) return undefined
     const h = (e) => { if (e.key === 'Escape') onClose() }
@@ -28,6 +28,7 @@ export default function SideMenu({ open, onClose, onGo, onLogout, onSwitchStuden
           {hasMultipleStudents && <button onClick={onSwitchStudent}><span>👨‍👧‍👦</span>학생 변경<i>›</i></button>}
         </nav>
         <button className="logout" onClick={onLogout}>로그아웃</button>
+        <button className="withdraw-link" onClick={onWithdraw}>회원탈퇴</button>
       </aside>
     </>
   )

@@ -2,13 +2,14 @@ import { useCallback, useEffect, useState } from 'react'
 import { checkStudentSession, refreshSessionIfNeeded, releaseStudentSession, refreshGuardianProfiles, isKakaoCallbackUrl } from './lib/auth.js'
 import { CORE_N, shuffle, prep, isRight } from './lib/quiz.js'
 import { KEYS, load, save, loadUser, saveUser, migrateLegacyUserData } from './lib/storage.js'
-import { startStudentDailyQuiz, submitStudentDailyAnswer, discardStudentDailyQuizSession, fetchStudentWrongNotes, saveStudentWrongNotes, deleteStudentWrongNote } from './lib/supabase.js'
+import { startStudentDailyQuiz, submitStudentDailyAnswer, discardStudentDailyQuizSession, fetchStudentWrongNotes, saveStudentWrongNotes, deleteStudentWrongNote, withdrawAccount } from './lib/supabase.js'
 import { ymd, streakFrom } from './lib/date.js'
 import { editionsOf } from './curriculum.js'
 import { SUBJECT_THEME } from './lib/theme.js'
 import { defaultSubject } from './lib/subjects.js'
 import AppBar from './components/AppBar.jsx'
 import SideMenu from './components/SideMenu.jsx'
+import WithdrawModal from './components/WithdrawModal.jsx'
 import TabBar from './components/TabBar.jsx'
 import NotesPage from './components/NotesPage.jsx'
 import RecordsPage from './components/RecordsPage.jsx'
@@ -34,6 +35,23 @@ import LegalPage from './components/LegalPage.jsx'
 
 const SHOW_NOTICE = false // 안내 팝업 임시 비활성화 (다시 켜려면 true)
 const today = () => new Date().toDateString()
+
+// 탈퇴한 계정의 흔적이 이 기기에 남지 않도록 계정에 묶인 브라우저 저장소 값을 지웁니다.
+const clearAccountLocalData = (session) => {
+  const userId = session?.user?.id || ''
+  try {
+    const stale = []
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const key = window.localStorage.key(i)
+      if (!key) continue
+      if (key === KEYS.auth || (userId && key.includes(userId))) stale.push(key)
+    }
+    stale.forEach((key) => window.localStorage.removeItem(key))
+    window.localStorage.removeItem('kidsquiz:english-quote-favorites')
+    window.localStorage.removeItem('study.remembered-login')
+  } catch { /* 저장소 사용이 제한된 환경은 무시 */ }
+  try { window.sessionStorage.removeItem('study.kakao-oauth-flow') } catch { /* 무시 */ }
+}
 
 const SUBJECT_CODE_BY_NAME = {
   국어: 'kor',
@@ -83,6 +101,9 @@ export default function App() {
   const [dailyUnitName, setDailyUnitName] = useState(initialSettings?.unitName || '')
   const [notice, setNotice] = useState(() => SHOW_NOTICE && load(KEYS.notice, '') !== today())
   const [renewalDismissed, setRenewalDismissed] = useState(false)
+  const [withdrawOpen, setWithdrawOpen] = useState(false)
+  const [withdrawSubmitting, setWithdrawSubmitting] = useState(false)
+  const [withdrawError, setWithdrawError] = useState('')
 
   useEffect(() => {
     const s = auth?.settings
@@ -276,6 +297,33 @@ export default function App() {
     setTab('learn')
     // 서버의 기기 세션 해제는 백그라운드에서 처리합니다.
     void releaseStudentSession(accessToken)
+  }
+  // 회원탈퇴: 서버 검증·삭제가 끝난 뒤에만 로컬 세션을 정리하고 로그인 화면으로 보냅니다.
+  const handleWithdraw = async ({ identifier, confirmPhrase }) => {
+    if (!auth?.access_token) return
+    setWithdrawSubmitting(true)
+    setWithdrawError('')
+    try {
+      await withdrawAccount(auth.access_token, { identifier, confirmPhrase })
+    } catch (error) {
+      setWithdrawError(error.message || '회원탈퇴를 처리하지 못했습니다.')
+      setWithdrawSubmitting(false)
+      return
+    }
+    clearAccountLocalData(auth)
+    setWithdrawOpen(false)
+    setWithdrawSubmitting(false)
+    setWithdrawError('')
+    setMenuOpen(false)
+    setAuth(null)
+    setActiveStudent(null)
+    save(KEYS.auth, null)
+    setRecords([]); setNotes([]); setDaily({})
+    setQuizError(''); setSubmitError(''); setQuizLoading(false); setSubmitting(false)
+    setRun(null)
+    setTab('learn')
+    setLoginNotice('회원탈퇴가 완료되었습니다. 그동안 이용해 주셔서 감사합니다.')
+    window.history.replaceState({}, document.title, '/login')
   }
   useEffect(() => {
     if (!auth?.access_token || Array.isArray(auth.students)) return undefined
@@ -1056,7 +1104,18 @@ export default function App() {
       {tab === 'wisdom' && <DailyWisdomPage grade={lockedGrade || dailyGrade} />}
 
       <TabBar tab={tab} onTab={setTab} noteCount={notes.length} />
-      <SideMenu open={menuOpen} onClose={() => setMenuOpen(false)} onGo={goMenu} onLogout={logout} onSwitchStudent={handleSwitchStudent} hasMultipleStudents={(auth.students || []).length > 1} name={name} grade={lockedGrade || dailyGrade} />
+      <SideMenu open={menuOpen} onClose={() => setMenuOpen(false)} onGo={goMenu} onLogout={logout} onWithdraw={() => { setWithdrawError(''); setMenuOpen(false); setWithdrawOpen(true) }} onSwitchStudent={handleSwitchStudent} hasMultipleStudents={(auth.students || []).length > 1} name={name} grade={lockedGrade || dailyGrade} />
+      {withdrawOpen && (
+        <WithdrawModal
+          email={auth.user?.email || ''}
+          loginId={auth.user?.user_metadata?.login_id || ''}
+          paidActive={auth.subscription?.status === 'active' && auth.subscription?.is_trial !== true && new Date(auth.subscription?.ends_at || 0).getTime() > Date.now()}
+          submitting={withdrawSubmitting}
+          error={withdrawError}
+          onClose={() => { if (!withdrawSubmitting) { setWithdrawOpen(false); setWithdrawError('') } }}
+          onWithdraw={handleWithdraw}
+        />
+      )}
       {notice && <NoticeModal onHideToday={hideNoticeToday} onClose={() => setNotice(false)} />}
     </div>
   )

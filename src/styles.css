@@ -329,6 +329,16 @@ h1,h2,h3,p{margin:0}
 .login-sel .grades button,.login-sel .seg{background:var(--card)}
 .err{color:var(--no);font-weight:700;margin:0}
 .logout{margin-top:auto;padding:14px;border-radius:14px;background:var(--bg);color:var(--no);font-weight:700}
+.withdraw-link{margin-top:2px;padding:10px;border-radius:12px;background:transparent;color:var(--sub);font-size:.84rem;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.withdraw-card{max-width:460px;max-height:88dvh;overflow-y:auto;overscroll-behavior:contain}
+.withdraw-lead{font-weight:700;margin:0}
+.withdraw-list{margin:0;padding-left:18px;display:grid;gap:4px;font-size:.9rem;color:var(--sub);line-height:1.5}
+.withdraw-note{margin:0;font-size:.8rem;color:var(--sub);line-height:1.55}
+.withdraw-warning{padding:12px 14px;border-radius:12px;background:var(--nobg);color:var(--no);font-size:.86rem;font-weight:700;line-height:1.5}
+.withdraw-field{gap:6px;color:var(--ink);line-height:1.45}
+.withdraw-field b{font-weight:800}
+.withdraw-actions{margin-top:6px}
+@media(max-height:640px){.withdraw-card{max-height:92dvh}}
 
 /* Supabase 교과서 카탈로그 선택 */
 .subject-pills{display:flex;flex-wrap:wrap;gap:6px;justify-content: space-between;}

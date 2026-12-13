@@ -119,6 +119,27 @@ export async function deleteStudentWrongNote(accessToken, studentId, noteKey) {
   })
 }
 
+// 회원탈퇴: 서버가 보호자 이메일/아이디와 확인 문구를 다시 검증한 뒤 계정을 삭제합니다.
+export async function withdrawAccount(accessToken, { identifier, confirmPhrase }) {
+  config()
+  const response = await fetch('/api/account/withdraw', {
+    method: 'POST',
+    headers: {
+      apikey: SUPABASE_KEY,
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ identifier, confirm_phrase: confirmPhrase }),
+  })
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    const error = new Error(data.error || '회원탈퇴를 처리하지 못했습니다.')
+    error.status = response.status
+    throw error
+  }
+  return data
+}
+
  
 // Supabase에 저장된 한자 사전(공개 읽기 전용)을 불러옵니다.
 export async function fetchHanjaDictionary() {
