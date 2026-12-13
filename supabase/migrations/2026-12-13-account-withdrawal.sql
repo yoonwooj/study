@@ -77,3 +77,14 @@ revoke all on function public.withdraw_account_data(uuid, text) from public;
 revoke all on function public.withdraw_account_data(uuid, text) from anon;
 revoke all on function public.withdraw_account_data(uuid, text) from authenticated;
 grant execute on function public.withdraw_account_data(uuid, text) to service_role;
+
+-- student_wrong_notes는 2026-12-12에 FK 없이 만들어져 Auth 사용자 삭제가 전파되지 않았습니다.
+-- 탈퇴한 계정의 오답노트가 남지 않도록 Auth 사용자 FK(ON DELETE CASCADE)를 붙입니다.
+-- 먼저 이미 삭제된 계정의 고아 행을 정리합니다.
+delete from public.student_wrong_notes n
+ where not exists (select 1 from auth.users u where u.id = n.user_id);
+
+alter table public.student_wrong_notes
+  add constraint student_wrong_notes_user_fk
+  foreign key (user_id) references auth.users(id) on delete cascade;
+
