@@ -201,9 +201,18 @@ export default function DailyPage({
   const configuredSubjects = gradeSubjects.filter((subjName) => Boolean(rangeConfigs[subjName]?.unitId && rangeConfigs[subjName]?.topic))
   const missingSubjects = gradeSubjects.filter((subjName) => !configuredSubjects.includes(subjName))
 
+  // 이용권이 없거나 로그인·자녀 정보 문제로 학습을 시작할 수 없는 상태에서는
+  // 모달을 닫을 수 있어야 메뉴(로그아웃)나 다른 화면으로 나갈 수 있습니다.
+  const rangeBlockedByAccess = /이용권|체험|로그인|자녀를 선택|권한/.test(`${rangeError || ''} ${catalogError || ''}`)
+
   const handleCloseRangePicker = () => {
     // 범위를 아직 불러오는 중이면 확인할 수 없으므로 닫기를 막지 않습니다.
     if (rangeLoading) {
+      setShowRangePicker(false)
+      return
+    }
+    // 이용권·계정 문제로 막힌 상태라면 1과목 설정을 강요하지 않고 닫습니다.
+    if (rangeBlockedByAccess) {
       setShowRangePicker(false)
       return
     }
@@ -370,6 +379,11 @@ export default function DailyPage({
                 >
                   {rangeSaving ? '저장 중…' : lockedSubjects.includes(activeSubject) ? '이번 주 설정 완료' : activeSubject + ' 설정 완료'}
                 </button>
+                {rangeBlockedByAccess && (
+                  <button type="button" className="btn ghost block learning-range-skip" onClick={() => setShowRangePicker(false)}>
+                    닫고 메뉴로 나가기
+                  </button>
+                )}
                 {configuredSubjects.length > 0 && missingSubjects.length > 0 && (
                   <button type="button" className="btn ghost block learning-range-skip" onClick={handleCloseRangePicker}>
                     다른 과목은 다음에 선택하기

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { signUp, checkLoginId, checkTrialEligibility, recordTrialApplication } from '../lib/auth.js'
+import { signUp, checkLoginId, checkTrialEligibility, recordTrialApplication, authErrorMessage } from '../lib/auth.js'
 import SchoolPicker from './SchoolPicker.jsx'
 import KakaoLoginButton from './KakaoLoginButton.jsx'
 import { GuardianConsentText } from './LegalContent.jsx'
@@ -51,7 +51,7 @@ export default function TrialPage({ onLogin }) {
         await onLogin({session:result.session,user:result.session.user.email})
         window.location.replace('/payment')
       }else setEmailConfirmation(true)
-    }catch(e){setError(e.message||'체험 신청을 완료하지 못했습니다.')}
+    }catch(e){setError(authErrorMessage(e.message) || '체험 신청을 완료하지 못했습니다.')}
     finally{setLoading(false)}
   }
 

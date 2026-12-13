@@ -2,7 +2,7 @@ const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 const CORS_HEADERS = {
   "access-control-allow-origin": "*",
   "access-control-allow-headers": "authorization, content-type",
-  "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
+  "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",
 };
 
 function json(data, status = 200) {
@@ -1124,6 +1124,146 @@ async function handleAudio(request, env) {
   return new Response(bodyFor(buf), { status: 200, headers });
 }
 
+// ── 무료 체험 신청 확인 · 이력 기록 ───────────────────────
+// 기존 Edge Function(username-auth)은 private.guardian_trial_* 테이블을 PostgREST 로
+// 직접 조회해서 `PGRST106: Invalid schema: private` 500 이 났습니다. private 스키마는
+// 노출되지 않으므로, 같은 해시 규칙을 쓰는 public SECURITY DEFINER 함수를
+// service_role 로만 호출하도록 Worker 로 옴겼습니다.
+const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const PHONE_PATTERN = /^01[016789]\d{7,8}$/;
+function normalizeInquiryEmail(value) {
+  return String(value || "").trim().toLowerCase();
+}
+async function handleTrial(request, env) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
+  if (request.method !== "POST") return json({ error: "POST 요청만 허용됩니다." }, 405);
+  try { envCheck(env); } catch (error) { return json({ error: error.message }, 500); }
+  let body = {};
+  try { body = await request.json(); } catch { return json({ error: "요청 형식이 올바르지 않습니다." }, 400); }
+  const email = normalizeInquiryEmail(body.email);
+  const phone = String(body.phone || "").replace(/[^0-9]/g, "");
+  if (!EMAIL_PATTERN.test(email) || email.length > 200) return json({ error: "보호자 이메일 형식이 올바르지 않습니다." }, 400);
+  if (!PHONE_PATTERN.test(phone)) return json({ error: "휴대폰 번호 형식이 올바르지 않습니다." }, 400);
+  try {
+    if (body.action === "check") {
+      const result = await supabase(env, "rpc/check_guardian_trial", {
+        method: "POST",
+        body: JSON.stringify({ p_email: email, p_phone: phone }),
+      });
+      if (result?.error) return json({ error: result.error }, 400);
+      return json({
+        eligible: result?.eligible === true,
+        email_used: result?.email_used === true,
+        phone_used: result?.phone_used === true,
+      });
+    }
+    if (body.action === "record") {
+      // 로그인 전 신청 단계이므로 토큰이 없어도 기록합니다(있으면 회원 id만 연결).
+      let user = null;
+      try { user = await authenticate(request, env); } catch { user = null; }
+      const result = await supabase(env, "rpc/record_guardian_trial_application", {
+        method: "POST",
+        body: JSON.stringify({ p_email: email, p_phone: phone, p_user_id: user?.id || null }),
+      });
+      if (result?.error) return json({ error: result.error }, 400);
+      return json({ ok: true, duplicate: result?.duplicate === true });
+    }
+    return json({ error: "지원하지 않는 요청입니다." }, 400);
+  } catch (error) {
+    console.error("Trial request failed:", error);
+    return json({ error: "체험 신청 이력을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요." }, 500);
+  }
+}
+
+// ── 1:1 문의 ─────────────────────────────────────────────
+const INQUIRY_STATUSES = ["pending", "answered"];
+const INQUIRY_LIMITS = { name: 40, email: 200, title: 120, content: 4000, note: 2000 };
+async function handleInquirySubmit(request, env) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
+  if (request.method !== "POST") return json({ error: "POST 요청만 허용됩니다." }, 405);
+  try { envCheck(env); } catch (error) { return json({ error: error.message }, 500); }
+  let body = {};
+  try { body = await request.json(); } catch { return json({ error: "요청 형식이 올바르지 않습니다." }, 400); }
+  const name = String(body.name || "").trim();
+  const email = normalizeInquiryEmail(body.email);
+  const title = String(body.title || "").trim();
+  const content = String(body.content || "").trim();
+  if (name.length < 1 || name.length > INQUIRY_LIMITS.name) return json({ error: "이름을 1~40자로 입력해 주세요." }, 400);
+  if (!EMAIL_PATTERN.test(email) || email.length > INQUIRY_LIMITS.email) return json({ error: "답변 받을 이메일 형식이 올바르지 않습니다." }, 400);
+  if (title.length < 2 || title.length > INQUIRY_LIMITS.title) return json({ error: "제목을 2~120자로 입력해 주세요." }, 400);
+  if (content.length < 5 || content.length > INQUIRY_LIMITS.content) return json({ error: "문의 내용을 5~4000자로 입력해 주세요." }, 400);
+  if (body.agreed_privacy !== true) return json({ error: "개인정보 수집·이용에 동의해야 문의를 보낼 수 있습니다." }, 400);
+  let user = null;
+  try { user = await authenticate(request, env); } catch { user = null; }
+  try {
+    const rows = await supabase(env, "inquiries?select=id,created_at", {
+      method: "POST",
+      headers: { prefer: "return=representation" },
+      body: JSON.stringify({ user_id: user?.id || null, name, email, title, content, agreed_privacy: true }),
+    });
+    return json({ ok: true, id: rows?.[0]?.id || null, created_at: rows?.[0]?.created_at || null }, 201);
+  } catch (error) {
+    console.error("Inquiry insert failed:", error);
+    return json({ error: "문의를 접수하지 못했습니다. 잠시 후 다시 시도해 주세요." }, 500);
+  }
+}
+async function requireAdmin(request, env) {
+  const user = await authenticate(request, env);
+  if (!user?.id) return { error: json({ error: "관리자 로그인이 필요합니다." }, 401) };
+  let allowed = false;
+  try { allowed = await isAdminAccount(user, env); } catch { allowed = false; }
+  if (!allowed) return { error: json({ error: "관리자 권한이 없니다." }, 403) };
+  return { user };
+}
+async function handleAdminInquiries(request, env) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
+  try { envCheck(env); } catch (error) { return json({ error: error.message }, 500); }
+  const auth = await requireAdmin(request, env);
+  if (auth.error) return auth.error;
+  const url = new URL(request.url);
+  const afterAdmin = url.pathname.replace(/^\/api\/admin\/inquiries/, "").replace(/^\//, "");
+  const listFields = "id,user_id,name,email,title,content,status,admin_note,answered_at,created_at";
+  try {
+    if (request.method === "GET" && !afterAdmin) {
+      const status = String(url.searchParams.get("status") || "all");
+      const filter = INQUIRY_STATUSES.includes(status) ? `&status=eq.${status}` : "";
+      const rows = await supabase(env, `inquiries?select=${listFields}&order=created_at.desc&limit=200${filter}`);
+      return json({ inquiries: Array.isArray(rows) ? rows : [] });
+    }
+    if (request.method === "PATCH" && afterAdmin) {
+      const id = decodeURIComponent(afterAdmin);
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+        return json({ error: "문의 번호가 올바르지 않습니다." }, 400);
+      }
+      let body = {};
+      try { body = await request.json(); } catch { return json({ error: "요청 형식이 올바르지 않습니다." }, 400); }
+      const patch = {};
+      if (body.status !== undefined) {
+        if (!INQUIRY_STATUSES.includes(String(body.status))) return json({ error: "문의 상태가 올바르지 않습니다." }, 400);
+        patch.status = String(body.status);
+        patch.answered_at = patch.status === "answered" ? new Date().toISOString() : null;
+      }
+      if (body.admin_note !== undefined) {
+        const note = String(body.admin_note ?? "").trim();
+        if (note.length > INQUIRY_LIMITS.note) return json({ error: "관리자 메모는 2000자까지 저장됩니다." }, 400);
+        patch.admin_note = note || null;
+      }
+      if (!Object.keys(patch).length) return json({ error: "변경할 내용이 없습니다." }, 400);
+      const rows = await supabase(env, `inquiries?id=eq.${id}&select=${listFields}`, {
+        method: "PATCH",
+        headers: { prefer: "return=representation" },
+        body: JSON.stringify(patch),
+      });
+      if (!Array.isArray(rows) || !rows.length) return json({ error: "해당 문의를 찾지 못했습니다." }, 404);
+      return json({ inquiry: rows[0] });
+    }
+    return json({ error: "지원하지 않는 요청입니다." }, 405);
+  } catch (error) {
+    console.error("Admin inquiry request failed:", error);
+    return json({ error: "문의를 처리하지 못했습니다. 잠시 후 다시 시도해 주세요." }, 500);
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -1132,6 +1272,9 @@ export default {
     if (url.pathname === "/api/student-daily-quiz") return handleApi(request, env);
     if (url.pathname === "/api/student/wrong-notes") return handleWrongNotes(request, env);
     if (url.pathname === "/api/account/withdraw") return handleWithdraw(request, env);
+    if (url.pathname === "/api/trial") return handleTrial(request, env);
+    if (url.pathname === "/api/inquiries") return handleInquirySubmit(request, env);
+    if (url.pathname === "/api/admin/inquiries" || url.pathname.startsWith("/api/admin/inquiries/")) return handleAdminInquiries(request, env);
     if (url.pathname === "/api/admin/test-save") {
       if (request.method !== "POST") return json({ error: "POST 요청만 허용됩니다." }, 405);
       const expected = env.ADMIN_TEST_TOKEN;
@@ -1140,7 +1283,7 @@ export default {
       try { return json(await testQuestionStorage(env)); }
       catch (error) { return json({ status: "failed", error: error.message || String(error) }, 500); }
     }
-    if (url.pathname === "/api/health") return json({ status: "ok", service: "study-worker", build: "2026-12-13-account-withdraw-v1" });
+    if (url.pathname === "/api/health") return json({ status: "ok", service: "study-worker", build: "2026-12-13-inquiry-v1" });
     if (url.pathname === "/api/env-check" && request.method === "GET") {
       return json({
         worker: "study",

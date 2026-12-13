@@ -10,7 +10,7 @@ function pendingValue(key, fallback = '') {
 const paymentMode = () => new URLSearchParams(window.location.search).get('mode') || ''
 const isExtendMode = () => paymentMode() === 'extend'
 
-export default function PaymentPage({ auth, onComplete, mode }) {
+export default function PaymentPage({ auth, onComplete, mode, onLogout }) {
   const [phone, setPhone] = useState(() => pendingValue('study.pending-guardian-phone'))
   const [studentName, setStudentName] = useState(() => pendingValue('study.pending-student-name'))
   const [schoolName, setSchoolName] = useState(() => pendingValue('study.pending-school-name'))
@@ -21,6 +21,13 @@ export default function PaymentPage({ auth, onComplete, mode }) {
   const extending = mode === 'extend' || isExtendMode()
   const memberSignup = mode === 'member' || paymentMode() === 'member'
   const selectingPlan = extending || memberSignup
+
+  // 결제 기능이 준비되기 전에는 이용권 화면에서 나갈 길이 없어 갇히므로,
+  // 로그아웃과 다른 계정 로그인 길을 항상 열어 둡니다.
+  const switchAccount = () => {
+    if (onLogout) void onLogout()
+    window.location.replace('/login')
+  }
 
   const submit = async (e) => {
     e.preventDefault()
@@ -83,6 +90,7 @@ export default function PaymentPage({ auth, onComplete, mode }) {
               <LegalLinks />
             </div>
             <button className="btn block" type="button" disabled>결제 기능 준비 중</button>
+            <button className="btn block ghost payment-logout" type="button" onClick={switchAccount}>로그아웃 / 다른 계정으로 로그인</button>
             <a className="login-help-links payment-back" href="/">학습 화면으로 돌아가기</a>
           </section>
         ) : (
@@ -119,6 +127,7 @@ export default function PaymentPage({ auth, onComplete, mode }) {
               {loading ? '무료 체험 등록 중…' : '14일 무료 체험 시작하기'}
             </button>
             <p className="signup-trial-caption payment-caption">체험은 보호자 계정당 최초 1회만 제공됩니다. 14일 종료 후 자동 결제되지 않으며, 계속 이용하려면 학습 페이지에서 직접 연장하기를 선택해야 합니다.</p>
+            <button className="login-help-links payment-back payment-switch" type="button" onClick={switchAccount}>다른 계정으로 로그인</button>
           </form>
         )}
       </main>

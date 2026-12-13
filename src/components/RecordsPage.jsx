@@ -49,7 +49,17 @@ export default function RecordsPage({
   onSubjectChange,
 }) {
   const activeGrade = Number(initialGrade) || 1
-  const activeSemester = Number(initialSemester) === 2 ? 2 : 1
+
+  // 학습 중인 학기를 기본으로 보여 주되, 기록 탭에서는 1·2학기를 직접 전환해 볼 수 있습니다.
+  const recordsSemesters = () => [1, 2].filter((s) => records.some((r) => Number(r.g) === activeGrade && Number(r.s) === s))
+  const [viewSemester, setViewSemester] = useState(() => {
+    const locked = Number(initialSemester)
+    const filled = recordsSemesters()
+    if ([1, 2].includes(locked) && filled.includes(locked)) return locked
+    if (filled.length) return Math.max(...filled)
+    return [1, 2].includes(locked) ? locked : 1
+  })
+  const activeSemester = viewSemester
   const allowedSubjects = GRADE_SUBJECT_CODES[activeGrade] || GRADE_SUBJECT_CODES[1]
 
   const [selectedSubj, setSelectedSubj] = useState(() => {
@@ -91,6 +101,21 @@ export default function RecordsPage({
       </section>
 
       <section className="sel">
+        <div className="sel-row">
+          <span className="lbl">학기</span>
+          <div className="seg" role="group" aria-label="학기 선택">
+            {[1, 2].map((semester) => (
+              <button
+                type="button"
+                key={semester}
+                aria-pressed={activeSemester === semester}
+                onClick={() => setViewSemester(semester)}
+              >
+                {semester}학기
+              </button>
+            ))}
+          </div>
+        </div>
         <div className="sel-row">
           <div className="subject-pills" role="group" aria-label="과목 선택">
             {allowedSubjects.map((code) => (
@@ -143,7 +168,12 @@ export default function RecordsPage({
       ) : (
         <section className="card">
           <h2>최근 학습 기록</h2>
-          <p className="sub">아직 {labelOfSubject(selectedSubj, activeGrade)} 학습 기록이 없어요.</p>
+          <p className="sub">아직 {labelOfSubject(selectedSubj, activeGrade)} {activeSemester}학기 학습 기록이 없어요.</p>
+          {recordsSemesters().filter((semester) => semester !== activeSemester).length > 0 && (
+            <button type="button" className="btn ghost block" onClick={() => setViewSemester(activeSemester === 1 ? 2 : 1)}>
+              {activeSemester === 1 ? '2학기' : '1학기'} 기록 보기
+            </button>
+          )}
         </section>
       )}
     </main>

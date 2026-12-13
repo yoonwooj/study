@@ -22,10 +22,33 @@ export async function reserveLoginId(loginId, email, accessToken = '') {
   return usernameAuth({ action: 'reserve_login_id', login_id: String(loginId).trim().toLowerCase(), email: String(email).trim().toLowerCase() }, accessToken)
 }
 export async function checkTrialEligibility(email, phone) {
-  return usernameAuth({ action: 'trial_check', email, phone })
+  return trialRequest({ action: 'check', email, phone })
 }
-export async function recordTrialApplication(email, phone) {
-  return usernameAuth({ action: 'record_trial_application', email, phone })
+export async function recordTrialApplication(email, phone, accessToken = '') {
+  return trialRequest({ action: 'record', email, phone }, accessToken)
+}
+// 무료 체험 신청 이력 확인·기록은 Worker(/api/trial)가 public 스키마 RPC로 처리합니다.
+// (private 스키마는 PostgREST에 노출되지 않아 Edge Function 직접 조회가 500으로 실패했습니다.)
+async function trialRequest(body, accessToken = '') {
+  const response = await fetch('/api/trial', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) },
+    body: JSON.stringify(body),
+  })
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(data.error || '체험 신청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.')
+  return data
+}
+// Supabase Auth 가 돌려주는 영문 에러를 화면에 보여 줄 한국어 안내로 바꿉니다.
+export function authErrorMessage(message) {
+  const text = String(message || '')
+  if (/already registered|user already exists|already been registered|email address.*already/i.test(text)) {
+    return '이미 가입된 이메일입니다. 로그인 화면에서 로그인하거나 아이디·비밀번호 찾기를 이용해 주세요.'
+  }
+  if (/over_email_send_rate_limit|email rate limit exceeded|rate limit/i.test(text)) {
+    return '잠시 요청이 많아 인증 메일 발송이 지연되고 있습니다. 몇 분 뒤 다시 시도해 주세요.'
+  }
+  return text
 }
 
 async function authRequest(path, body) {

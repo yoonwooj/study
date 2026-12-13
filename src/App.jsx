@@ -32,6 +32,7 @@ import StudentPicker from './components/StudentPicker.jsx'
 import OAuthCallbackPage from './components/OAuthCallbackPage.jsx'
 import SignupCompletePage from './components/SignupCompletePage.jsx'
 import LegalPage from './components/LegalPage.jsx'
+import InquiryPage from './components/InquiryPage.jsx'
 
 const SHOW_NOTICE = false // 안내 팝업 임시 비활성화 (다시 켜려면 true)
 const today = () => new Date().toDateString()
@@ -940,13 +941,15 @@ export default function App() {
   // 약관·개인정보 처리방침은 로그인 여부와 관계없이 열리는 공개 문서입니다(뒤로가기·닫기 지원).
   if (currentPath === '/terms') return <LegalPage doc="terms" />
   if (currentPath === '/privacy') return <LegalPage doc="privacy" />
+  // 1:1 문의는 로그인 여부와 관계없이 열리는 공개 페이지입니다.
+  if (currentPath === '/inquiry') return <InquiryPage auth={auth} />
   // 로그인 전에는 /login에서 아이디·비밀번호를 표시하고, 인증 성공 후에는 학습 화면으로 진입합니다.
   if (currentPath === '/login' && !auth) return <LoginPage onLogin={handleLogin} notice={loginNotice} />
   if (currentPath === '/admin') return <AdminPage />
   if (currentPath === '/signup') return <SignupPage onLogin={handleLogin} />
   if (currentPath === '/trial') return <TrialPage onLogin={handleLogin} />
   if (currentPath === '/payment') return auth
-    ? <PaymentPage auth={auth} onComplete={handlePaymentComplete} />
+    ? <PaymentPage auth={auth} onComplete={handlePaymentComplete} onLogout={logout} />
     : <LoginPage onLogin={handleLogin} notice={loginNotice} />
   if (currentPath === '/find-id') return <FindIdPage />
   if (currentPath === '/forgot-password') return <PasswordResetRequestPage />
@@ -968,11 +971,11 @@ export default function App() {
   // 일반 로그인은 과거 signup_mode 값과 관계없이 무료체험 화면 대신 정식 이용권 화면으로 안내합니다.
   if (!isTestAccount && !auth.subscription && signupMode === 'trial') {
     return auth.intent === 'trial'
-      ? <PaymentPage auth={auth} onComplete={handlePaymentComplete} />
-      : <PaymentPage auth={auth} onComplete={handlePaymentComplete} mode="member" />
+      ? <PaymentPage auth={auth} onComplete={handlePaymentComplete} onLogout={logout} />
+      : <PaymentPage auth={auth} onComplete={handlePaymentComplete} mode="member" onLogout={logout} />
   }
   if (!isTestAccount && !auth.subscription && (signupMode === 'member' || auth.settings?.grade == null)) {
-    return <PaymentPage auth={auth} onComplete={handlePaymentComplete} mode="member" />
+    return <PaymentPage auth={auth} onComplete={handlePaymentComplete} mode="member" onLogout={logout} />
   }
   const trialEndTime = auth.subscription?.is_trial ? new Date(auth.subscription.ends_at).getTime() : 0
   const trialDaysLeft = trialEndTime ? Math.ceil((trialEndTime - Date.now()) / 86400000) : null

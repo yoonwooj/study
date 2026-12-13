@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { signUp, checkLoginId } from '../lib/auth.js'
+import { signUp, checkLoginId, authErrorMessage } from '../lib/auth.js'
 import SchoolPicker from './SchoolPicker.jsx'
 import KakaoLoginButton from './KakaoLoginButton.jsx'
 import { GuardianConsentText } from './LegalContent.jsx'
@@ -94,10 +94,7 @@ export default function SignupPage({ onLogin }) {
         setEmailConfirmation(true)
       }
     } catch (e) {
-      const message = e.message || ''
-      setError(/already registered|user already exists|already been registered/i.test(message)
-        ? '이미 카카오로 가입된 이메일입니다. 위의 “카카오로 가입하기”를 눌러 기존 계정으로 로그인한 뒤, 학생 로그인 아이디와 비밀번호를 설정해 주세요.'
-        : (message || '회원가입에 실패했습니다.'))
+      setError(authErrorMessage(e.message) || '회원가입에 실패했습니다.')
     } finally {
       setLoading(false)
     }
@@ -116,7 +113,7 @@ export default function SignupPage({ onLogin }) {
             <div className="signup-success-icon" aria-hidden="true">✉</div>
             <h2>인증 메일을 보냈어요</h2>
             <p className="sub"><strong>{email}</strong> 주소로 발송된 인증 링크를 눌러 가입을 완료해 주세요.</p>
-            <p className="signup-note">이메일 인증을 완료한 뒤 로그인해 주세요. 입력한 보호자·자녀 정보는 2주 2주 무료 체험은 상단 메뉴에서 별도로 신청해 주세요.</p>
+            <p className="signup-note">이메일 인증을 완료한 뒤 로그인해 주세요. 입력한 보호자·자녀 정보는 그대로 저장되며, 2주 무료 체험은 무료 체험 신청 화면에서 별도로 신청할 수 있습니다.</p>
             <a className="btn block signup-link" href="/login">로그인 화면으로 이동</a>
           </section>
         </main>
