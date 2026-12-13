@@ -2,6 +2,9 @@ import { LEGAL_META, LegalBody } from './LegalContent.jsx'
 
 const other = (doc) => (doc === 'terms' ? 'privacy' : 'terms')
 
+// 약관 페이지의 홈 버튼은 로그인 화면이 아니라 서비스 소개 홈페이지로 이동합니다.
+const HOMEPAGE_URL = 'https://study-homepage.yoonwooj.workers.dev/'
+
 // 로그인 여부와 관계없이 열리는 약관·개인정보 처리방침 전체 페이지입니다.
 export default function LegalPage({ doc }) {
   const meta = LEGAL_META[doc] || LEGAL_META.terms
@@ -21,7 +24,7 @@ export default function LegalPage({ doc }) {
             <strong>{meta.title}</strong>
             <small>시행일 {meta.effective}</small>
           </div>
-          <a className="legal-home" href="/">홈</a>
+          <a className="legal-home" href={HOMEPAGE_URL}>홈</a>
         </header>
 
         <p className="legal-page-summary">{meta.summary}</p>
