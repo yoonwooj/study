@@ -1192,7 +1192,7 @@ export default function App() {
       )}
 
       <TabBar tab={tab} onTab={setTab} noteCount={notes.length} />
-      <SideMenu open={menuOpen} onClose={() => setMenuOpen(false)} onGo={goMenu} onLogout={logout} onSwitchStudent={handleSwitchStudent} hasMultipleStudents={(auth.students || []).length > 1} name={name} grade={lockedGrade || dailyGrade} unreadNoticeCount={unreadNoticeCount} />
+      <SideMenu open={menuOpen} onClose={() => setMenuOpen(false)} onGo={goMenu} onLogout={logout} onSwitchStudent={handleSwitchStudent} hasMultipleStudents={(auth.students || []).length > 1} name={name} grade={lockedGrade || dailyGrade} unreadNoticeCount={unreadNoticeCount} hasNotices={notices.length > 0} />
       {notice && <NoticeModal onHideToday={hideNoticeToday} onClose={() => setNotice(false)} />}
     </div>
   )
