@@ -23,7 +23,7 @@ h1,h2,h3,p{margin:0}
 .appbar h1{font-size:1.4rem;font-weight:700}
 .page{padding:16px 16px 0;display:grid;gap:12px}
 /* 하단 고정(cta) 버튼이 마지막 카드 내용을 가리지 않도록 충분한 여백을 둡니다. */
-.notes-page{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+.notes-page{padding-bottom:calc(140px + env(safe-area-inset-bottom,0px))}
 
 /* 학년/학기/방식 선택 */
 .chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 4px;scrollbar-width:none}
@@ -1188,3 +1188,7 @@ textarea:focus-visible){
 .payment-logout{margin-top:8px;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:700}
 .payment-switch{display:block;width:100%;background:none;border:0;text-align:center;cursor:pointer}
 @media(min-width:700px){.inquiry-form{padding:26px 28px}}
+
+/* PC(넓은 화면) .page 규칙이 하단 여백을 0으로 되돌리지 않도록 마지막에 다시 지정합니다. */
+.page.notes-page{padding-bottom:calc(140px + env(safe-area-inset-bottom,0px))}
+.result{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
