@@ -36,6 +36,7 @@ import InquiryPage from './components/InquiryPage.jsx'
 import NoticesPage from './components/NoticesPage.jsx'
 
 const SHOW_NOTICE = false // 안내 팝업 임시 비활성화 (다시 켜려면 true)
+const HOMEPAGE_URL = 'https://study-homepage.yoonwooj.workers.dev/'
 const today = () => new Date().toDateString()
 
 // 공지사항을 읽었는지 계정별로 기기에 기록합니다(`step20:read_notices:${userId}`).
@@ -113,7 +114,6 @@ export default function App() {
   const [dailyUnitName, setDailyUnitName] = useState(initialSettings?.unitName || '')
   const [notice, setNotice] = useState(() => SHOW_NOTICE && load(KEYS.notice, '') !== today())
   const [renewalDismissed, setRenewalDismissed] = useState(false)
-  const [withdrawOpen, setWithdrawOpen] = useState(false)
   const [withdrawSubmitting, setWithdrawSubmitting] = useState(false)
   const [withdrawError, setWithdrawError] = useState('')
   // 공지사항: 로그인한 계정 기준으로 읽은 공지 id를 기기에 저장해 새 공지 배지를 계산합니다.
@@ -364,7 +364,6 @@ export default function App() {
       return
     }
     clearAccountLocalData(auth)
-    setWithdrawOpen(false)
     setWithdrawSubmitting(false)
     setWithdrawError('')
     setMenuOpen(false)
@@ -997,6 +996,34 @@ export default function App() {
   if (currentPath === '/privacy') return <LegalPage doc="privacy" />
   // 1:1 문의는 로그인 여부와 관계없이 열리는 공개 페이지입니다.
   if (currentPath === '/inquiry') return <InquiryPage auth={auth} />
+  // 회원탈퇴는 공식 홈페이지 푸터의 '회원탈퇴' 링크(/withdraw)로만 들어옵니다.
+  // 로그인 전이면 로그인 안내를 먼저 보여 주고, 로그인하면 바로 탈퇴 화면이 이어집니다.
+  if (currentPath === '/withdraw') {
+    if (!auth) return <LoginPage onLogin={handleLogin} notice="회원탈퇴는 로그인 후 진행할 수 있습니다. 로그인하면 바로 회원탈퇴 화면으로 이동합니다." />
+    return (
+      <div className="app withdraw-app" data-subject="kor">
+        <main className="page withdraw-page">
+          <header className="legal-page-head">
+            <button type="button" className="legal-back" onClick={() => window.location.assign(HOMEPAGE_URL)} aria-label="소개 홈페이지로">←</button>
+            <div className="legal-page-title">
+              <strong>회원탈퇴</strong>
+              <small>{auth.user?.email || auth.user?.user_metadata?.login_id || '로그인한 계정'}</small>
+            </div>
+          </header>
+          <p className="legal-page-summary">탈퇴 전 아래 내용을 확인해 주세요. 탈퇴한 계정과 학습 기록은 복구할 수 없습니다.</p>
+          <WithdrawModal
+            email={auth.user?.email || ''}
+            loginId={auth.user?.user_metadata?.login_id || ''}
+            paidActive={auth.subscription?.status === 'active' && auth.subscription?.is_trial !== true && new Date(auth.subscription?.ends_at || 0).getTime() > Date.now()}
+            submitting={withdrawSubmitting}
+            error={withdrawError}
+            onClose={() => { if (!withdrawSubmitting) window.location.assign(HOMEPAGE_URL) }}
+            onWithdraw={handleWithdraw}
+          />
+        </main>
+      </div>
+    )
+  }
   // 로그인 전에는 /login에서 아이디·비밀번호를 표시하고, 인증 성공 후에는 학습 화면으로 진입합니다.
   if (currentPath === '/login' && !auth) return <LoginPage onLogin={handleLogin} notice={loginNotice} />
   if (currentPath === '/admin') return <AdminPage />
@@ -1165,18 +1192,7 @@ export default function App() {
       )}
 
       <TabBar tab={tab} onTab={setTab} noteCount={notes.length} />
-      <SideMenu open={menuOpen} onClose={() => setMenuOpen(false)} onGo={goMenu} onLogout={logout} onWithdraw={() => { setWithdrawError(''); setMenuOpen(false); setWithdrawOpen(true) }} onSwitchStudent={handleSwitchStudent} hasMultipleStudents={(auth.students || []).length > 1} name={name} grade={lockedGrade || dailyGrade} unreadNoticeCount={unreadNoticeCount} />
-      {withdrawOpen && (
-        <WithdrawModal
-          email={auth.user?.email || ''}
-          loginId={auth.user?.user_metadata?.login_id || ''}
-          paidActive={auth.subscription?.status === 'active' && auth.subscription?.is_trial !== true && new Date(auth.subscription?.ends_at || 0).getTime() > Date.now()}
-          submitting={withdrawSubmitting}
-          error={withdrawError}
-          onClose={() => { if (!withdrawSubmitting) { setWithdrawOpen(false); setWithdrawError('') } }}
-          onWithdraw={handleWithdraw}
-        />
-      )}
+      <SideMenu open={menuOpen} onClose={() => setMenuOpen(false)} onGo={goMenu} onLogout={logout} onSwitchStudent={handleSwitchStudent} hasMultipleStudents={(auth.students || []).length > 1} name={name} grade={lockedGrade || dailyGrade} unreadNoticeCount={unreadNoticeCount} />
       {notice && <NoticeModal onHideToday={hideNoticeToday} onClose={() => setNotice(false)} />}
     </div>
   )

@@ -8,7 +8,8 @@ function dateText(value) {
   return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`
 }
 
-// 학습 앱 공지사항 게시판입니다. 상단 고정 공지가 먼저 나오고, 본문은 필요할 때 펼쳐 봅니다.
+// 학습 앱 공지사항 게시판입니다. 상단 고정 공지가 먼저 나오고,
+// 목록에서는 본문을 2줄만 보여 주다가 카드를 누르면 전체 내용이 펼쳐집니다.
 export default function NoticesPage({ notices = [], loading = false, error = '' }) {
   const [opened, setOpened] = useState(() => new Set())
   const toggle = (id) => setOpened((prev) => {
@@ -43,7 +44,7 @@ export default function NoticesPage({ notices = [], loading = false, error = '' 
           {notices.map((item) => {
             const open = opened.has(item.id)
             const content = String(item.content || '')
-            const long = content.length > 140 || content.split('\n').length > 3
+            const long = content.length > 70 || content.split('\n').length > 2
             return (
               <li key={item.id} className={'notice-card' + (item.is_pinned ? ' pinned' : '') + (open ? ' open' : '')}>
                 <button type="button" className="notice-toggle" onClick={() => toggle(item.id)} aria-expanded={open}>
@@ -53,7 +54,7 @@ export default function NoticesPage({ notices = [], loading = false, error = '' 
                   </span>
                   <strong className="notice-title">{item.title}</strong>
                   <span className={'notice-body' + (open ? '' : ' clamped')}>{content}</span>
-                  {long && <span className="notice-more">{open ? '접기' : '내용 더 보기'}</span>}
+                  {long && <span className="notice-more">{open ? '접기' : '전체 내용 보기'}</span>}
                 </button>
               </li>
             )

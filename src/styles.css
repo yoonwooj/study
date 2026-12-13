@@ -258,7 +258,7 @@ h1,h2,h3,p{margin:0}
 .notice-date{color:var(--sub);font-size:.78rem}
 .notice-title{font-size:1rem;font-weight:800;line-height:1.45;word-break:break-word}
 .notice-body{display:block;color:var(--ink);font-size:.9rem;line-height:1.7;white-space:pre-wrap;word-break:break-word}
-.notice-body.clamped{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:normal}
+.notice-body.clamped{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal}
 .notice-more{color:var(--pri-text,var(--pri));font-size:.8rem;font-weight:700}
 @media (min-width:700px){
   .notices-summary{padding:22px 24px}
@@ -1240,3 +1240,6 @@ textarea:focus-visible){
 /* PC(넓은 화면) .page 규칙이 하단 여백을 0으로 되돌리지 않도록 마지막에 다시 지정합니다. */
 .page.notes-page{padding-bottom:calc(140px + env(safe-area-inset-bottom,0px))}
 .result{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+
+/* 회원탈퇴 전용 페이지(/withdraw) — 공식 홈페이지 푸터에서만 들어옵니다. */
+.withdraw-page{padding-bottom:calc(40px + env(safe-area-inset-bottom,0px))}
