@@ -1252,6 +1252,7 @@ textarea:focus-visible){
   --rp-ink:#191f28;--rp-ink2:#4e5968;--rp-ink3:#8b95a1;--rp-line:#e5e8eb;--rp-card:#fff;--rp-bg:#f5f7f5;
   min-height:100dvh;background:linear-gradient(180deg,#eaf7f1 0,#f5f7f5 360px);color:var(--rp-ink);
   font-family:"Noto Sans KR",sans-serif;padding:0 16px calc(48px + env(safe-area-inset-bottom,0px));
+  word-break:keep-all;overflow-wrap:break-word;
 }
 @media (prefers-color-scheme:dark){.report-page{
   --rp-green:#3ddc97;--rp-green-deep:#2cc584;--rp-green-soft:#12362a;
