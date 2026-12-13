@@ -56,7 +56,7 @@ export default function WithdrawModal({
           </div>
         )}
         <label className="field withdraw-field">
-          확인 1 · 현재 로그인한 보호자 이메일 또는 로그인 아이디
+          <span>확인 1 · 현재 로그인한 보호자 이메일 또는 로그인 아이디</span>
           <input
             type="text"
             value={identifier}
@@ -67,7 +67,7 @@ export default function WithdrawModal({
           />
         </label>
         <label className="field withdraw-field">
-          확인 2 · 아래에 <b>탈퇴합니다</b>를 그대로 입력해 주세요
+          <span>확인 2 · 아래에 <b>탈퇴합니다</b>를 그대로 입력해 주세요</span>
           <input
             type="text"
             value={phrase}
