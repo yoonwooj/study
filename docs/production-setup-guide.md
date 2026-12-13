@@ -176,6 +176,14 @@ npx wrangler secret put OPENAI_API_KEY             -c wrangler.prod.jsonc
 | `BACKUP_ENCRYPTION_KEY` | 백업 암호구절(8자 이상). vault 에도 같은 값이 저장되어 있다 |
 | `SUPABASE_URL` | (선택) 비워 두면 지금 프로젝트를 백업 |
 
+> **키 교체 알림(2027년 초 이전에 할 일)**
+> Supabase가 예전 JWT 기반 키(anon·service_role)를 **2027년 초에 없앤다**고 공지했다.
+> 지금 저장소 Secret 에는 예전 service_role JWT 가 들어 있어 당장은 잘 돌지만,
+> 그 전에 **새 Secret key**(`sb_secret_…`)로 바꿔야 백업이 멈추지 않는다.
+> Supabase → Project Settings → API Keys → Secret keys 에서 전용 키(예: `github_backup`)를 만들고,
+> GitHub → Settings → Secrets and variables → Actions → `SUPABASE_SERVICE_ROLE_KEY` → **Update** 에 붙여넣는다.
+> (GitHub 이 본인 확인 메일을 보내면 윤우님이 한 번 확인해 주면 된다.)
+
 **복호화 방법**
 
 ```bash
