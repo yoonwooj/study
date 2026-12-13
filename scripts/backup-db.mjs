@@ -52,20 +52,39 @@ function parseArgs(argv) {
     quiet: false,
   };
 
-  for (const arg of argv) {
+  // `--out=경로` 와 `--out 경로` 두 가지 표기를 모두 받는다.
+  const readValue = (index, inline) => {
+    if (inline !== undefined) return { value: inline, next: index };
+    const next = argv[index + 1];
+    if (next === undefined || next.startsWith("--")) return { value: "", next: index };
+    return { value: next, next: index + 1 };
+  };
+
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
     if (arg === "--dry-run") options.dryRun = true;
     else if (arg === "--no-discover") options.discover = false;
     else if (arg === "--no-encrypt") options.encrypt = false;
     else if (arg === "--quiet") options.quiet = true;
-    else if (arg.startsWith("--out=")) options.outDir = arg.slice(6);
-    else if (arg.startsWith("--date=")) options.date = arg.slice(7);
-    else if (arg.startsWith("--page-size=")) options.pageSize = Math.max(1, Number(arg.slice(12)) || 1_000);
-    else if (arg.startsWith("--only=")) {
-      options.only = arg
-        .slice(7)
+    else if (arg === "--out" || arg.startsWith("--out=")) {
+      const { value, next } = readValue(index, arg.startsWith("--out=") ? arg.slice(6) : undefined);
+      if (value) options.outDir = value;
+      index = next;
+    } else if (arg === "--date" || arg.startsWith("--date=")) {
+      const { value, next } = readValue(index, arg.startsWith("--date=") ? arg.slice(7) : undefined);
+      options.date = value;
+      index = next;
+    } else if (arg === "--page-size" || arg.startsWith("--page-size=")) {
+      const { value, next } = readValue(index, arg.startsWith("--page-size=") ? arg.slice(12) : undefined);
+      options.pageSize = Math.max(1, Number(value) || 1_000);
+      index = next;
+    } else if (arg === "--only" || arg.startsWith("--only=")) {
+      const { value, next } = readValue(index, arg.startsWith("--only=") ? arg.slice(7) : undefined);
+      options.only = value
         .split(",")
         .map((name) => name.trim())
         .filter(Boolean);
+      index = next;
     } else if (arg === "--help" || arg === "-h") {
       console.log("사용법: node scripts/backup-db.mjs [--out=backups] [--date=YYYY-MM-DD] [--only=a,b] [--no-discover] [--no-encrypt] [--dry-run]");
       process.exit(0);
