@@ -1170,7 +1170,14 @@ textarea:focus-visible){
 @media(min-width:700px){.legal-page-doc{padding:26px 28px}}
 
 /* 1:1 문의 페이지 */
-.inquiry-page{max-width:760px}
+/* 1:1 문의: 제출·완료 버튼을 Step20 브랜드 초록색(#10B981, hover #059669)으로 씁니다. */
+.inquiry-page{max-width:760px;--pri:#10b981;--pri2:#34d399;--pri-ink:#fff;--soft:#e6f7f1;--pri-text:#047857}
+@media (prefers-color-scheme:dark){.inquiry-page{--soft:#123a2c;--pri-text:#6ee7b7}}
+.inquiry-page .btn:not(.ghost):not(.no):not(:disabled){background:#10b981;color:#fff}
+.inquiry-page .btn:not(.ghost):not(.no):not(:disabled):hover{background:#059669}
+.inquiry-page .btn:not(.ghost):not(.no):not(:disabled):focus-visible{background:#059669;outline-color:#059669;box-shadow:0 0 0 5px rgba(16,185,129,.3)}
+.inquiry-page .btn:not(.ghost):not(.no):not(:disabled):active{background:#059669}
+.inquiry-page .signup-section-title>span{background:#10b981;color:#fff}
 .inquiry-form{padding:20px 18px;display:grid;gap:12px}
 .inquiry-form textarea{width:100%;min-height:150px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:.9rem;line-height:1.6;resize:vertical}
 .inquiry-form textarea:focus{outline:none;border-color:var(--pri);box-shadow:0 0 0 3px var(--soft)}
