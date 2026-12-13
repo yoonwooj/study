@@ -1243,3 +1243,109 @@ textarea:focus-visible){
 
 /* 회원탈퇴 전용 페이지(/withdraw) — 공식 홈페이지 푸터에서만 들어옵니다. */
 .withdraw-page{padding-bottom:calc(40px + env(safe-area-inset-bottom,0px))}
+
+/* ── 월간 학습결과표(/report/:code) ───────────────────────────
+   홈페이지 학습결과표 카드와 같은 초록 톤. 모바일(카톡 인앱)·PC 모두에서 읽기 좋게
+   한 열 → 두 열로 바뀝니다. */
+.report-page{
+  --rp-green:#13a66b;--rp-green-deep:#0f8a58;--rp-green-soft:#e9f7f0;
+  --rp-ink:#191f28;--rp-ink2:#4e5968;--rp-ink3:#8b95a1;--rp-line:#e5e8eb;--rp-card:#fff;--rp-bg:#f5f7f5;
+  min-height:100dvh;background:linear-gradient(180deg,#eaf7f1 0,#f5f7f5 360px);color:var(--rp-ink);
+  font-family:"Noto Sans KR",sans-serif;padding:0 16px calc(48px + env(safe-area-inset-bottom,0px));
+}
+@media (prefers-color-scheme:dark){.report-page{
+  --rp-green:#3ddc97;--rp-green-deep:#2cc584;--rp-green-soft:#12362a;
+  --rp-ink:#f2f4f6;--rp-ink2:#b0b8c1;--rp-ink3:#8b95a1;--rp-line:#2a313c;--rp-card:#1a1f27;--rp-bg:#101318;
+  background:linear-gradient(180deg,#11221b 0,#101318 360px);
+}}
+.rp-wrap{max-width:780px;margin:0 auto}
+.rp-top{display:flex;align-items:center;justify-content:space-between;padding:calc(20px + env(safe-area-inset-top,0px)) 2px 18px}
+.rp-logo{font-weight:800;font-size:20px;letter-spacing:-.04em;color:var(--rp-green)}
+.rp-logo span{color:var(--rp-ink)}
+.rp-top-label{font-size:12px;font-weight:700;color:var(--rp-ink3)}
+.rp-greeting{display:flex;align-items:center;gap:10px;padding:14px 16px;margin-bottom:14px;border-radius:16px;background:var(--rp-green-soft);border:1px solid rgba(19,166,107,.22);font-size:14px;line-height:1.55;color:var(--rp-ink2)}
+.rp-greeting-badge{flex:0 0 auto;padding:3px 10px;border-radius:999px;background:var(--rp-green);color:#fff;font-size:12px;font-weight:800}
+.rp-greeting p{margin:0}
+.rp-greeting strong{color:var(--rp-ink);font-weight:700}
+@media (max-width:600px){.rp-greeting{align-items:flex-start;flex-direction:column;gap:6px;font-size:13.5px}}
+.rp-card{background:var(--rp-card);border:1px solid var(--rp-line);border-radius:22px;padding:22px 20px;box-shadow:0 12px 32px rgba(17,24,39,.06)}
+@media (min-width:720px){.rp-card{padding:34px 36px;border-radius:24px}}
+.rp-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:16px;padding-bottom:22px;border-bottom:1px solid var(--rp-line)}
+.rp-head h1{margin:0;font-size:19px;font-weight:800;letter-spacing:-.02em}
+.rp-period{margin:6px 0 0;font-size:12px;color:var(--rp-ink3);font-weight:600}
+.rp-kpis{display:flex;flex-wrap:wrap;gap:18px}
+.rp-kpis div{display:grid;gap:2px}
+.rp-kpis span{font-size:12px;color:var(--rp-ink3);font-weight:600}
+.rp-kpis strong{font-size:16px;font-weight:800;letter-spacing:-.02em}
+.rp-kpis .rp-green{color:var(--rp-green)}
+.rp-body{display:grid;gap:30px;margin-top:26px}
+@media (min-width:720px){.rp-body{grid-template-columns:1fr 1fr;gap:40px}}
+.rp-subhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:14px;font-size:13px;font-weight:800;letter-spacing:-.01em}
+.rp-subhead small{font-size:11.5px;font-weight:600;color:var(--rp-ink3)}
+.rp-subhead em{font-style:normal;font-size:12px;font-weight:800}
+.rp-subhead em.up{color:var(--rp-green)}
+.rp-subhead em.down{color:#c2601d}
+.rp-bar-row{margin-bottom:13px}
+.rp-bar-row:last-child{margin-bottom:0}
+.rp-bar-meta{display:flex;justify-content:space-between;gap:10px;font-size:13px;font-weight:700;margin-bottom:6px}
+.rp-bar-meta span:last-child{font-size:12px;font-weight:600;color:var(--rp-ink3)}
+.rp-bar-track{height:8px;background:var(--rp-line);border-radius:999px;overflow:hidden}
+.rp-bar-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--rp-green),#4fd39a);transition:width .5s ease}
+.rp-trend{margin-top:24px;padding-top:20px;border-top:1px solid var(--rp-line)}
+.rp-weeks{display:grid;gap:10px;align-items:end;height:104px;padding-top:4px}
+.rp-week{display:flex;flex-direction:column;align-items:center;gap:5px;height:100%;justify-content:flex-end;min-width:0}
+.rp-week-val{font-size:11px;font-weight:700;color:var(--rp-ink2)}
+.rp-week-track{width:100%;max-width:26px;flex:1;display:flex;align-items:flex-end;background:var(--rp-line);border-radius:6px;overflow:hidden}
+.rp-week-bar{width:100%;border-radius:6px 6px 0 0;background:linear-gradient(180deg,#59d8a4,var(--rp-green))}
+.rp-week-label{font-size:11px;font-weight:600;color:var(--rp-ink3);white-space:nowrap}
+.rp-types{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.rp-types span{padding:6px 10px;border-radius:999px;background:var(--rp-bg);border:1px solid var(--rp-line);font-size:12px;font-weight:600;color:var(--rp-ink2)}
+.rp-types b{color:var(--rp-ink);font-weight:800;margin-left:2px}
+.rp-insights{display:flex;flex-direction:column;justify-content:center}
+.rp-insight{padding:16px 0;border-bottom:1px solid var(--rp-line)}
+.rp-insight:first-child{padding-top:0}
+.rp-insight:last-child{padding-bottom:0;border-bottom:none}
+.rp-tag{font-size:12px;font-weight:800;margin-bottom:5px;color:var(--rp-ink)}
+.rp-insight:first-child .rp-tag{color:var(--rp-green)}
+.rp-insight p{margin:0;font-size:13.5px;line-height:1.6;color:var(--rp-ink2)}
+.rp-insight strong{color:var(--rp-ink);font-weight:700}
+.rp-encourage{margin-top:28px;padding:16px 18px;border-radius:16px;background:var(--rp-green-soft);border:1px solid rgba(19,166,107,.18);display:grid;gap:6px}
+.rp-encourage-badge{font-size:11.5px;font-weight:800;color:var(--rp-green-deep)}
+.rp-encourage p{margin:0;font-size:14px;line-height:1.6;color:var(--rp-ink);font-weight:600;letter-spacing:-.01em}
+.rp-units{margin-top:28px;padding-top:24px;border-top:1px solid var(--rp-line)}
+.rp-units ul{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.rp-units li{display:flex;align-items:center;gap:12px;padding:11px 2px;border-bottom:1px solid var(--rp-line)}
+.rp-units li:last-child{border-bottom:none}
+.rp-unit-name{display:grid;gap:2px;min-width:0;flex:1}
+.rp-unit-name b{font-size:13.5px;font-weight:700;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rp-unit-name small{font-size:11.5px;color:var(--rp-ink3);font-weight:600}
+.rp-unit-count{font-size:12px;font-weight:600;color:var(--rp-ink3);white-space:nowrap}
+.rp-acc{min-width:46px;text-align:center;padding:4px 8px;border-radius:999px;font-size:12px;font-weight:800;white-space:nowrap}
+.rp-acc.good{background:var(--rp-green-soft);color:var(--rp-green-deep)}
+.rp-acc.mid{background:#fff4e5;color:#a35d00}
+.rp-acc.low{background:#fdecec;color:#c02b2b}
+@media (prefers-color-scheme:dark){
+  .rp-acc.mid{background:#3a2a14;color:#ffbd80}
+  .rp-acc.low{background:#3a1f22;color:#ff9aa0}
+}
+.rp-more{margin:12px 0 0;font-size:12px;color:var(--rp-ink3)}
+.rp-empty,.rp-error{text-align:center;display:grid;justify-items:center;gap:10px;padding:44px 24px}
+.rp-empty-icon{font-size:34px;line-height:1}
+.rp-empty h1,.rp-error h1{margin:0;font-size:18px;font-weight:800;letter-spacing:-.02em}
+.rp-empty p,.rp-error p{margin:0;font-size:13.5px;line-height:1.6;color:var(--rp-ink2);max-width:420px}
+.rp-btn{display:inline-flex;align-items:center;justify-content:center;margin-top:8px;padding:12px 22px;border-radius:12px;background:var(--rp-green);color:#fff;font-size:14px;font-weight:800;text-decoration:none}
+.rp-btn:hover{background:var(--rp-green-deep)}
+.rp-loading{display:grid;justify-items:center;gap:14px;padding:64px 20px;color:var(--rp-ink3);font-size:14px}
+.rp-spinner{width:26px;height:26px;border-radius:50%;border:3px solid var(--rp-line);border-top-color:var(--rp-green);animation:rp-spin .8s linear infinite}
+@keyframes rp-spin{to{transform:rotate(360deg)}}
+.rp-foot{margin:22px 0 0;text-align:center;font-size:12px;font-weight:600;color:var(--rp-ink3)}
+
+/* 기록 탭 > 월간 학습결과표 만들기 */
+.report-create .sub{margin:0}
+.report-create-row{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end;margin-top:4px}
+.report-create-row label{display:grid;gap:6px;font-size:12px;font-weight:600;color:var(--sub)}
+.report-create-row select{padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:600}
+.report-create-row .btn{padding:12px 16px;white-space:nowrap}
+.report-create-link{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-top:2px}
+.report-create-link a{color:var(--pri);font-weight:700;text-decoration:none}
+.report-create-link button{font-size:.85rem;color:var(--sub);text-decoration:underline}

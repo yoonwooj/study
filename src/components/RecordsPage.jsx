@@ -8,7 +8,7 @@ const SUBJECT_NAMES = {
   mor: '도덕',
   soc: '사회',
   sci: '과학',
-  eth: '바른생활',
+  eth: '도덕',
   eng: '영어',
   int: '통합',
 }
@@ -45,6 +45,8 @@ export default function RecordsPage({
   initialGrade = 1,
   initialSemester = 1,
   records,
+  accessToken,
+  studentId,
   onClear,
   onSubjectChange,
 }) {
@@ -66,6 +68,44 @@ export default function RecordsPage({
     const normalized = normalizeSubjCode(subj, activeGrade)
     return allowedSubjects.includes(normalized) ? normalized : allowedSubjects[0]
   })
+
+  // 월간 학습결과표: 한 달 기록을 서버에서 집계해 카톡·이메일로 보낼 수 있는 링크를 만듭니다.
+  const currentMonth = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' }).slice(0, 7)
+  const reportMonths = Array.from({ length: 12 }, (_, index) => {
+    const date = new Date()
+    date.setDate(1)
+    date.setMonth(date.getMonth() - index)
+    const value = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
+    return { value, label: `${date.getFullYear()}년 ${date.getMonth() + 1}월` }
+  })
+  const [reportMonth, setReportMonth] = useState(currentMonth)
+  const [reportState, setReportState] = useState({ loading: false, error: '', link: '', copied: false })
+  const canCreateReport = Boolean(accessToken && studentId)
+
+  const createReport = async () => {
+    if (!canCreateReport || reportState.loading) return
+    setReportState({ loading: true, error: '', link: '', copied: false })
+    try {
+      const response = await fetch('/api/report/create', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${accessToken}` },
+        body: JSON.stringify({ student_id: studentId, year_month: reportMonth }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(data.error || '결과표 링크를 만들지 못했어요.')
+      setReportState({ loading: false, error: '', link: data.path || data.url || '', copied: false })
+    } catch (error) {
+      setReportState({ loading: false, error: error.message || '결과표 링크를 만들지 못했어요.', link: '', copied: false })
+    }
+  }
+  const copyReportLink = async () => {
+    if (!reportState.link) return
+    try {
+      const absolute = new URL(reportState.link, window.location.origin).href
+      await navigator.clipboard.writeText(absolute)
+      setReportState((prev) => ({ ...prev, copied: true }))
+    } catch { /* 클립보드를 쓸 수 없는 환경은 링크 열기로 안내 */ }
+  }
 
   useEffect(() => {
     const normalized = normalizeSubjCode(subj, activeGrade)
@@ -173,6 +213,31 @@ export default function RecordsPage({
             <button type="button" className="btn ghost block" onClick={() => setViewSemester(activeSemester === 1 ? 2 : 1)}>
               {activeSemester === 1 ? '2학기' : '1학기'} 기록 보기
             </button>
+          )}
+        </section>
+      )}
+
+      {canCreateReport && (
+        <section className="card report-create">
+          <h2>월간 학습결과표</h2>
+          <p className="sub">한 달 동안 푼 문제와 정답률, 잘한 단원과 보완할 단원을 한 장으로 정리해 드려요.</p>
+          <div className="report-create-row">
+            <label>
+              <span>기준 월</span>
+              <select value={reportMonth} onChange={(event) => { setReportMonth(event.target.value); setReportState({ loading: false, error: '', link: '', copied: false }) }} aria-label="결과표 기준 월">
+                {reportMonths.map((month) => <option key={month.value} value={month.value}>{month.label}</option>)}
+              </select>
+            </label>
+            <button type="button" className="btn" onClick={createReport} disabled={reportState.loading}>
+              {reportState.loading ? '만드는 중…' : '결과표 만들기'}
+            </button>
+          </div>
+          {reportState.error && <p className="err" role="alert">{reportState.error}</p>}
+          {reportState.link && (
+            <div className="report-create-link">
+              <a href={reportState.link} target="_blank" rel="noreferrer">결과표 열기</a>
+              <button type="button" onClick={copyReportLink}>{reportState.copied ? '복사했어요' : '링크 복사'}</button>
+            </div>
           )}
         </section>
       )}

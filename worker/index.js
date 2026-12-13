@@ -5,13 +5,27 @@ const CORS_HEADERS = {
   "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",
 };
 
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data), { status, headers: { ...JSON_HEADERS, ...CORS_HEADERS } });
+function json(data, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(data), { status, headers: { ...JSON_HEADERS, ...CORS_HEADERS, ...extraHeaders } });
+}
+function seoulParts(value = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(value instanceof Date ? value : new Date(value));
+  const get = (type) => parts.find((part) => part.type === type)?.value || "";
+  return { year: get("year"), month: get("month"), day: get("day") };
 }
 function seoulDate() {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit",
-  }).format(new Date());
+  const { year, month, day } = seoulParts();
+  return `${year}-${month}-${day}`;
+}
+function seoulDay(value) {
+  const { year, month, day } = seoulParts(value);
+  return `${year}-${month}-${day}`;
+}
+function currentSeoulMonth() {
+  const { year, month } = seoulParts();
+  return `${year}-${month}`;
 }
 function normalize(value) {
   return String(value ?? "").replace(/[\s.,!?]/g, "").toLowerCase();
@@ -123,8 +137,7 @@ async function getStudentCatalog(body, user, env) {
   const grade = Number(body.grade);
   if (grade !== Number(student.grade)) return json({ error: "선택한 자녀의 학년 정보와 일치하지 않습니다." }, 403);
   const semester = body.semester == null || body.semester === "" ? null : Number(body.semester);
-  const requestedSubject = String(body.subject || "").trim();
-  const subject = requestedSubject === "바른생활" ? "통합" : requestedSubject;
+  const subject = String(body.subject || "").trim();
   if (![1, 2, 3, 4, 5, 6].includes(grade)) return json({ error: "학년 값이 올바르지 않습니다." }, 400);
   if (semester !== null && ![1, 2].includes(semester)) return json({ error: "학기 값이 올바르지 않습니다." }, 400);
   if (!subject) return json({ error: "과목을 선택해 주세요." }, 400);
@@ -170,7 +183,7 @@ function topicTitles(unit) {
 
 async function advanceWeeklyRange(row, weekStart, env) {
   const units = await supabase(env,
-    `textbook_units?select=id,unit_number,unit_name,detailed_topics&grade=eq.${row.grade}&semester=eq.${row.semester}&subject=eq.${encodeURIComponent(row.subject === "바른생활" ? "통합" : row.subject)}&order=unit_number.asc`);
+    `textbook_units?select=id,unit_number,unit_name,detailed_topics&grade=eq.${row.grade}&semester=eq.${row.semester}&subject=eq.${encodeURIComponent(row.subject)}&order=unit_number.asc`);
   if (!Array.isArray(units) || !units.length) return { ...row, week_start: weekStart };
   let unitIndex = units.findIndex((unit) => String(unit.id) === String(row.unit_id));
   if (unitIndex < 0) unitIndex = 0;
@@ -233,7 +246,6 @@ async function saveStudentLearningRange(body, user, env) {
   if (![1, 2, 3, 4, 5, 6].includes(grade) || ![1, 2].includes(semester) || !subject || !Number.isInteger(unitId) || !topicName) {
     return json({ error: "학년·학기·과목·단원·장을 확인해 주세요." }, 400);
   }
-  const dbSubject = subject === "바른생활" ? "통합" : subject;
   const weekStart = mondayOfSeoulWeek();
   const existing = await supabase(env,
     `student_learning_ranges?select=grade,semester,subject,unit_id,topic_name,week_start,updated_at&user_id=eq.${user.id}&student_id=eq.${student.id}&grade=eq.${grade}&subject=eq.${encodeURIComponent(subject)}&limit=1`);
@@ -250,7 +262,7 @@ async function saveStudentLearningRange(body, user, env) {
     return json({ error: "이번 주 학습 범위는 이미 저장되어 변경할 수 없습니다.", locked: true }, 409);
   }
   const units = await supabase(env,
-    `textbook_units?select=id,unit_name,detailed_topics&id=eq.${unitId}&grade=eq.${grade}&semester=eq.${semester}&subject=eq.${encodeURIComponent(dbSubject)}&limit=1`);
+    `textbook_units?select=id,unit_name,detailed_topics&id=eq.${unitId}&grade=eq.${grade}&semester=eq.${semester}&subject=eq.${encodeURIComponent(subject)}&limit=1`);
   const unit = units?.[0];
   if (!unit) return json({ error: "선택한 단원을 확인할 수 없습니다." }, 400);
   if (!topicTitles(unit).includes(topicName)) return json({ error: "선택한 장이 해당 단원에 포함되어 있지 않습니다." }, 400);
@@ -271,8 +283,7 @@ async function startQuiz(body, user, env) {
   const grade = Number(body.grade);
   if (grade !== Number(student.grade)) return json({ error: "선택한 자녀의 학년 정보와 일치하지 않습니다." }, 403);
   const requestedSemester = body.semester == null || body.semester === "" ? null : Number(body.semester);
-  const requestedSubject = String(body.subject || "").trim();
-  const subject = requestedSubject === "바른생활" ? "통합" : requestedSubject;
+  const subject = String(body.subject || "").trim();
   const unitName = String(body.unitName || "").trim();
   const requestedUnitId = body.unitId == null || body.unitId === "" ? null : Number(body.unitId);
   const topicName = String(body.topicName || "").trim();
@@ -511,7 +522,7 @@ async function startQuiz(body, user, env) {
       a: isChoice ? options.indexOf(row.answer) : isOx ? row.answer === "O" : [row.answer],
       e: row.explanation || "",
       unit: unitNameById.get(String(row.unit_id)) || "",
-      _ctx: { subj: ({ "국어": "kor", "수학": "math", "통합": "mor", "바른생활": "mor", "도덕": "mor", "사회": "soc", "과학": "sci" })[subject] || "kor", g: grade, s: semester || selectedUnits.find((unit) => String(unit.id) === String(row.unit_id))?.semester || 1 },
+      _ctx: { subj: ({ "국어": "kor", "수학": "math", "통합": "mor", "도덕": "mor", "사회": "soc", "과학": "sci" })[subject] || "kor", g: grade, s: semester || selectedUnits.find((unit) => String(unit.id) === String(row.unit_id))?.semester || 1 },
     };
   });
   const inserted = await supabase(env, "student_quiz_sessions?select=id", {
@@ -586,7 +597,7 @@ async function submitAnswer(body, user, env) {
         `student_quiz_sessions?select=subject,grade,semester&id=eq.${sessionId}&user_id=eq.${user.id}&student_id=eq.${student.id}&limit=1`);
       const sessionRow = sessionRows?.[0];
       if (sessionRow) {
-        const subj = ({ "국어": "kor", "수학": "math", "통합": "mor", "바른생활": "mor", "도덕": "mor", "사회": "soc", "과학": "sci" })[sessionRow.subject] || "kor";
+        const subj = ({ "국어": "kor", "수학": "math", "통합": "mor", "도덕": "mor", "사회": "soc", "과학": "sci" })[sessionRow.subject] || "kor";
         ctx = { subj, g: sessionRow.grade, s: sessionRow.semester };
       }
     }
@@ -1354,6 +1365,273 @@ async function handleAdminNotices(request, env) {
   }
 }
 
+// ── 월간 학습결과표 ────────────────────────────────────────────
+// 보호자가 만든 공개 링크(/report/:code)로 그 달의 실제 풀이 기록을 집계합니다.
+// 링크는 128비트 난수 코드라 추측할 수 없고, 응답에는 학생 이름·학년·학습 통계만 담습니다.
+// 보호자 이메일·전화번호·계정 ID·학교명은 절대 내보내지 않습니다.
+const REPORT_CODE_PATTERN = /^[a-f0-9]{32}$/;
+const REPORT_SUBJECT_ORDER = ["국어", "수학", "통합", "사회", "과학", "도덕", "영어"];
+const REPORT_TYPE_LABELS = { c: "5지선다", ox: "OX형", s: "주관식" };
+const REPORT_TTL_DAYS = 365;
+
+function createReportCode() {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
+}
+function monthBounds(yearMonth) {
+  const [year, month] = yearMonth.split("-").map(Number);
+  const start = `${yearMonth}-01T00:00:00+09:00`;
+  const end = month === 12
+    ? `${year + 1}-01-01T00:00:00+09:00`
+    : `${year}-${String(month + 1).padStart(2, "0")}-01T00:00:00+09:00`;
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return { start, end, daysInMonth, days: Array.from({ length: daysInMonth }, (_, index) => index + 1) };
+}
+function reportPercent(correct, total) {
+  return total > 0 ? Math.round((correct / total) * 100) : null;
+}
+function reportWeek(day) {
+  return Math.min(5, Math.floor((day - 1) / 7) + 1);
+}
+function subjectOrder(name) {
+  const index = REPORT_SUBJECT_ORDER.indexOf(name);
+  return index < 0 ? REPORT_SUBJECT_ORDER.length : index;
+}
+function aggregateReportSessions(sessions) {
+  const subjects = new Map();
+  const types = new Map();
+  const weeks = new Map();
+  const units = new Map();
+  const studyDays = new Set();
+  let total = 0;
+  let correct = 0;
+
+  for (const session of sessions) {
+    const answers = session?.answers && typeof session.answers === "object" ? session.answers : {};
+    const questions = Array.isArray(session?.questions) ? session.questions : [];
+    const subjectName = String(session?.subject || "").trim() || "기타";
+    const sessionDay = seoulDay(session?.created_at || new Date());
+    let answered = 0;
+
+    for (const [key, value] of Object.entries(answers)) {
+      const question = questions[Number(key)];
+      if (!question) continue;
+      const isCorrect = value?.is_correct === true;
+      answered += 1;
+      total += 1;
+      if (isCorrect) correct += 1;
+
+      const subject = subjects.get(subjectName) || { subject: subjectName, total: 0, correct: 0, units: new Map() };
+      subject.total += 1;
+      if (isCorrect) subject.correct += 1;
+      const unitName = String(question.unit || "").trim();
+      if (unitName) {
+        const subjectUnit = subject.units.get(unitName) || { name: unitName, total: 0, correct: 0 };
+        subjectUnit.total += 1;
+        if (isCorrect) subjectUnit.correct += 1;
+        subject.units.set(unitName, subjectUnit);
+
+        const allUnit = units.get(unitName) || { name: unitName, subject: subjectName, total: 0, correct: 0 };
+        allUnit.total += 1;
+        if (isCorrect) allUnit.correct += 1;
+        units.set(unitName, allUnit);
+      }
+      subjects.set(subjectName, subject);
+
+      const typeKey = question.t === "c" ? "c" : question.t === "ox" ? "ox" : "s";
+      const type = types.get(typeKey) || { type: typeKey, label: REPORT_TYPE_LABELS[typeKey], total: 0, correct: 0 };
+      type.total += 1;
+      if (isCorrect) type.correct += 1;
+      types.set(typeKey, type);
+
+      const weekNumber = reportWeek(Number(sessionDay.slice(8, 10)));
+      const week = weeks.get(weekNumber) || { week: weekNumber, total: 0, correct: 0 };
+      week.total += 1;
+      if (isCorrect) week.correct += 1;
+      weeks.set(weekNumber, week);
+    }
+    if (answered > 0) studyDays.add(sessionDay);
+  }
+
+  const subjectList = [...subjects.values()]
+    .map((subject) => ({
+      subject: subject.subject,
+      total: subject.total,
+      correct: subject.correct,
+      accuracy: reportPercent(subject.correct, subject.total),
+      units: [...subject.units.values()]
+        .map((unit) => ({ ...unit, accuracy: reportPercent(unit.correct, unit.total) }))
+        .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, "ko")),
+    }))
+    .sort((a, b) => subjectOrder(a.subject) - subjectOrder(b.subject) || b.total - a.total);
+
+  const unitList = [...units.values()]
+    .map((unit) => ({ ...unit, accuracy: reportPercent(unit.correct, unit.total) }))
+    .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, "ko"));
+
+  const rankedUnits = unitList.filter((unit) => unit.total >= 3);
+  const bestUnits = rankedUnits
+    .filter((unit) => unit.accuracy >= 70)
+    .sort((a, b) => b.accuracy - a.accuracy || b.total - a.total)
+    .slice(0, 2);
+  const needsUnits = rankedUnits
+    .filter((unit) => unit.accuracy < 70)
+    .sort((a, b) => a.accuracy - b.accuracy || b.total - a.total)
+    .slice(0, 2);
+  const rankedSubjects = subjectList.filter((subject) => subject.total >= 10);
+  const bestSubject = rankedSubjects
+    .slice()
+    .sort((a, b) => b.accuracy - a.accuracy || b.total - a.total)[0] || null;
+  const weakestSubject = rankedSubjects
+    .slice()
+    .sort((a, b) => a.accuracy - b.accuracy || b.total - a.total)[0] || null;
+
+  return {
+    total,
+    correct,
+    studyDays: [...studyDays].sort(),
+    subjects: subjectList,
+    units: unitList,
+    types: ["c", "ox", "s"]
+      .filter((type) => types.has(type))
+      .map((type) => {
+        const item = types.get(type);
+        return { ...item, accuracy: reportPercent(item.correct, item.total) };
+      }),
+    weeks: [...weeks.values()]
+      .sort((a, b) => a.week - b.week)
+      .map((week) => ({ ...week, label: `${week.week}주차`, accuracy: reportPercent(week.correct, week.total) })),
+    insights: {
+      best_units: bestUnits,
+      needs_units: needsUnits,
+      best_subject: bestSubject,
+      weakest_subject: weakestSubject,
+    },
+  };
+}
+function reportEncouragement({ yearMonth, total, accuracy, studyDays }) {
+  const month = Number(yearMonth.slice(5, 7));
+  if (!total) return `${month}월에는 아직 학습 기록이 없어요.`;
+  if (accuracy >= 90) return `${month}월 정답률 ${accuracy}%! 매일 쌓은 힘이 그대로 드러났어요.`;
+  if (accuracy >= 80) return `${month}월 정답률 ${accuracy}%. 꾸준히 풀어 낸 ${studyDays}일이 큰 힘이 되었어요.`;
+  if (accuracy >= 70) return `${month}월에 ${studyDays}일 동안 ${total}문제를 풀었어요. 틀린 문제를 한 번 더 보면 정답률이 쑥 올라요.`;
+  return `${month}월에 ${studyDays}일 동안 ${total}문제를 풀었어요. 오답노트부터 하나씩 다시 풀어 봐요.`;
+}
+function buildMonthlyReport({ student, yearMonth, sessions, daysInMonth }) {
+  const stats = aggregateReportSessions(Array.isArray(sessions) ? sessions : []);
+  const accuracy = reportPercent(stats.correct, stats.total);
+  const currentMonth = currentSeoulMonth();
+  const daysElapsed = yearMonth === currentMonth
+    ? Number(seoulParts().day)
+    : yearMonth > currentMonth ? 0 : daysInMonth;
+  return {
+    has_data: stats.total > 0,
+    year_month: yearMonth,
+    month: Number(yearMonth.slice(5, 7)),
+    month_label: `${Number(yearMonth.slice(5, 7))}월`,
+    period: {
+      start: `${yearMonth}-01`,
+      end: `${yearMonth}-${String(daysInMonth).padStart(2, "0")}`,
+      days: daysInMonth,
+    },
+    student: { name: String(student.display_name || "우리 아이"), grade: Number(student.grade) || null },
+    totals: {
+      questions: stats.total,
+      correct: stats.correct,
+      accuracy,
+      study_days: stats.studyDays.length,
+      days_elapsed: daysElapsed,
+    },
+    subjects: stats.subjects,
+    units: stats.units,
+    types: stats.types,
+    weeks: stats.weeks,
+    insights: stats.insights,
+    encouragement: reportEncouragement({ yearMonth, total: stats.total, accuracy, studyDays: stats.studyDays.length }),
+  };
+}
+
+async function handlePublicReport(request, env) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
+  if (request.method !== "GET") return json({ error: "GET 요청만 허용됩니다." }, 405);
+  try { envCheck(env); } catch (error) { return json({ error: error.message }, 500); }
+  const code = decodeURIComponent(new URL(request.url).pathname.replace(/^\/api\/report\//, "")).replace(/\/+$/, "");
+  if (!REPORT_CODE_PATTERN.test(code)) return json({ error: "결과표를 찾을 수 없습니다." }, 404);
+  try {
+    const rows = await supabase(env,
+      `monthly_reports?select=id,student_id,year_month,created_at,expires_at&report_code=eq.${code}&limit=1`);
+    const report = rows?.[0];
+    if (!report) return json({ error: "결과표를 찾을 수 없습니다. 링크를 다시 확인해 주세요." }, 404);
+    if (new Date(report.expires_at).getTime() <= Date.now()) {
+      return json({ error: "결과표 링크가 만료되었습니다. 보호자에게 새 링크를 요청해 주세요." }, 410);
+    }
+    const students = await supabase(env,
+      `student_profiles?select=id,display_name,grade&id=eq.${report.student_id}&limit=1`);
+    const student = students?.[0];
+    if (!student) return json({ error: "결과표를 찾을 수 없습니다." }, 404);
+    const { start, end, daysInMonth } = monthBounds(report.year_month);
+    const sessions = await supabase(env,
+      `student_quiz_sessions?select=id,subject,grade,semester,questions,answers,created_at&student_id=eq.${report.student_id}&created_at=gte.${encodeURIComponent(start)}&created_at=lt.${encodeURIComponent(end)}&order=created_at.asc`);
+    const payload = buildMonthlyReport({ student, yearMonth: report.year_month, sessions, daysInMonth });
+    return json({ ok: true, report: payload }, 200, { "cache-control": "no-store" });
+  } catch (error) {
+    console.error("Monthly report lookup failed:", error);
+    return json({ error: "결과표를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요." }, 500);
+  }
+}
+
+async function handleCreateReport(request, env) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
+  if (request.method !== "POST") return json({ error: "POST 요청만 허용됩니다." }, 405);
+  try { envCheck(env); } catch (error) { return json({ error: error.message }, 500); }
+  const user = await authenticate(request, env);
+  if (!user?.id) return json({ error: "로그인이 필요합니다." }, 401);
+  let body = {};
+  try { body = await request.json(); } catch { return json({ error: "요청 형식이 올바르지 않습니다." }, 400); }
+  const student = await getOwnedStudent(body, user, env);
+  if (!student) return json({ error: "학습할 자녀를 선택해 주세요." }, 403);
+  const yearMonth = String(body.year_month || "").trim();
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(yearMonth)) {
+    return json({ error: "결과표를 만들 월(YYYY-MM)을 확인해 주세요." }, 400);
+  }
+  const currentMonth = currentSeoulMonth();
+  if (yearMonth > currentMonth) return json({ error: "아직 끝나지 않은 달의 결과표는 만들 수 없습니다." }, 400);
+  if (yearMonth < "2020-01") return json({ error: "지원하지 않는 기간입니다." }, 400);
+  try {
+    const existing = await supabase(env,
+      `monthly_reports?select=report_code,year_month,created_at,expires_at&user_id=eq.${user.id}&student_id=eq.${student.id}&year_month=eq.${yearMonth}&order=created_at.desc&limit=5`);
+    const alive = (existing || []).find((row) => new Date(row.expires_at).getTime() > Date.now());
+    const origin = new URL(request.url).origin;
+    if (alive) {
+      return json({
+        ok: true, reused: true, code: alive.report_code, path: `/report/${alive.report_code}`,
+        url: `${origin}/report/${alive.report_code}`, year_month: alive.year_month,
+        created_at: alive.created_at, expires_at: alive.expires_at,
+      });
+    }
+    const code = createReportCode();
+    const expiresAt = new Date(Date.now() + REPORT_TTL_DAYS * 24 * 60 * 60 * 1000).toISOString();
+    const inserted = await supabase(env, "monthly_reports?select=report_code,year_month,created_at,expires_at", {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({
+        report_code: code, user_id: user.id, student_id: student.id, year_month: yearMonth, expires_at: expiresAt,
+      }),
+    });
+    const row = Array.isArray(inserted) ? inserted[0] : null;
+    if (!row) return json({ error: "결과표 링크를 만들지 못했습니다." }, 500);
+    return json({
+      ok: true, reused: false, code: row.report_code, path: `/report/${row.report_code}`,
+      url: `${origin}/report/${row.report_code}`, year_month: row.year_month,
+      created_at: row.created_at, expires_at: row.expires_at,
+    }, 201);
+  } catch (error) {
+    console.error("Monthly report create failed:", error);
+    return json({ error: "결과표 링크를 만들지 못했습니다. 잠시 후 다시 시도해 주세요." }, 500);
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -1361,6 +1639,8 @@ export default {
     if (url.pathname === "/api/find-id") return handleRecoveryLookup(request, env);
     if (url.pathname === "/api/student-daily-quiz") return handleApi(request, env);
     if (url.pathname === "/api/student/wrong-notes") return handleWrongNotes(request, env);
+    if (url.pathname === "/api/report/create") return handleCreateReport(request, env);
+    if (url.pathname.startsWith("/api/report/")) return handlePublicReport(request, env);
     if (url.pathname === "/api/account/withdraw") return handleWithdraw(request, env);
     if (url.pathname === "/api/trial") return handleTrial(request, env);
     if (url.pathname === "/api/inquiries") return handleInquirySubmit(request, env);
@@ -1375,7 +1655,7 @@ export default {
       try { return json(await testQuestionStorage(env)); }
       catch (error) { return json({ status: "failed", error: error.message || String(error) }, 500); }
     }
-    if (url.pathname === "/api/health") return json({ status: "ok", service: "study-worker", build: "2026-12-13-notices-v1" });
+    if (url.pathname === "/api/health") return json({ status: "ok", service: "study-worker", build: "2026-12-13-monthly-report-v1" });
     if (url.pathname === "/api/env-check" && request.method === "GET") {
       return json({
         worker: "study",
