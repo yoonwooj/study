@@ -1,0 +1,32 @@
+// Step20 실서버(운영) 전용 Wrangler 설정.
+//
+//   배포:      npx wrangler deploy -c wrangler.prod.jsonc
+//   비밀값:    npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY -c wrangler.prod.jsonc
+//
+// 지금 쓰는 wrangler.jsonc(개발 겸 운영, Worker 이름 `study`)와 완전히 별개다.
+// 이 파일은 준비만 해 둔 것으로, 배포하지 않으면 아무것도 바뀌지 않는다.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "study-prod",
+  "main": "./worker/index.js",
+  "compatibility_date": "2026-11-13",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": true
+  },
+  "triggers": {
+    // KST 매일 04:00 문제 생성
+    "crons": ["0 19 * * *"]
+  },
+  // 실서버 Supabase URL. 새 프로젝트를 만든 뒤 반드시 실제 값으로 바꾼다.
+  // 일부러 자리표시자를 그대로 둔다 — 바꾸지 않고 배포하면 잘못된 주소로 즉시 실패해서
+  // 개발 DB로 조용히 흘러가는 일을 막는다. (URL은 비밀이 아니므로 vars에 둔다)
+  "vars": {
+    "APP_ENV": "production",
+    "SUPABASE_URL": "https://PROD-PROJECT-REF.supabase.co"
+  }
+  // 도메인을 Cloudflare에 올린 뒤 아래 주석을 풀고 배포하면 커스텀 도메인이 붙는다.
+  // ,"routes": [{ "pattern": "study.step20.co.kr", "custom_domain": true }]
+}
