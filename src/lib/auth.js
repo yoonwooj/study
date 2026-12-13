@@ -24,15 +24,11 @@ export async function reserveLoginId(loginId, email, accessToken = '') {
 export async function checkTrialEligibility(email, phone) {
   return trialRequest({ action: 'check', email, phone })
 }
-export async function recordTrialApplication(email, phone, accessToken = '') {
-  return trialRequest({ action: 'record', email, phone }, accessToken)
-}
-// 무료 체험 신청 이력 확인·기록은 Worker(/api/trial)가 public 스키마 RPC로 처리합니다.
-// (private 스키마는 PostgREST에 노출되지 않아 Edge Function 직접 조회가 500으로 실패했습니다.)
-async function trialRequest(body, accessToken = '') {
+// 무료 체험 가능 여부만 사전 확인합니다. 실제 발급·이력 기록은 이메일 인증 후 서버에서 처리합니다.
+async function trialRequest(body) {
   const response = await fetch('/api/trial', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
   const data = await response.json().catch(() => ({}))
