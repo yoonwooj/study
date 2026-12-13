@@ -1163,38 +1163,56 @@ async function handleTrial(request, env) {
   try { envCheck(env); } catch (error) { return json({ error: error.message }, 500); }
   let body = {};
   try { body = await request.json(); } catch { return json({ error: "요청 형식이 올바르지 않습니다." }, 400); }
+
+  // 미인증 사용자가 타인의 이메일·휴대폰을 선점하지 못하도록 신청 기록 기능은 중단합니다.
+  // 실제 무료 체험 이력은 이메일 인증이 완료된 뒤 student-session/complete_trial에서만 기록합니다.
+  if (body.action === "record") {
+    return json({ error: "이메일 인증 후 보호자 계정으로 로그인해 무료 체험을 등록해 주세요." }, 410);
+  }
+  if (body.action !== "check") return json({ error: "지원하지 않는 요청입니다." }, 400);
+
   const email = normalizeInquiryEmail(body.email);
   const phone = String(body.phone || "").replace(/[^0-9]/g, "");
   if (!EMAIL_PATTERN.test(email) || email.length > 200) return json({ error: "보호자 이메일 형식이 올바르지 않습니다." }, 400);
   if (!PHONE_PATTERN.test(phone)) return json({ error: "휴대폰 번호 형식이 올바르지 않습니다." }, 400);
+
   try {
-    if (body.action === "check") {
-      const result = await supabase(env, "rpc/check_guardian_trial", {
-        method: "POST",
-        body: JSON.stringify({ p_email: email, p_phone: phone }),
-      });
-      if (result?.error) return json({ error: result.error }, 400);
-      return json({
-        eligible: result?.eligible === true,
-        email_used: result?.email_used === true,
-        phone_used: result?.phone_used === true,
-      });
+    // Cloudflare가 전달한 실제 접속 IP를 서버 비밀키로 HMAC 처리해 원본 IP는 저장하지 않습니다.
+    const clientIp = request.headers.get("cf-connecting-ip") || "unknown";
+    const rateKey = await crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(env.SUPABASE_SERVICE_ROLE_KEY),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"]
+    );
+    const rateDigest = await crypto.subtle.sign(
+      "HMAC",
+      rateKey,
+      new TextEncoder().encode("step20-trial:" + clientIp)
+    );
+    const ipHash = Array.from(new Uint8Array(rateDigest), (b) => b.toString(16).padStart(2, "0")).join("");
+    const allowed = await supabase(env, "rpc/consume_guardian_trial_rate_limit", {
+      method: "POST",
+      body: JSON.stringify({ p_ip_hash: ipHash }),
+    });
+    if (allowed !== true) {
+      return json({ error: "무료 체험 확인 요청이 많습니다. 1시간 후 다시 시도해 주세요." }, 429, { "retry-after": "3600" });
     }
-    if (body.action === "record") {
-      // 로그인 전 신청 단계이므로 토큰이 없어도 기록합니다(있으면 회원 id만 연결).
-      let user = null;
-      try { user = await authenticate(request, env); } catch { user = null; }
-      const result = await supabase(env, "rpc/record_guardian_trial_application", {
-        method: "POST",
-        body: JSON.stringify({ p_email: email, p_phone: phone, p_user_id: user?.id || null }),
-      });
-      if (result?.error) return json({ error: result.error }, 400);
-      return json({ ok: true, duplicate: result?.duplicate === true });
-    }
-    return json({ error: "지원하지 않는 요청입니다." }, 400);
+
+    const result = await supabase(env, "rpc/check_guardian_trial", {
+      method: "POST",
+      body: JSON.stringify({ p_email: email, p_phone: phone }),
+    });
+    if (result?.error) return json({ error: result.error }, 400);
+    return json({
+      eligible: result?.eligible === true,
+      email_used: result?.email_used === true,
+      phone_used: result?.phone_used === true,
+    });
   } catch (error) {
     console.error("Trial request failed:", error);
-    return json({ error: "체험 신청 이력을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요." }, 500);
+    return json({ error: "체험 이력을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요." }, 500);
   }
 }
 
