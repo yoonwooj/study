@@ -162,6 +162,12 @@ npx wrangler secret put OPENAI_API_KEY             -c wrangler.prod.jsonc
 - 요약: 실행 화면 맨 아래 Job Summary 에 테이블별 행 수가 표로 남는다
 - 수동 실행: Actions → 매일 새벽 Supabase 백업 → **Run workflow** (특정 테이블만 골라 실행 가능)
 
+2026-12-13 21:42 첫 수동 실행 결과: 23개 테이블·1,811행·Auth 10명이 254KB 암호화 파일로 백업되었고,
+그 파일을 같은 키로 풀어 내용까지 확인했다. 이후로는 매일 자동으로 한 번씩 돈다.
+
+> 이 저장소는 공개 저장소다. 그래서 백업 파일은 **항상 암호화해서** 올린다(스크립트가 기본으로 암호화하고,
+> 암호구절이 없으면 아예 실행되지 않는다). 로그와 요약에는 행 수·테이블 이름만 남고 실제 데이터는 남지 않는다.
+
 필요한 GitHub Secrets (Settings → Secrets and variables → Actions):
 
 | 이름 | 값 |
