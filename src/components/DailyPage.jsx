@@ -115,29 +115,29 @@ export default function DailyPage({
 
   const catalogKey = (subjName) => `${activeGrade}|${activeSem}|${subjName}`
   const activeCatalogKey = catalogKey(activeSubject)
-  // 같은 학년·학기에 출판사가 다른 같은 번호·이름 단원이 함께 배포될 수 있습니다.
+  // 같은 학년·학기에 같은 번호·이름의 단원을 출판사별로 여러 개 배포합니다.
   // (예: 3학년 1학기 사회 '2. 일상에서 만나는 과거' – 아이스크림미디어·비상교육)
-  // 목록에서는 같은 단원명이 두 번 보이지 않도록 출판사를 덧붙이고, 중복 id는 한 번만 보여 줍니다.
+  // 목록에는 단원명당 한 번만 보여 주고, 대표 단원은 문제가 가장 많이 준비된 것을 고릅니다.
   const catalogUnits = (() => {
     const source = catalogByKey[activeCatalogKey] || []
     const seen = new Set()
-    return source.filter((unit) => {
+    const unique = source.filter((unit) => {
       const id = String(unit.id)
       if (seen.has(id)) return false
       seen.add(id)
       return true
     })
+    const groups = new Map()
+    unique.forEach((unit) => {
+      const key = `${unit.unit_number}|${unit.unit_name}`
+      const current = groups.get(key)
+      if (!current || Number(unit.question_count || 0) > Number(current.question_count || 0)) groups.set(key, unit)
+    })
+    return [...groups.values()].sort((a, b) =>
+      (Number(a.unit_number) || 0) - (Number(b.unit_number) || 0) ||
+      String(a.unit_name).localeCompare(String(b.unit_name), 'ko'))
   })()
-  const catalogUnitCounts = catalogUnits.reduce((counts, unit) => {
-    const key = `${unit.unit_number}|${unit.unit_name}`
-    counts.set(key, (counts.get(key) || 0) + 1)
-    return counts
-  }, new Map())
-  const catalogUnitLabel = (unit) => {
-    const base = `${unit.unit_number}. ${unit.unit_name}`
-    const sameNameCount = catalogUnitCounts.get(`${unit.unit_number}|${unit.unit_name}`) || 0
-    return sameNameCount > 1 && unit.publisher ? `${base} · ${unit.publisher}` : base
-  }
+  const catalogUnitLabel = (unit) => `${unit.unit_number}. ${unit.unit_name}`
 
   useEffect(() => {
     if (openRangePickerRequest <= 0 || !accessToken) return

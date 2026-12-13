@@ -156,11 +156,23 @@ async function getStudentCatalog(body, user, env) {
   const allowed = Array.isArray(context.units) ? context.units : [];
   if (!allowed.length) return json({ units: [] });
   const ids = allowed.map((unit) => unit.id);
-  const detailRows = await supabase(env,
-    `textbook_units?select=id,detailed_topics&id=in.(${ids.join(",")})`);
+  const [detailRows, questionRows] = await Promise.all([
+    supabase(env, `textbook_units?select=id,detailed_topics&id=in.(${ids.join(",")})`),
+    // 같은 단원명을 여러 출판사가 갖고 있을 때, 화면은 문제가 실제로 준비된 단원을 대표로 보여 줍니다.
+    supabase(env, `questions?select=unit_id&unit_id=in.(${ids.join(",")})&limit=5000`),
+  ]);
   const details = new Map((detailRows || []).map((row) => [String(row.id), row.detailed_topics || []]));
+  const questionCounts = new Map();
+  for (const row of questionRows || []) {
+    const key = String(row.unit_id);
+    questionCounts.set(key, (questionCounts.get(key) || 0) + 1);
+  }
   return json({
-    units: allowed.map((unit) => ({ ...unit, detailed_topics: details.get(String(unit.id)) || [] })),
+    units: allowed.map((unit) => ({
+      ...unit,
+      detailed_topics: details.get(String(unit.id)) || [],
+      question_count: questionCounts.get(String(unit.id)) || 0,
+    })),
   });
 }
 
