@@ -1,5 +1,16 @@
 Cloudflare 자동 배포 테스트
 
+## 매일 자동 백업
+
+Supabase DB는 GitHub Actions가 매일 03:30(KST)에 자동으로 백업한다(`.github/workflows/daily-backup.yml`).
+백업 파일은 암호화되어 Actions Artifacts에 90일 보관되고, Job Summary에 테이블별 행 수가 남는다.
+
+    git pull
+    node scripts/backup-db.mjs            # 직접 백업 (SUPABASE_SERVICE_ROLE_KEY, BACKUP_ENCRYPTION_KEY 필요)
+    node scripts/decrypt-backup.mjs <파일> # 암호화된 백업 풀기
+
+실서버 분리 절차와 복원 방법은 [docs/production-setup-guide.md](docs/production-setup-guide.md) 참고.
+
 # 초등 국어·도덕 문제 풀이 (React + Vite)
 
     npm install
