@@ -47,12 +47,12 @@ jobs:
 
     steps:
       - name: 코드 받기
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Node 준비
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: "20"
+          node-version: "24"
 
       - name: 오늘 날짜(KST) 확인
         id: stamp
@@ -94,7 +94,7 @@ jobs:
 
       - name: 백업 파일 보관 (Artifacts, 90일)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: supabase-backup-${{ steps.stamp.outputs.date }}
           path: ${{ runner.temp }}/backup/
