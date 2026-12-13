@@ -258,7 +258,7 @@ h1,h2,h3,p{margin:0}
 .notice-date{color:var(--sub);font-size:.78rem}
 .notice-title{font-size:1rem;font-weight:800;line-height:1.45;word-break:break-word}
 .notice-body{display:block;color:var(--ink);font-size:.9rem;line-height:1.7;white-space:pre-wrap;word-break:break-word}
-.notice-body.clamped{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.notice-body.clamped{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:normal}
 .notice-more{color:var(--pri-text,var(--pri));font-size:.8rem;font-weight:700}
 @media (min-width:700px){
   .notices-summary{padding:22px 24px}
