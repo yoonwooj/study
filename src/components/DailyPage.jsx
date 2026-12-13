@@ -115,7 +115,29 @@ export default function DailyPage({
 
   const catalogKey = (subjName) => `${activeGrade}|${activeSem}|${subjName}`
   const activeCatalogKey = catalogKey(activeSubject)
-  const catalogUnits = catalogByKey[activeCatalogKey] || []
+  // 같은 학년·학기에 출판사가 다른 같은 번호·이름 단원이 함께 배포될 수 있습니다.
+  // (예: 3학년 1학기 사회 '2. 일상에서 만나는 과거' – 아이스크림미디어·비상교육)
+  // 목록에서는 같은 단원명이 두 번 보이지 않도록 출판사를 덧붙이고, 중복 id는 한 번만 보여 줍니다.
+  const catalogUnits = (() => {
+    const source = catalogByKey[activeCatalogKey] || []
+    const seen = new Set()
+    return source.filter((unit) => {
+      const id = String(unit.id)
+      if (seen.has(id)) return false
+      seen.add(id)
+      return true
+    })
+  })()
+  const catalogUnitCounts = catalogUnits.reduce((counts, unit) => {
+    const key = `${unit.unit_number}|${unit.unit_name}`
+    counts.set(key, (counts.get(key) || 0) + 1)
+    return counts
+  }, new Map())
+  const catalogUnitLabel = (unit) => {
+    const base = `${unit.unit_number}. ${unit.unit_name}`
+    const sameNameCount = catalogUnitCounts.get(`${unit.unit_number}|${unit.unit_name}`) || 0
+    return sameNameCount > 1 && unit.publisher ? `${base} · ${unit.publisher}` : base
+  }
 
   useEffect(() => {
     if (openRangePickerRequest <= 0 || !accessToken) return
@@ -190,11 +212,11 @@ export default function DailyPage({
   }
 
   const selectedUnit = catalogUnits.find((unit) => String(unit.id) === String(selectedUnitId))
-  const topics = (selectedUnit?.detailed_topics || [])
+  const topics = [...new Set((selectedUnit?.detailed_topics || [])
     .slice()
     .sort((a, b) => (Number(a.topic_order) || 0) - (Number(b.topic_order) || 0))
     .map((topic) => topic.topic_title)
-    .filter(Boolean)
+    .filter(Boolean))]
   // 세부 주제가 아직 등록되지 않은 단원은 단원명 자체를 학습 범위로 사용한다.
   // Worker도 detailed_topics가 비어 있으면 unit_name을 허용 주제로 처리한다.
   const selectableTopics = topics.length ? topics : (selectedUnit ? [selectedUnit.unit_name] : [])
@@ -352,7 +374,7 @@ export default function DailyPage({
                   >
                     <option value="">단원을 선택해 주세요</option>
                     {catalogUnits.map((unit) => (
-                      <option key={unit.id} value={unit.id}>{unit.unit_number}. {unit.unit_name}</option>
+                      <option key={unit.id} value={unit.id}>{catalogUnitLabel(unit)}</option>
                     ))}
                   </select>
                 </label>

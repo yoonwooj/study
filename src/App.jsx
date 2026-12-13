@@ -34,6 +34,7 @@ import SignupCompletePage from './components/SignupCompletePage.jsx'
 import LegalPage from './components/LegalPage.jsx'
 import InquiryPage from './components/InquiryPage.jsx'
 import NoticesPage from './components/NoticesPage.jsx'
+import ReportPage from './components/ReportPage.jsx'
 
 const SHOW_NOTICE = false // 안내 팝업 임시 비활성화 (다시 켜려면 true)
 const HOMEPAGE_URL = 'https://study-homepage.yoonwooj.workers.dev/'
@@ -70,7 +71,6 @@ const SUBJECT_CODE_BY_NAME = {
   국어: 'kor',
   통합: 'int',
   수학: 'math',
-  바른생활: 'eth',
   사회: 'soc',
   과학: 'sci',
   도덕: 'eth',
@@ -991,6 +991,9 @@ export default function App() {
 
   // 관리자 페이지는 학생용 임시 로그인과 분리해 Supabase Auth로 인증합니다.
   const currentPath = window.location.pathname.replace(/\/+$/, '') || '/'
+  // 월간 학습결과표는 로그인 없이 고유 코드로 열리는 공개 페이지입니다(카톡·이메일 링크).
+  const reportMatch = currentPath.match(/^\/report\/([A-Za-z0-9_-]+)$/)
+  if (reportMatch) return <ReportPage code={reportMatch[1]} />
   // 약관·개인정보 처리방침은 로그인 여부와 관계없이 열리는 공개 문서입니다(뒤로가기·닫기 지원).
   if (currentPath === '/terms') return <LegalPage doc="terms" />
   if (currentPath === '/privacy') return <LegalPage doc="privacy" />
@@ -1180,6 +1183,8 @@ export default function App() {
           initialSemester={lockedSemester || sem || 1}
           records={records}
           coreBest={coreBest}
+          accessToken={auth.access_token}
+          studentId={activeStudent?.id}
           onClear={clearAll}
           onSubjectChange={handleSubjThemeChange}
         />
@@ -1224,7 +1229,7 @@ export default function App() {
 // const SUBJECT_CODE_BY_NAME = {
 //   국어: 'kor',
 //   통합: 'int',
-//   바른생활: 'eth',
+//   수학: 'math',
 //   사회: 'soc',
 //   과학: 'sci',
 //   도덕: 'eth',
@@ -1948,7 +1953,7 @@ export default function App() {
 //   const startCatalog = (qs, label, meta) => {
 //     setGrade(meta.grade)
 //     setSem(meta.semester)
-//     const subjectKey = ({ '국어': 'kor', '통합': 'mor', '사회': 'soc', '과학': 'sci', '도덕': 'eth', '바른생활': 'eth' })[meta.subject] || 'kor'
+//     const subjectKey = ({ '국어': 'kor', '통합': 'mor', '수학': 'math', '사회': 'soc', '과학': 'sci', '도덕': 'eth' })[meta.subject] || 'kor'
 //     setSubj(subjectKey)
 //     begin(qs, label, 'unit', false, { catalogMeta: meta })
 //   }

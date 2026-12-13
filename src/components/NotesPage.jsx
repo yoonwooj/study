@@ -8,7 +8,7 @@ const SUBJECT_NAMES = {
   mor: '도덕',
   soc: '사회',
   sci: '과학',
-  eth: '바른생활',
+  eth: '도덕',
   eng: '영어',
   int: '통합',
 }

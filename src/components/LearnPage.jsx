@@ -10,6 +10,8 @@ export default function LearnPage({ subj, grade, sem, ed, editions, mode, picked
   const n = picked.length
   const best = coreBest(grade, sem)
   const edLabel = eng && editions.length > 1 ? ` · ${(editions.find((e) => e.id === ed) || {}).author || ''}` : ''
+  // 1·2학년은 2022 개정 교육과정의 '통합' 교과입니다.
+  const subjectLabel = subj === 'mor' && grade < 3 ? '통합' : SUBJECTS[subj]
   return (
     <>
       <main className="page">
@@ -18,7 +20,7 @@ export default function LearnPage({ subj, grade, sem, ed, editions, mode, picked
           <span><b>오늘의 학습</b><small>{doneToday ? '오늘 완료! 한 번 더 풀어 볼까요?' : '오늘의 20문제를 풀어 볼까요?'}</small></span>
           {streak > 0 && <em>🔥 {streak}일</em>}
         </button>
-        <section className="hero"><small>지금 선택한 과정</small><b>{SUBJECTS[subj]} · {gsLabel(subj, grade, sem)}{eng ? edLabel : ''}{subj === 'mor' && grade < 3 ? ' (바른 생활)' : ''}</b></section>
+        <section className="hero"><small>지금 선택한 과정</small><b>{subjectLabel} · {gsLabel(subj, grade, sem)}{eng ? edLabel : ''}</b></section>
         <section className="sel">
           <div className="sel-row"><span className="lbl">학년</span>
             <div className="grades" role="group" aria-label="학년 선택">
