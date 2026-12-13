@@ -1,0 +1,105 @@
+# 매일 새벽 Supabase 자동 백업
+#
+# - 매일 03:30 KST(UTC 18:30)에 Supabase DB 전체를 JSON으로 덤프 → gzip → AES-256-GCM 암호화
+# - 결과물은 이 워크플로의 Artifacts에 90일간 보관 (암호화되어 있어 열람해도 내용은 보이지 않음)
+# - GitHub 웹 → Actions → 이 워크플로 → [Run workflow] 로 언제든 수동 실행할 수 있음
+#
+# 필요한 저장소 Secrets (Settings → Secrets and variables → Actions)
+#   SUPABASE_SERVICE_ROLE_KEY  Supabase Secret key (service_role 권한)
+#   BACKUP_ENCRYPTION_KEY      백업 암호구절(8자 이상). 복호화할 때 같은 값이 필요함
+#   SUPABASE_URL               (선택) 다른 프로젝트를 백업할 때만. 없으면 현재 운영 프로젝트
+#
+# 주의: 이 저장소는 공개 저장소다. 그래서
+#   1) 백업 파일은 반드시 암호화한 뒤 올린다(스크립트가 기본으로 암호화한다).
+#   2) 로그·요약에는 행 수와 테이블 이름만 남기고, 실제 데이터나 키 값은 절대 출력하지 않는다.
+
+name: 매일 새벽 Supabase 백업
+
+on:
+  schedule:
+    # UTC 18:30 = 한국 시간 다음 날 03:30
+    - cron: "30 18 * * *"
+  workflow_dispatch:
+    inputs:
+      tables:
+        description: "특정 테이블만 백업 (쉼표로 구분, 비우면 전체)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-daily-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: 백업 실행
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL || 'https://bcrpgtvrvlqfadiqryif.supabase.co' }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+      BACKUP_ONLY: ${{ inputs.tables }}
+
+    steps:
+      - name: 코드 받기
+        uses: actions/checkout@v4
+
+      - name: Node 준비
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: 오늘 날짜(KST) 확인
+        id: stamp
+        run: echo "date=$(TZ=Asia/Seoul date +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      - name: 설정 확인
+        run: |
+          missing=""
+          [ -z "$SUPABASE_SERVICE_ROLE_KEY" ] && missing="$missing SUPABASE_SERVICE_ROLE_KEY"
+          [ -z "$BACKUP_ENCRYPTION_KEY" ] && missing="$missing BACKUP_ENCRYPTION_KEY"
+          if [ -n "$missing" ]; then
+            echo "::error::저장소 Secrets 에 다음 값이 없습니다:$missing"
+            echo "Settings → Secrets and variables → Actions 에서 등록한 뒤 다시 실행하세요."
+            echo "백업 파일에는 회원·자녀 개인정보가 들어 있어 암호화 없이 올리지 않습니다."
+            exit 1
+          fi
+          echo "백업 대상: $SUPABASE_URL"
+
+      - name: 백업 실행
+        run: |
+          args=(--out "$RUNNER_TEMP/backup")
+          if [ -n "$BACKUP_ONLY" ]; then
+            args+=("--only=$BACKUP_ONLY")
+          fi
+          node scripts/backup-db.mjs "${args[@]}"
+
+      - name: 결과 요약
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/backup/${{ steps.stamp.outputs.date }}/summary.md" ]; then
+            cat "$RUNNER_TEMP/backup/${{ steps.stamp.outputs.date }}/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            {
+              echo "## ⚠️ 백업이 끝나지 않았습니다 (${{ steps.stamp.outputs.date }} KST)"
+              echo ""
+              echo "summary.md 가 만들어지지 않았습니다. 바로 위 로그의 오류를 확인하세요."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: 백업 파일 보관 (Artifacts, 90일)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: supabase-backup-${{ steps.stamp.outputs.date }}
+          path: ${{ runner.temp }}/backup/
+          retention-days: 90
+          if-no-files-found: warn
+          # 이미 gzip 으로 압축되어 있어 이중 압축은 하지 않는다.
+          compression-level: 0
+          overwrite: true
