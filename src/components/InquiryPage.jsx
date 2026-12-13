@@ -28,8 +28,9 @@ export default function InquiryPage({ auth }) {
     if (window.history.length > 1) window.history.back()
     else window.location.assign(HOMEPAGE_URL)
   }
-  const goHome = () => {
-    window.location.assign(auth ? '/' : '/login')
+  // 접수 완료 화면에서는 로그인 화면이 아니라 서비스 소개 홈페이지로 이동합니다.
+  const goHomepage = () => {
+    window.location.assign(HOMEPAGE_URL)
   }
 
   const submit = async (event) => {
@@ -71,8 +72,8 @@ export default function InquiryPage({ auth }) {
               <strong>{email.trim()}</strong> 주소로 답변을 보내 드립니다. 접수 내용은 확인 후 순차적으로 답변드리며,
               문의 내용은 처리 완료 후 3년간 보관했다가 파기합니다.
             </p>
-            <button type="button" className="btn block" onClick={goHome}>{auth ? '학습 화면으로 돌아가기' : '홈으로 돌아가기'}</button>
-            <a className="login-help-links inquiry-back-link" href={HOMEPAGE_URL}>서비스 소개 페이지로 이동</a>
+            <button type="button" className="btn block" onClick={goHomepage}>홈페이지로 이동</button>
+            {auth && <a className="login-help-links inquiry-back-link" href="/">학습 화면으로 돌아가기</a>}
           </section>
         ) : (
           <form className="card inquiry-form" onSubmit={submit}>

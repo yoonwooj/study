@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import './AdminPage.css'
 import { requestPasswordReset } from '../lib/auth.js'
 
@@ -12,12 +12,18 @@ const date = (v) => v ? new Date(v).toLocaleDateString('ko-KR') : '—'
 async function request(path, options = {}) {
   const res = await fetch(`${URL}${path}`, { ...options, headers: { apikey: KEY, 'Content-Type': 'application/json', ...(options.headers || {}) } })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.msg || data.message || data.error_description || data.error || '요청에 실패했습니다.')
+  if (!res.ok) {
+    const error = new Error(data.msg || data.message || data.error_description || data.error || '요청에 실패했습니다.')
+    error.status = res.status
+    throw error
+  }
   return data
 }
 
 export default function AdminPage() {
   const [session, setSession] = useState(() => { try { return JSON.parse(sessionStorage.getItem('quiz_admin_session') || 'null') } catch { return null } })
+  const [sessionNotice, setSessionNotice] = useState('')
+  const tokenRef = useRef(session?.access_token || null)
   const [email, setEmail] = useState(readAdminRememberedEmail)
   const [rememberEmail, setRememberEmail] = useState(() => Boolean(readAdminRememberedEmail()))
   const [password, setPassword] = useState('')
@@ -59,39 +65,99 @@ export default function AdminPage() {
   const [testGrade, setTestGrade] = useState('3')
   const [testSuccess, setTestSuccess] = useState('')
 
-  const callAdmin = async (payload) => request('/functions/v1/admin-members', { method: 'POST', headers: { Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify(payload) })
+  useEffect(() => { tokenRef.current = session?.access_token || null }, [session?.access_token])
+
+  // Supabase access token은 1시간이면 만료됩니다. 401이 오면 refresh_token으로 한 번 갱신해 보고,
+  // 그것도 안 되면 세션을 정리해 다시 로그인할 수 있게 안내합니다.
+  const endSession = (message) => {
+    try { sessionStorage.removeItem('quiz_admin_session') } catch {}
+    tokenRef.current = null
+    setSession(null); setMembers([]); setDeletedMembers([]); setInquiries([]); setSelectedInquiry(null)
+    setSessionNotice(message)
+  }
+  const refreshAdminSession = async () => {
+    const refreshToken = session?.refresh_token
+    if (!refreshToken) return null
+    try {
+      const data = await request('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: refreshToken }) })
+      if (!data?.access_token) return null
+      const next = { access_token: data.access_token, refresh_token: data.refresh_token || refreshToken, user: data.user || session.user }
+      tokenRef.current = next.access_token
+      try { sessionStorage.setItem('quiz_admin_session', JSON.stringify(next)) } catch {}
+      setSession(next)
+      return next.access_token
+    } catch { return null }
+  }
+  const callAdmin = async (payload, retried = false) => {
+    const token = tokenRef.current
+    if (!token) throw Object.assign(new Error('관리자 로그인이 필요합니다.'), { status: 401 })
+    try {
+      return await request('/functions/v1/admin-members', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) })
+    } catch (e) {
+      if (e.status === 401 && !retried) {
+        const next = await refreshAdminSession()
+        if (next) return callAdmin(payload, true)
+        endSession('관리자 로그인 시간이 만료되었습니다. 다시 로그인해 주세요.')
+        throw Object.assign(new Error('관리자 로그인 시간이 만료되었습니다. 다시 로그인해 주세요.'), { status: 401 })
+      }
+      if (e.status === 403) throw new Error('관리자 권한이 없습니다. 관리자 계정으로 로그인해 주세요.')
+      throw e
+    }
+  }
   const loadMembers = async () => {
-    if (!session?.access_token) return
+    if (!tokenRef.current) return
     setLoading(true); setError('')
     try { const data = await callAdmin({ action: 'list' }); setMembers(data.members || []); setSummary(data.summary || summary) }
-    catch (e) { setError(e.message) }
+    catch (e) { if (e.status !== 401) setError(e.message) }
     finally { setLoading(false) }
   }
   const loadDeletedMembers = async () => {
-    if (!session?.access_token) return
+    if (!tokenRef.current) return
     setLoading(true); setError('')
     try { const data = await callAdmin({ action: 'list_deleted' }); setDeletedMembers(data.deleted_members || []) }
-    catch (e) { setError(e.message) }
+    catch (e) { if (e.status !== 401) setError(e.message) }
     finally { setLoading(false) }
   }
-  useEffect(() => { if (session?.access_token) loadMembers() }, [session?.access_token])
 
   // 1:1 문의는 Worker(/api/admin/inquiries)가 관리자 인증을 확인하고 조회·수정합니다.
-  const workerRequest = async (path, options = {}) => {
+  const workerRequest = async (path, options = {}, retried = false) => {
+    if (!tokenRef.current) throw Object.assign(new Error('관리자 로그인이 필요합니다.'), { status: 401 })
     const res = await fetch(path, {
       ...options,
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}`, ...(options.headers || {}) },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokenRef.current}`, ...(options.headers || {}) },
     })
     const data = await res.json().catch(() => ({}))
+    if (res.status === 401) {
+      if (!retried) {
+        const next = await refreshAdminSession()
+        if (next) return workerRequest(path, options, true)
+        endSession('관리자 로그인 시간이 만료되었습니다. 다시 로그인해 주세요.')
+      }
+      throw Object.assign(new Error('관리자 로그인 시간이 만료되었습니다. 다시 로그인해 주세요.'), { status: 401 })
+    }
+    if (res.status === 403) throw new Error('관리자 권한이 없습니다. 관리자 계정으로 로그인해 주세요.')
     if (!res.ok) throw new Error(data.error || '요청에 실패했습니다.')
     return data
   }
-  const loadInquiries = async (status = inquiryFilter) => {
-    if (!session?.access_token) return
+  // 문의는 전체를 한 번에 받아 두고 상태 필터·검색은 화면에서 처리합니다.
+  const loadInquiries = async () => {
+    if (!tokenRef.current) return
     setLoading(true); setError('')
-    try { const data = await workerRequest(`/api/admin/inquiries?status=${status}`); setInquiries(data.inquiries || []) }
-    catch (e) { setError(e.message) }
+    try { const data = await workerRequest('/api/admin/inquiries?status=all'); setInquiries(data.inquiries || []) }
+    catch (e) { if (e.status !== 401) setError(e.message) }
     finally { setLoading(false) }
+  }
+  // 로그인 직후 회원 목록과 문의 목록을 함께 불러와 탭에 건수가 바로 보이게 합니다.
+  useEffect(() => {
+    if (!session?.access_token) return
+    tokenRef.current = session.access_token
+    loadMembers()
+    loadInquiries()
+  }, [session?.access_token])
+  const refreshCurrent = () => {
+    if (memberView === 'inquiries') return loadInquiries()
+    if (memberView === 'deleted') return loadDeletedMembers()
+    return loadMembers()
   }
   const openInquiry = (item) => { setSelectedInquiry(item); setInquiryNote(item.admin_note || ''); setInquiryStatus(item.status || 'pending') }
   const saveInquiry = async (e) => {
@@ -103,7 +169,7 @@ export default function AdminPage() {
       setSelectedInquiry(data.inquiry || null)
       await loadInquiries()
       window.alert('문의 상태와 관리자 메모를 저장했습니다.')
-    } catch (e) { setError(e.message || '문의를 저장하지 못했습니다.') }
+    } catch (e) { if (e.status !== 401) setError(e.message || '문의를 저장하지 못했습니다.') }
     finally { setInquirySaving(false) }
   }
 
@@ -112,11 +178,11 @@ export default function AdminPage() {
     try {
       const data = await request('/auth/v1/token?grant_type=password', { method: 'POST', body: JSON.stringify({ email, password }) })
       const next = { access_token: data.access_token, refresh_token: data.refresh_token, user: data.user }
-      sessionStorage.setItem('quiz_admin_session', JSON.stringify(next)); setSession(next)
+      sessionStorage.setItem('quiz_admin_session', JSON.stringify(next)); setSessionNotice(''); setError(''); setSession(next)
     } catch (e) { setError(e.message) }
     finally { setLoading(false) }
   }
-  const logout = () => { sessionStorage.removeItem('quiz_admin_session'); setSession(null); setMembers([]) }
+  const logout = () => { sessionStorage.removeItem('quiz_admin_session'); setSession(null); setMembers([]); setInquiries([]); setSessionNotice('') }
   const openPasswordModal = () => {
     setNewPassword(''); setConfirmPassword(''); setPasswordError(''); setPasswordMessage(''); setPasswordModalOpen(true)
   }
@@ -155,6 +221,11 @@ export default function AdminPage() {
     const statusMatch = filter === 'all' || (filter === 'active' && s?.status === 'active' && new Date(s.ends_at) >= new Date()) || (filter === 'expired' && s && new Date(s.ends_at) < new Date()) || (filter === 'none' && !s)
     return match && statusMatch
   }), [members, search, filter])
+  const visibleInquiries = useMemo(() => {
+    const keyword = search.trim().toLowerCase()
+    return inquiries.filter((item) => (inquiryFilter === 'all' || item.status === inquiryFilter)
+      && `${item.name || ''} ${item.email || ''} ${item.title || ''}`.toLowerCase().includes(keyword))
+  }, [inquiries, inquiryFilter, search])
 
   const openEdit = (member) => { setEditing(member); setEditName(member.profile?.display_name || ''); setEditGrade(member.profile?.grade ? String(member.profile.grade) : '') }
   const saveProfile = async (e) => { e.preventDefault(); if (!editing) return; setLoading(true); setError(''); try { await callAdmin({ action: 'update_profile', user_id: editing.id, display_name: editName, grade: editGrade }); setEditing(null); await loadMembers() } catch (e) { setError(e.message) } finally { setLoading(false) } }
@@ -216,17 +287,17 @@ export default function AdminPage() {
     }
   }
 
-  if (!session) return <main className="admin-shell"><form className="admin-login" onSubmit={login}><div className="admin-mark">STUDY<span>ADMIN</span></div><h1>관리자 로그인</h1><p>관리자 계정으로 로그인해 주세요.</p><label>이메일<input type="email" value={email} onChange={(e) => { const value = e.target.value; setEmail(value); setError(''); setResetMessage(''); if (rememberEmail) { try { if (value) window.localStorage.setItem(ADMIN_REMEMBER_ID_KEY, value); else window.localStorage.removeItem(ADMIN_REMEMBER_ID_KEY) } catch {} } }} required autoComplete="username" /></label><label>비밀번호<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" /></label><div className="admin-login-options"><label className="admin-remember"><input type="checkbox" checked={rememberEmail} onChange={(e) => { const checked = e.target.checked; setRememberEmail(checked); try { if (checked && email) window.localStorage.setItem(ADMIN_REMEMBER_ID_KEY, email); else window.localStorage.removeItem(ADMIN_REMEMBER_ID_KEY) } catch {} }} /><span>아이디 저장</span></label><button type="button" className="admin-forgot" onClick={sendPasswordReset} disabled={resetLoading || !email.trim()}>{resetLoading ? '메일 전송 중…' : '비밀번호 찾기'}</button></div>{error && <div className="admin-error" role="alert">{error}</div>}{resetMessage && <div className="admin-reset-success" role="status">{resetMessage}</div>}<button type="submit" disabled={loading}>{loading ? '확인 중…' : '로그인'}</button><a href="/" className="admin-back">학습 서비스로 돌아가기</a></form></main>
+  if (!session) return <main className="admin-shell"><form className="admin-login" onSubmit={login}><div className="admin-mark">STUDY<span>ADMIN</span></div><h1>관리자 로그인</h1><p>관리자 계정으로 로그인해 주세요.</p><label>이메일<input type="email" value={email} onChange={(e) => { const value = e.target.value; setEmail(value); setError(''); setResetMessage(''); if (rememberEmail) { try { if (value) window.localStorage.setItem(ADMIN_REMEMBER_ID_KEY, value); else window.localStorage.removeItem(ADMIN_REMEMBER_ID_KEY) } catch {} } }} required autoComplete="username" /></label><label>비밀번호<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" /></label><div className="admin-login-options"><label className="admin-remember"><input type="checkbox" checked={rememberEmail} onChange={(e) => { const checked = e.target.checked; setRememberEmail(checked); try { if (checked && email) window.localStorage.setItem(ADMIN_REMEMBER_ID_KEY, email); else window.localStorage.removeItem(ADMIN_REMEMBER_ID_KEY) } catch {} }} /><span>아이디 저장</span></label><button type="button" className="admin-forgot" onClick={sendPasswordReset} disabled={resetLoading || !email.trim()}>{resetLoading ? '메일 전송 중…' : '비밀번호 찾기'}</button></div>{sessionNotice && <div className="admin-error" role="alert">{sessionNotice}</div>}{error && <div className="admin-error" role="alert">{error}</div>}{resetMessage && <div className="admin-reset-success" role="status">{resetMessage}</div>}<button type="submit" disabled={loading}>{loading ? '확인 중…' : '로그인'}</button><a href="/" className="admin-back">학습 서비스로 돌아가기</a></form></main>
 
-  return <main className="admin-shell"><header className="admin-header"><div><div className="admin-mark">STUDY<span>ADMIN</span></div><p>회원 및 구독 관리</p></div><div className="admin-actions"><span>{session.user?.email}</span><button className="light" onClick={loadMembers}>새로고침</button><button className="light" onClick={openPasswordModal}>비밀번호 변경</button><button className="light" onClick={logout}>로그아웃</button></div></header>
+  return <main className="admin-shell"><header className="admin-header"><div><div className="admin-mark">STUDY<span>ADMIN</span></div><p>회원 및 구독 관리</p></div><div className="admin-actions"><span>{session.user?.email}</span><button className="light" onClick={refreshCurrent}>새로고침</button><button className="light" onClick={openPasswordModal}>비밀번호 변경</button><button className="light" onClick={logout}>로그아웃</button></div></header>
     <section className="admin-content"><div className="admin-title"><div><h1>회원 관리</h1><p>가입 회원의 학습 허용 학년, 구독 상태와 이용 기간을 관리합니다.</p></div><span className="admin-live">SUPABASE 연결</span></div>
       <div className="admin-stats"><article><span>전체 회원</span><strong>{summary.total.toLocaleString()}</strong></article><article><span>구독 이용 중</span><strong>{summary.active.toLocaleString()}</strong></article><article><span>기간 만료</span><strong>{summary.expired.toLocaleString()}</strong></article><article><span>미구독 회원</span><strong>{summary.no_subscription.toLocaleString()}</strong></article></div>
       <section className="test-create-panel"><div><h2>테스트 계정 만들기</h2><p>이메일 인증 없이 생성되며, 12개월 테스트 이용권이 자동으로 지급됩니다.</p></div><form onSubmit={createTestAccount}><label>로그인 아이디<input value={testLoginId} onChange={(e) => setTestLoginId(e.target.value.toLowerCase())} placeholder="test03" minLength={4} maxLength={16} pattern="[a-z][a-z0-9]{3,15}" required /></label><label>이메일<input type="email" value={testEmail} onChange={(e) => setTestEmail(e.target.value)} placeholder="test01@example.com" required /></label><label>비밀번호<input type="password" value={testPassword} onChange={(e) => setTestPassword(e.target.value)} minLength={8} placeholder="8자 이상" required /></label><label>학생 이름<input value={testName} onChange={(e) => setTestName(e.target.value)} placeholder="테스트 학생" /></label><label>허용 학년<select value={testGrade} onChange={(e) => setTestGrade(e.target.value)}>{[1,2,3,4,5,6].map((g) => <option key={g} value={g}>{g}학년</option>)}</select></label><button disabled={loading}>{loading ? "생성 중…" : "테스트 계정 생성"}</button></form>{testSuccess && <div className="test-success">{testSuccess}</div>}</section>
-      <div className="admin-member-tabs"><button className={memberView === 'active' ? 'selected' : ''} onClick={() => { setMemberView('active'); loadMembers() }}>회원 목록</button><button className={memberView === 'deleted' ? 'selected' : ''} onClick={() => { setMemberView('deleted'); loadDeletedMembers() }}>삭제 계정 관리</button><button className={memberView === 'inquiries' ? 'selected' : ''} onClick={() => { setMemberView('inquiries'); loadInquiries(inquiryFilter) }}>1:1 문의</button></div>
+      <div className="admin-member-tabs"><button className={memberView === 'active' ? 'selected' : ''} onClick={() => { setMemberView('active'); loadMembers() }}>회원 목록</button><button className={memberView === 'deleted' ? 'selected' : ''} onClick={() => { setMemberView('deleted'); loadDeletedMembers() }}>삭제 계정 관리</button><button className={memberView === 'inquiries' ? 'selected' : ''} onClick={() => { setMemberView('inquiries'); loadInquiries() }}>1:1 문의 ({inquiries.length})</button></div>
       {memberView === 'inquiries' ? <>
-        <div className="admin-toolbar"><div className="admin-filter-tabs">{[['all', '전체'], ['pending', '답변 대기'], ['answered', '답변 완료']].map(([value, label]) => <button key={value} className={inquiryFilter === value ? 'selected' : ''} onClick={() => { setInquiryFilter(value); loadInquiries(value) }}>{label}</button>)}</div><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="이름·이메일·제목 검색"/><span>{inquiries.filter((item) => `${item.name || ''} ${item.email || ''} ${item.title || ''}`.toLowerCase().includes(search.toLowerCase())).length}건</span></div>
+        <div className="admin-toolbar"><div className="admin-filter-tabs">{[['all', '전체'], ['pending', '답변 대기'], ['answered', '답변 완료']].map(([value, label]) => <button key={value} className={inquiryFilter === value ? 'selected' : ''} onClick={() => setInquiryFilter(value)}>{label}</button>)}</div><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="이름·이메일·제목 검색"/><span>{visibleInquiries.length}건</span></div>
         {error && <div className="admin-error wide">{error}</div>}
-        <div className="admin-table-wrap"><table><thead><tr><th>접수일</th><th>상태</th><th>이름</th><th>이메일</th><th>제목</th><th>관리</th></tr></thead><tbody>{inquiries.filter((item) => `${item.name || ''} ${item.email || ''} ${item.title || ''}`.toLowerCase().includes(search.toLowerCase())).map((item) => <tr key={item.id}><td>{date(item.created_at)}</td><td><i className={`status ${item.status === 'answered' ? 'on' : 'off'}`}>{item.status === 'answered' ? '답변 완료' : '답변 대기'}</i></td><td><b>{item.name}</b></td><td>{item.email}</td><td className="admin-inquiry-title">{item.title}</td><td><button className="small" onClick={() => openInquiry(item)}>내용 보기</button></td></tr>)}{!inquiries.length && <tr><td colSpan="6" className="empty">{loading ? '불러오는 중…' : '접수된 문의가 없습니다.'}</td></tr>}</tbody></table></div>
+        <div className="admin-table-wrap"><table><thead><tr><th>접수일</th><th>상태</th><th>이름</th><th>이메일</th><th>제목</th><th>관리</th></tr></thead><tbody>{visibleInquiries.map((item) => <tr key={item.id}><td>{date(item.created_at)}</td><td><i className={`status ${item.status === 'answered' ? 'on' : 'off'}`}>{item.status === 'answered' ? '답변 완료' : '답변 대기'}</i></td><td><b>{item.name}</b></td><td>{item.email}</td><td className="admin-inquiry-title">{item.title}</td><td><button className="small" onClick={() => openInquiry(item)}>내용 보기</button></td></tr>)}{!visibleInquiries.length && <tr><td colSpan="6" className="empty">{loading ? '불러오는 중…' : inquiries.length ? '조건에 맞는 문의가 없습니다.' : '접수된 문의가 없습니다.'}</td></tr>}</tbody></table></div>
       </> : memberView === 'active' ? <>
         <div className="admin-toolbar"><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="이메일 또는 이름 검색"/><select value={filter} onChange={(e) => setFilter(e.target.value)}><option value="all">전체 회원</option><option value="active">구독 이용 중</option><option value="expired">기간 만료</option><option value="none">미구독</option></select><span>{filtered.length}명</span></div>
         {error && <div className="admin-error wide">{error}</div>}
