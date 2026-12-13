@@ -1349,3 +1349,5 @@ textarea:focus-visible){
 .report-create-link{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-top:2px}
 .report-create-link a{color:var(--pri);font-weight:700;text-decoration:none}
 .report-create-link button{font-size:.85rem;color:var(--sub);text-decoration:underline}
+.rp-week.empty .rp-week-val{color:var(--rp-ink3);font-weight:600}
+.rp-week.empty .rp-week-track{background:transparent;border:1px dashed var(--rp-line);border-radius:6px}

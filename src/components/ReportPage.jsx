@@ -42,6 +42,9 @@ function InsightList({ report }) {
   const bestUnits = insights.best_units || []
   const needsUnits = insights.needs_units || []
   const studyRate = totals.days_elapsed > 0 ? totals.study_days / totals.days_elapsed : 0
+  const bestType = (types || [])
+    .filter((type) => type.total >= 5 && type.accuracy >= 80)
+    .sort((a, b) => b.accuracy - a.accuracy)[0]
 
   return (
     <div className="rp-insights">
@@ -52,8 +55,10 @@ function InsightList({ report }) {
             가장 정확했던 단원은 <strong>{bestUnits[0].subject} ‘{bestUnits[0].name}’({bestUnits[0].accuracy}%)</strong>예요.
             {bestUnits[1] ? <> <strong>{bestUnits[1].subject} ‘{bestUnits[1].name}’({bestUnits[1].accuracy}%)</strong>도 좋았어요.</> : null}
           </p>
+        ) : bestType ? (
+          <p><strong>{bestType.label} 유형 {bestType.accuracy}%</strong>로 가장 잘 맞혔어요. 이 감각을 그대로 이어 가요.</p>
         ) : insights.best_subject ? (
-          <p><strong>{insights.best_subject.subject} 정답률 {insights.best_subject.accuracy}%</strong>로 가장 높았어요. 이번 달 흐름이 좋아요.</p>
+          <p><strong>{insights.best_subject.subject} {insights.best_subject.correct}/{insights.best_subject.total}문제</strong>를 맞혔어요. 푼 문제를 하나씩 확인해 보면 좋아요.</p>
         ) : (
           <p>이번 달 학습 기록이 차곡차곡 쌓이고 있어요.</p>
         )}
@@ -62,14 +67,14 @@ function InsightList({ report }) {
         <div className="rp-tag">챙겨볼 부분</div>
         {needsUnits.length > 0 ? (
           <p>
-            오답이 많았던 단원은 <strong>{needsUnits[0].subject} ‘{needsUnits[0].name}’({needsUnits[0].accuracy}%)</strong>예요.
-            {needsUnits[1] ? <> <strong>{needsUnits[1].name}’({needsUnits[1].accuracy}%)</strong>도 함께 봐 주세요.</> : null}
+            조금 더 챙기면 좋은 단원은 <strong>{needsUnits[0].subject} ‘{needsUnits[0].name}’({needsUnits[0].accuracy}%)</strong>예요.
+            {needsUnits[1] ? <> <strong>‘{needsUnits[1].name}’({needsUnits[1].accuracy}%)</strong>도 함께 봐 주세요.</> : null}
             {' '}오답노트로 다시 풀어 보면 좋아요.
           </p>
         ) : insights.weakest_subject && insights.weakest_subject.accuracy < 80 ? (
           <p><strong>{insights.weakest_subject.subject}({insights.weakest_subject.accuracy}%)</strong>가 상대적으로 아쉬워요. 틀린 문제를 한 번 더 풀어 봐요.</p>
         ) : (
-          <p>단원별 정답률이 고르게 70%를 넘었어요. 지금 흐름을 이어 가요.</p>
+          <p>단원별 정답률이 고르게 80%를 넘었어요. 지금 흐름을 이어 가요.</p>
         )}
       </div>
       <div className="rp-insight">
@@ -143,6 +148,9 @@ export default function ReportPage({ code }) {
 
   const report = state.report
   const name = report.student?.name || '우리 아이'
+  const weekMap = new Map((report.weeks || []).map((week) => [week.week, week]))
+  const totalWeeks = Math.max(Math.ceil((report.period?.days || 28) / 7), ...(report.weeks || []).map((week) => week.week))
+  const chartWeeks = Array.from({ length: totalWeeks }, (_, index) => weekMap.get(index + 1) || { week: index + 1, label: `${index + 1}주차`, accuracy: null, total: 0 })
   const firstWeek = report.weeks?.[0]
   const lastWeek = report.weeks?.[report.weeks.length - 1]
   const growth = firstWeek && lastWeek && report.weeks.length >= 2 && firstWeek.accuracy != null && lastWeek.accuracy != null
@@ -199,7 +207,7 @@ export default function ReportPage({ code }) {
                   </div>
                 ))}
 
-                {report.weeks?.length > 0 && (
+                {chartWeeks.length > 0 && (
                   <div className="rp-trend">
                     <div className="rp-subhead">
                       <span>주차별 정답률</span>
@@ -209,12 +217,12 @@ export default function ReportPage({ code }) {
                         </em>
                       )}
                     </div>
-                    <div className="rp-weeks" style={{ gridTemplateColumns: `repeat(${report.weeks.length}, minmax(0, 1fr))` }}>
-                      {report.weeks.map((week) => (
-                        <div className="rp-week" key={week.week}>
-                          <span className="rp-week-val">{week.accuracy}%</span>
+                    <div className="rp-weeks" style={{ gridTemplateColumns: `repeat(${chartWeeks.length}, minmax(0, 1fr))` }}>
+                      {chartWeeks.map((week) => (
+                        <div className={`rp-week${week.accuracy == null ? ' empty' : ''}`} key={week.week}>
+                          <span className="rp-week-val">{week.accuracy == null ? '–' : `${week.accuracy}%`}</span>
                           <div className="rp-week-track">
-                            <div className="rp-week-bar" style={{ height: `${Math.max(week.accuracy || 0, 2)}%` }} />
+                            {week.accuracy != null && <div className="rp-week-bar" style={{ height: `${Math.max(week.accuracy, 2)}%` }} />}
                           </div>
                           <span className="rp-week-label">{week.label}</span>
                         </div>
