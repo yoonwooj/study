@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { signUp, checkLoginId, checkTrialEligibility, recordTrialApplication, authErrorMessage } from '../lib/auth.js'
+import { signUp, checkLoginId, checkTrialEligibility, authErrorMessage } from '../lib/auth.js'
 import SchoolPicker from './SchoolPicker.jsx'
 import KakaoLoginButton from './KakaoLoginButton.jsx'
 import { GuardianConsentText } from './LegalContent.jsx'
@@ -40,13 +40,12 @@ export default function TrialPage({ onLogin }) {
     setLoading(true)
     try{
       const eligibility=await checkTrialEligibility(email,normalizedPhone)
-      if(!eligibility.eligible)return setError('이 이메일 또는 휴대폰 번호로 이미 2주 체험을 신청한 이력이 있습니다. 기존 계정으로 로그인해 주세요.')
+      if(!eligibility.eligible)return setError('이 이메일 또는 휴대폰 번호로 이미 14일 무료체험을 이용한 이력이 있습니다. 기존 계정으로 로그인해 주세요.')
       window.sessionStorage.setItem('study.pending-guardian-phone',normalizedPhone)
       window.sessionStorage.setItem('study.pending-student-name',studentName.trim())
       window.sessionStorage.setItem('study.pending-school-name',school.school_name)
       window.sessionStorage.setItem('study.pending-grade',grade)
       const result=await signUp(email,password,loginId,'trial',{student_name:studentName.trim(),school_name:school.school_name,school_code:school.sd_schul_code,education_office:school.atpt_ofcdc_sc_nm,grade})
-      await recordTrialApplication(email,normalizedPhone)
       if(result.session){
         await onLogin({session:result.session,user:result.session.user.email})
         window.location.replace('/payment')
