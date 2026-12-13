@@ -1264,6 +1264,96 @@ async function handleAdminInquiries(request, env) {
   }
 }
 
+// ── 공지사항 ─────────────────────────────────────────────
+// 학습 앱은 공개된 공지만(Worker의 GET /api/notices) 받아 보고,
+// 어드민 페이지는 관리자 인증을 거쳐 전체 공지를 조회·작성·수정·삭제합니다.
+const NOTICE_LIMITS = { title: 120, content: 8000 };
+const NOTICE_PUBLIC_FIELDS = "id,title,content,is_pinned,created_at,updated_at";
+const NOTICE_ADMIN_FIELDS = "id,title,content,is_pinned,is_published,created_by,created_at,updated_at";
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+// 작성(POST)은 제목·내용이 모두 필요하고, 수정(PATCH)은 보낸 항목만 바꿉니다.
+function parseNoticeInput(body, partial = false) {
+  const patch = {};
+  if (!partial || body.title !== undefined) {
+    const title = String(body.title ?? "").trim();
+    if (title.length < 2 || title.length > NOTICE_LIMITS.title) return { error: `제목을 2~${NOTICE_LIMITS.title}자로 입력해 주세요.` };
+    patch.title = title;
+  }
+  if (!partial || body.content !== undefined) {
+    const content = String(body.content ?? "").trim();
+    if (content.length < 2 || content.length > NOTICE_LIMITS.content) return { error: `내용을 2~${NOTICE_LIMITS.content}자로 입력해 주세요.` };
+    patch.content = content;
+  }
+  if (body.is_pinned !== undefined) patch.is_pinned = body.is_pinned === true;
+  if (body.is_published !== undefined) patch.is_published = body.is_published === true;
+  return { patch };
+}
+async function handlePublicNotices(request, env) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
+  if (request.method !== "GET") return json({ error: "GET 요청만 허용됩니다." }, 405);
+  try { envCheck(env); } catch (error) { return json({ error: error.message }, 500); }
+  try {
+    const rows = await supabase(env, `notices?select=${NOTICE_PUBLIC_FIELDS}&is_published=eq.true&order=is_pinned.desc,created_at.desc&limit=100`);
+    return json({ ok: true, notices: Array.isArray(rows) ? rows : [] });
+  } catch (error) {
+    console.error("Notice list failed:", error);
+    return json({ error: "공지사항을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요." }, 500);
+  }
+}
+async function handleAdminNotices(request, env) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
+  try { envCheck(env); } catch (error) { return json({ error: error.message }, 500); }
+  const auth = await requireAdmin(request, env);
+  if (auth.error) return auth.error;
+  const url = new URL(request.url);
+  const afterAdmin = url.pathname.replace(/^\/api\/admin\/notices/, "").replace(/^\//, "");
+  try {
+    if (request.method === "GET" && !afterAdmin) {
+      const rows = await supabase(env, `notices?select=${NOTICE_ADMIN_FIELDS}&order=is_pinned.desc,created_at.desc&limit=200`);
+      return json({ notices: Array.isArray(rows) ? rows : [] });
+    }
+    if (request.method === "POST" && !afterAdmin) {
+      let body = {};
+      try { body = await request.json(); } catch { return json({ error: "요청 형식이 올바르지 않습니다." }, 400); }
+      const parsed = parseNoticeInput(body);
+      if (parsed.error) return json({ error: parsed.error }, 400);
+      const rows = await supabase(env, `notices?select=${NOTICE_ADMIN_FIELDS}`, {
+        method: "POST",
+        headers: { prefer: "return=representation" },
+        body: JSON.stringify({ ...parsed.patch, created_by: auth.user.id }),
+      });
+      if (!Array.isArray(rows) || !rows.length) return json({ error: "공지를 등록하지 못했습니다." }, 500);
+      return json({ notice: rows[0] }, 201);
+    }
+    if ((request.method === "PATCH" || request.method === "DELETE") && afterAdmin) {
+      const id = decodeURIComponent(afterAdmin);
+      if (!UUID_PATTERN.test(id)) return json({ error: "공지 번호가 올바르지 않습니다." }, 400);
+      if (request.method === "DELETE") {
+        const rows = await supabase(env, `notices?id=eq.${id}&select=id`, { method: "DELETE", headers: { prefer: "return=representation" } });
+        if (!Array.isArray(rows) || !rows.length) return json({ error: "해당 공지를 찾지 못했습니다." }, 404);
+        return json({ ok: true, deleted: rows[0].id });
+      }
+      let body = {};
+      try { body = await request.json(); } catch { return json({ error: "요청 형식이 올바르지 않습니다." }, 400); }
+      const parsed = parseNoticeInput(body, true);
+      if (parsed.error) return json({ error: parsed.error }, 400);
+      if (!Object.keys(parsed.patch).length) return json({ error: "변경할 내용이 없습니다." }, 400);
+      const rows = await supabase(env, `notices?id=eq.${id}&select=${NOTICE_ADMIN_FIELDS}`, {
+        method: "PATCH",
+        headers: { prefer: "return=representation" },
+        body: JSON.stringify({ ...parsed.patch, updated_at: new Date().toISOString() }),
+      });
+      if (!Array.isArray(rows) || !rows.length) return json({ error: "해당 공지를 찾지 못했습니다." }, 404);
+      return json({ notice: rows[0] });
+    }
+    return json({ error: "지원하지 않는 요청입니다." }, 405);
+  } catch (error) {
+    console.error("Admin notice request failed:", error);
+    return json({ error: "공지를 처리하지 못했습니다. 잠시 후 다시 시도해 주세요." }, 500);
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -1275,6 +1365,8 @@ export default {
     if (url.pathname === "/api/trial") return handleTrial(request, env);
     if (url.pathname === "/api/inquiries") return handleInquirySubmit(request, env);
     if (url.pathname === "/api/admin/inquiries" || url.pathname.startsWith("/api/admin/inquiries/")) return handleAdminInquiries(request, env);
+    if (url.pathname === "/api/notices") return handlePublicNotices(request, env);
+    if (url.pathname === "/api/admin/notices" || url.pathname.startsWith("/api/admin/notices/")) return handleAdminNotices(request, env);
     if (url.pathname === "/api/admin/test-save") {
       if (request.method !== "POST") return json({ error: "POST 요청만 허용됩니다." }, 405);
       const expected = env.ADMIN_TEST_TOKEN;
@@ -1283,7 +1375,7 @@ export default {
       try { return json(await testQuestionStorage(env)); }
       catch (error) { return json({ status: "failed", error: error.message || String(error) }, 500); }
     }
-    if (url.pathname === "/api/health") return json({ status: "ok", service: "study-worker", build: "2026-12-13-inquiry-v1" });
+    if (url.pathname === "/api/health") return json({ status: "ok", service: "study-worker", build: "2026-12-13-notices-v1" });
     if (url.pathname === "/api/env-check" && request.method === "GET") {
       return json({
         worker: "study",

@@ -6,7 +6,9 @@ const ITEMS = [
 ]
 
 // 열리면 뒤쪽 화면이 어두워지는(딤 처리) 오른쪽 메뉴
-export default function SideMenu({ open, onClose, onGo, onLogout, onWithdraw, onSwitchStudent, hasMultipleStudents = false, name, grade = 1 }) {
+// 공지사항 버튼에는 읽지 않은 공지 건수를 빨간 배지로 표시합니다.
+export default function SideMenu({ open, onClose, onGo, onLogout, onWithdraw, onSwitchStudent, hasMultipleStudents = false, name, grade = 1, unreadNoticeCount = 0 }) {
+  const unread = Number(unreadNoticeCount) || 0
   useEffect(() => {
     if (!open) return undefined
     const h = (e) => { if (e.key === 'Escape') onClose() }
@@ -24,6 +26,11 @@ export default function SideMenu({ open, onClose, onGo, onLogout, onWithdraw, on
           {[...ITEMS, { k: 'wisdom', icon: '💬', label: Number(grade) <= 2 ? '하루속담' : '영어명언' }].map((it) => (
             <button key={it.k} onClick={() => onGo(it.k)}><span>{it.icon}</span>{it.label}<i>›</i></button>
           ))}
+          <button onClick={() => onGo('notices')} aria-label={unread > 0 ? `공지사항 (새 공지 ${unread}건)` : '공지사항'}>
+            <span>📢</span>공지사항
+            {unread > 0 && <span className="drawer-badge" aria-label={`새 공지 ${unread}건`}>{unread > 99 ? '99+' : unread}</span>}
+            <i>›</i>
+          </button>
           <button onClick={() => onGo('range')}><span>📚</span>단원·장 선택<i>›</i></button>
           {hasMultipleStudents && <button onClick={onSwitchStudent}><span>👨‍👧‍👦</span>학생 변경<i>›</i></button>}
         </nav>

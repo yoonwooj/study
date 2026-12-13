@@ -227,6 +227,47 @@ h1,h2,h3,p{margin:0}
 .drawer-list button span{font-size:1.4rem}
 .drawer-list button i{margin-left:auto;font-style:normal;color:var(--sub);font-size:1.4rem}
 
+/* ── 새 공지 빨간 배지(상단 메뉴 버튼 · 사이드 메뉴) ── */
+.burger-badge{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#EF4444;color:#FFFFFF;font-size:11px;font-weight:800;line-height:18px;text-align:center;box-shadow:0 0 0 2px var(--bg);pointer-events:none}
+.drawer-list .drawer-badge{min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#EF4444;color:#FFFFFF;font-size:11px;font-weight:800;line-height:18px;text-align:center;margin-left:auto;flex:0 0 auto}
+.drawer-list button .drawer-badge + i{margin-left:2px}
+
+/* 모바일: 메뉴 버튼 높이를 살짝 줄여 한 화면에 더 많이 보이게 합니다. */
+@media (max-width: 699px){
+  .drawer-list{gap:6px}
+  .drawer-list button{padding:11px 14px;font-size:.94rem}
+  .drawer-list button span{font-size:1.2rem}
+  .drawer-list button i{font-size:1.2rem}
+}
+
+/* ── 공지사항 ── */
+.app[data-subject=notices]{--pri:#10b981;--pri2:#34d399;--pri-ink:#fff;--soft:#e6f7f1;--pri-text:#047857}
+@media (prefers-color-scheme:dark){.app[data-subject=notices]{--pri:#34d399;--pri-ink:#04241a;--soft:#123a2c;--pri-text:#6ee7b7}}
+.notices-page{gap:12px}
+.notices-summary{background:var(--card);border-radius:18px;padding:18px 18px 16px;display:grid;gap:8px}
+.notices-summary h2{font-size:1.15rem;font-weight:800}
+.notices-summary p{color:var(--sub);font-size:.88rem;line-height:1.55}
+.notices-summary-count{color:var(--pri-text,var(--pri));font-size:.8rem;font-weight:700}
+.notices-empty{margin:0;padding:44px 18px;text-align:center;color:var(--sub);font-size:.9rem;background:var(--card);border-radius:18px}
+.notices-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.notice-card{background:var(--card);border-radius:16px;border:1px solid transparent;overflow:hidden}
+.notice-card.pinned{border-color:var(--pri)}
+.notice-toggle{display:grid;gap:7px;width:100%;padding:16px 18px;text-align:left}
+.notice-meta{display:flex;align-items:center;gap:8px}
+.notice-pin{padding:3px 9px;border-radius:999px;background:var(--pri);color:var(--pri-ink);font-size:.7rem;font-weight:800;letter-spacing:.2px}
+.notice-date{color:var(--sub);font-size:.78rem}
+.notice-title{font-size:1rem;font-weight:800;line-height:1.45;word-break:break-word}
+.notice-body{display:block;color:var(--ink);font-size:.9rem;line-height:1.7;white-space:pre-wrap;word-break:break-word}
+.notice-body.clamped{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.notice-more{color:var(--pri-text,var(--pri));font-size:.8rem;font-weight:700}
+@media (min-width:700px){
+  .notices-summary{padding:22px 24px}
+  .notices-summary h2{font-size:1.3rem}
+  .notice-toggle{padding:20px 24px}
+  .notice-title{font-size:1.08rem}
+  .notice-body{font-size:.94rem}
+}
+
 /* ── 이번주 학습 ── */
 .week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;align-items:end;margin:6px 0}
 .wd{display:grid;justify-items:center;gap:2px}
@@ -501,7 +542,7 @@ h1,h2,h3,p{margin:0}
 .subject-pills button[aria-pressed=true]::before{background:#fff}
 
 /* ── 메뉴 아이콘 · 로그인 설정 · 고정 범위 ── */
-.burger{display:grid;place-items:center;color:var(--pri-text,var(--ink))}
+.burger{display:grid;place-items:center;color:var(--pri-text,var(--ink));position:relative}
 .login-set-btn{padding:12px;border-radius:12px;background:var(--bg);border:1px dashed var(--line);color:var(--sub);font-weight:700}
 .login-set-btn[aria-expanded=true]{color:var(--pri-text);border-color:var(--pri)}
 .login-applied{margin:0;padding:10px 12px;border-radius:12px;background:var(--soft);color:var(--pri-text);font-size:.88rem;font-weight:500;display:flex;justify-content:space-between;gap:10px;align-items:center}

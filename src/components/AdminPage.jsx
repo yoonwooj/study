@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './AdminPage.css'
 import { requestPasswordReset } from '../lib/auth.js'
+import { fetchAdminNotices, createAdminNotice, updateAdminNotice, deleteAdminNotice } from '../lib/supabase.js'
 
 const URL = import.meta.env.VITE_SUPABASE_URL
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -44,6 +45,13 @@ export default function AdminPage() {
   const [inquiryNote, setInquiryNote] = useState('')
   const [inquiryStatus, setInquiryStatus] = useState('pending')
   const [inquirySaving, setInquirySaving] = useState(false)
+  // 공지사항 관리: 작성할 공지와 전체(비공개 포함) 공지 목록.
+  const [notices, setNotices] = useState([])
+  const [noticeTitle, setNoticeTitle] = useState('')
+  const [noticeContent, setNoticeContent] = useState('')
+  const [noticePinned, setNoticePinned] = useState(false)
+  const [noticeSaving, setNoticeSaving] = useState(false)
+  const [noticeMessage, setNoticeMessage] = useState('')
   const [summary, setSummary] = useState({ total: 0, active: 0, expired: 0, no_subscription: 0 })
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all')
@@ -72,7 +80,7 @@ export default function AdminPage() {
   const endSession = (message) => {
     try { sessionStorage.removeItem('quiz_admin_session') } catch {}
     tokenRef.current = null
-    setSession(null); setMembers([]); setDeletedMembers([]); setInquiries([]); setSelectedInquiry(null)
+    setSession(null); setMembers([]); setDeletedMembers([]); setInquiries([]); setSelectedInquiry(null); setNotices([])
     setSessionNotice(message)
   }
   const refreshAdminSession = async () => {
@@ -147,14 +155,16 @@ export default function AdminPage() {
     catch (e) { if (e.status !== 401) setError(e.message) }
     finally { setLoading(false) }
   }
-  // 로그인 직후 회원 목록과 문의 목록을 함께 불러와 탭에 건수가 바로 보이게 합니다.
+  // 로그인 직후 회원 목록과 문의·공지 목록을 함께 불러와 탭에 바로 보이게 합니다.
   useEffect(() => {
     if (!session?.access_token) return
     tokenRef.current = session.access_token
     loadMembers()
     loadInquiries()
+    loadAdminNotices()
   }, [session?.access_token])
   const refreshCurrent = () => {
+    if (memberView === 'notices') return loadAdminNotices()
     if (memberView === 'inquiries') return loadInquiries()
     if (memberView === 'deleted') return loadDeletedMembers()
     return loadMembers()
@@ -229,6 +239,57 @@ export default function AdminPage() {
       && `${item.name || ''} ${item.email || ''} ${item.title || ''}`.toLowerCase().includes(keyword))
   }, [inquiries, inquiryFilter, search])
 
+  // 공지사항은 Worker(/api/admin/notices)가 관리자 인증을 확인하고 전체(비공개 포함)를 다룹니다.
+  const callNotice = async (fn, ...args) => {
+    try { return await fn(tokenRef.current || '', ...args) }
+    catch (e) {
+      if (e.status === 401) {
+        const next = await refreshAdminSession()
+        if (next) return fn(next, ...args)
+        endSession('관리자 로그인 시간이 만료되었습니다. 다시 로그인해 주세요.')
+      }
+      if (e.status === 403) throw new Error('관리자 권한이 없습니다. 관리자 계정으로 로그인해 주세요.')
+      throw e
+    }
+  }
+  const loadAdminNotices = async () => {
+    if (!tokenRef.current) return
+    setLoading(true); setError('')
+    try { setNotices(await callNotice(fetchAdminNotices)) }
+    catch (e) { if (e.status !== 401) setError(e.message) }
+    finally { setLoading(false) }
+  }
+  const addNotice = async (e) => {
+    e.preventDefault()
+    if (!tokenRef.current) return
+    setNoticeSaving(true); setError(''); setNoticeMessage('')
+    const pinned = noticePinned
+    try {
+      await callNotice(createAdminNotice, { title: noticeTitle, content: noticeContent, is_pinned: pinned })
+      setNoticeTitle(''); setNoticeContent(''); setNoticePinned(false)
+      setNoticeMessage(pinned ? '공지를 상단 고정으로 등록했습니다.' : '공지를 등록했습니다.')
+      await loadAdminNotices()
+    } catch (e) { if (e.status !== 401) setError(e.message || '공지를 등록하지 못했습니다.') }
+    finally { setNoticeSaving(false) }
+  }
+  const toggleNoticePublished = async (item) => {
+    setError('')
+    try {
+      const saved = await callNotice(updateAdminNotice, item.id, { is_published: !item.is_published })
+      setNotices((prev) => prev.map((row) => row.id === item.id ? (saved || row) : row))
+      setNoticeMessage(saved?.is_published ? '공지를 다시 노출했습니다.' : '공지를 숨김 처리했습니다.')
+    } catch (e) { if (e.status !== 401) setError(e.message || '공지 노출 상태를 바꾸지 못했습니다.') }
+  }
+  const removeNotice = async (item) => {
+    if (!window.confirm(`공지 "${item.title}"을(를) 삭제할까요?\n\n삭제한 공지는 되돌릴 수 없습니다.`)) return
+    setError(''); setNoticeMessage('')
+    try {
+      await callNotice(deleteAdminNotice, item.id)
+      setNotices((prev) => prev.filter((row) => row.id !== item.id))
+      setNoticeMessage('공지를 삭제했습니다.')
+    } catch (e) { if (e.status !== 401) setError(e.message || '공지를 삭제하지 못했습니다.') }
+  }
+
   const openEdit = (member) => { setEditing(member); setEditName(member.profile?.display_name || ''); setEditGrade(member.profile?.grade ? String(member.profile.grade) : '') }
   const saveProfile = async (e) => { e.preventDefault(); if (!editing) return; setLoading(true); setError(''); try { await callAdmin({ action: 'update_profile', user_id: editing.id, display_name: editName, grade: editGrade }); setEditing(null); await loadMembers() } catch (e) { setError(e.message) } finally { setLoading(false) } }
   const openSubscription = (member) => { setSelected(member); setPlan('3'); const currentEnd = member.subscription?.status === 'active' ? new Date(member.subscription.ends_at) : new Date(); if (member.subscription?.status === 'active' && currentEnd > new Date()) currentEnd.setDate(currentEnd.getDate() + 1); const localDate = new Date(currentEnd.getTime() - currentEnd.getTimezoneOffset() * 60000).toISOString().slice(0, 10); setStartDate(localDate); setPayStatus('manual'); setAmount(''); setMemo('') }
@@ -295,8 +356,24 @@ export default function AdminPage() {
     <section className="admin-content"><div className="admin-title"><div><h1>회원 관리</h1><p>가입 회원의 학습 허용 학년, 구독 상태와 이용 기간을 관리합니다.</p></div><span className="admin-live">SUPABASE 연결</span></div>
       <div className="admin-stats"><article><span>전체 회원</span><strong>{summary.total.toLocaleString()}</strong></article><article><span>구독 이용 중</span><strong>{summary.active.toLocaleString()}</strong></article><article><span>기간 만료</span><strong>{summary.expired.toLocaleString()}</strong></article><article><span>미구독 회원</span><strong>{summary.no_subscription.toLocaleString()}</strong></article></div>
       <section className="test-create-panel"><div><h2>테스트 계정 만들기</h2><p>이메일 인증 없이 생성되며, 12개월 테스트 이용권이 자동으로 지급됩니다.</p></div><form onSubmit={createTestAccount}><label>로그인 아이디<input value={testLoginId} onChange={(e) => setTestLoginId(e.target.value.toLowerCase())} placeholder="test03" minLength={4} maxLength={16} pattern="[a-z][a-z0-9]{3,15}" required /></label><label>이메일<input type="email" value={testEmail} onChange={(e) => setTestEmail(e.target.value)} placeholder="test01@example.com" required /></label><label>비밀번호<input type="password" value={testPassword} onChange={(e) => setTestPassword(e.target.value)} minLength={8} placeholder="8자 이상" required /></label><label>학생 이름<input value={testName} onChange={(e) => setTestName(e.target.value)} placeholder="테스트 학생" /></label><label>허용 학년<select value={testGrade} onChange={(e) => setTestGrade(e.target.value)}>{[1,2,3,4,5,6].map((g) => <option key={g} value={g}>{g}학년</option>)}</select></label><button disabled={loading}>{loading ? "생성 중…" : "테스트 계정 생성"}</button></form>{testSuccess && <div className="test-success">{testSuccess}</div>}</section>
-      <div className="admin-member-tabs"><button className={memberView === 'active' ? 'selected' : ''} onClick={() => { setMemberView('active'); loadMembers() }}>회원 목록</button><button className={memberView === 'deleted' ? 'selected' : ''} onClick={() => { setMemberView('deleted'); loadDeletedMembers() }}>삭제 계정 관리</button><button className={memberView === 'inquiries' ? 'selected' : ''} onClick={() => { setMemberView('inquiries'); loadInquiries() }}>1:1 문의{pendingInquiryCount > 0 && <span className="admin-tab-badge" aria-label={`새 문의 ${pendingInquiryCount}건`}>{pendingInquiryCount}</span>}</button></div>
-      {memberView === 'inquiries' ? <>
+      <div className="admin-member-tabs"><button className={memberView === 'active' ? 'selected' : ''} onClick={() => { setMemberView('active'); loadMembers() }}>회원 목록</button><button className={memberView === 'deleted' ? 'selected' : ''} onClick={() => { setMemberView('deleted'); loadDeletedMembers() }}>삭제 계정 관리</button><button className={memberView === 'inquiries' ? 'selected' : ''} onClick={() => { setMemberView('inquiries'); loadInquiries() }}>1:1 문의{pendingInquiryCount > 0 && <span className="admin-tab-badge" aria-label={`새 문의 ${pendingInquiryCount}건`}>{pendingInquiryCount}</span>}</button><button className={memberView === 'notices' ? 'selected' : ''} onClick={() => { setMemberView('notices'); setError(''); setNoticeMessage(''); loadAdminNotices() }}>공지사항{notices.length > 0 && <span className="admin-tab-count">{notices.length}</span>}</button></div>
+      {memberView === 'notices' ? <>
+        <section className="admin-notice-form">
+          <h2>새 공지 작성</h2>
+          <p>학습 앱 메뉴의 공지사항에 바로 나갑니다. 상단 고정을 켜면 중요 공지로 목록 맨 위에 고정됩니다.</p>
+          <form onSubmit={addNotice}>
+            <label>제목<input value={noticeTitle} onChange={(e) => setNoticeTitle(e.target.value)} maxLength={120} minLength={2} placeholder="예: 12월 17일 새벽 서비스 점검 안내" required /></label>
+            <label>내용<textarea value={noticeContent} onChange={(e) => setNoticeContent(e.target.value.slice(0, 8000))} rows={5} maxLength={8000} minLength={2} placeholder="공지 내용을 입력해 주세요." required /></label>
+            <div className="admin-notice-form-foot">
+              <label className="admin-notice-pin"><input type="checkbox" checked={noticePinned} onChange={(e) => setNoticePinned(e.target.checked)} /><span>상단 고정(중요)</span></label>
+              <button disabled={noticeSaving}>{noticeSaving ? '등록 중…' : '공지 등록'}</button>
+            </div>
+          </form>
+          {noticeMessage && <div className="admin-reset-success" role="status">{noticeMessage}</div>}
+        </section>
+        {error && <div className="admin-error wide">{error}</div>}
+        <div className="admin-table-wrap"><table><thead><tr><th>등록일</th><th>상태</th><th>제목</th><th>고정</th><th>관리</th></tr></thead><tbody>{notices.map((item) => <tr key={item.id}><td>{date(item.created_at)}</td><td><i className={`status ${item.is_published ? 'on' : 'off'}`}>{item.is_published ? '노출 중' : '숨김'}</i></td><td className="admin-notice-cell"><b>{item.title}</b><small>{String(item.content || '').slice(0, 80)}{String(item.content || '').length > 80 ? '…' : ''}</small></td><td>{item.is_pinned ? <i className="status on">중요</i> : <span className="admin-notice-none">—</span>}</td><td><button className="small" onClick={() => toggleNoticePublished(item)} disabled={loading}>{item.is_published ? '숨김 처리' : '다시 노출'}</button> <button className="small danger" onClick={() => removeNotice(item)}>삭제</button></td></tr>)}{!notices.length && <tr><td colSpan="5" className="empty">{loading ? '불러오는 중…' : '등록된 공지가 없습니다. 위에서 첫 공지를 작성해 보세요.'}</td></tr>}</tbody></table></div>
+      </> : memberView === 'inquiries' ? <>
         <div className="admin-toolbar"><div className="admin-filter-tabs">{[['all', '전체'], ['pending', '답변 대기'], ['answered', '답변 완료']].map(([value, label]) => <button key={value} className={inquiryFilter === value ? 'selected' : ''} onClick={() => setInquiryFilter(value)}>{label}</button>)}</div><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="이름·이메일·제목 검색"/><span>{visibleInquiries.length}건</span></div>
         {error && <div className="admin-error wide">{error}</div>}
         <div className="admin-table-wrap"><table><thead><tr><th>접수일</th><th>상태</th><th>이름</th><th>이메일</th><th>제목</th><th>관리</th></tr></thead><tbody>{visibleInquiries.map((item) => <tr key={item.id}><td>{date(item.created_at)}</td><td><i className={`status ${item.status === 'answered' ? 'on' : 'off'}`}>{item.status === 'answered' ? '답변 완료' : '답변 대기'}</i></td><td><b>{item.name}</b></td><td>{item.email}</td><td className="admin-inquiry-title">{item.title}</td><td><button className="small" onClick={() => openInquiry(item)}>내용 보기</button></td></tr>)}{!visibleInquiries.length && <tr><td colSpan="6" className="empty">{loading ? '불러오는 중…' : inquiries.length ? '조건에 맞는 문의가 없습니다.' : '접수된 문의가 없습니다.'}</td></tr>}</tbody></table></div>

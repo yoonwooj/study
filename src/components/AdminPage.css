@@ -25,3 +25,22 @@
 .admin-inquiry-content{white-space:pre-wrap;word-break:break-word;background:#f9fafc;border:1px solid #e8edf3;border-radius:9px;padding:14px;font-size:13px;line-height:1.65;max-height:280px;overflow:auto}
 .admin-inquiry-answered{margin:0;color:#08764d;font-size:12px;font-weight:700}
 .admin-inquiry-modal textarea{min-height:120px}
+
+/* 공지사항 탭 */
+.admin-tab-count{min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:rgba(255,255,255,.22);color:inherit;font-size:11px;font-weight:800;line-height:1;display:inline-flex;align-items:center;justify-content:center}
+.admin-member-tabs button:not(.selected) .admin-tab-count{background:#eef1f6;color:#667085}
+.admin-notice-form{background:#fff;border:1px solid #e8edf3;border-radius:13px;padding:20px;margin:0 0 16px}
+.admin-notice-form h2{font-size:16px;margin:0 0 6px}
+.admin-notice-form>p{font-size:12px;color:#748094;margin:0 0 14px;line-height:1.6}
+.admin-notice-form form{display:grid;gap:10px}
+.admin-notice-form label{display:flex;flex-direction:column;gap:6px;color:#536174;font-size:11px;font-weight:700}
+.admin-notice-form input[type=text],.admin-notice-form input:not([type=checkbox]),.admin-notice-form textarea{width:100%;border:1px solid #dce2eb;border-radius:8px;padding:11px;background:#fff;color:#182230;font:inherit}
+.admin-notice-form textarea{min-height:110px;resize:vertical;line-height:1.6}
+.admin-notice-form-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.admin-notice-form-foot .admin-notice-pin{flex-direction:row;align-items:center;gap:8px;font-size:12px;color:#44546a;cursor:pointer}
+.admin-notice-pin input{width:15px;height:15px;margin:0;accent-color:#245eea}
+.admin-notice-form-foot button{border:0;border-radius:8px;padding:11px 18px;background:#245eea;color:#fff;font-weight:800;cursor:pointer}
+.admin-notice-form-foot button:disabled{opacity:.6;cursor:wait}
+.admin-notice-cell{max-width:380px;white-space:normal}
+.admin-notice-cell small{display:block;margin-top:4px;color:#8a94a6;font-size:11px;line-height:1.5}
+.admin-notice-none{color:#aab3c2}

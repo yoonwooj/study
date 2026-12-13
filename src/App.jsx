@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { checkStudentSession, refreshSessionIfNeeded, releaseStudentSession, refreshGuardianProfiles, isKakaoCallbackUrl } from './lib/auth.js'
 import { CORE_N, shuffle, prep, isRight } from './lib/quiz.js'
 import { KEYS, load, save, loadUser, saveUser, migrateLegacyUserData } from './lib/storage.js'
-import { startStudentDailyQuiz, submitStudentDailyAnswer, discardStudentDailyQuizSession, fetchStudentWrongNotes, saveStudentWrongNotes, deleteStudentWrongNote, withdrawAccount } from './lib/supabase.js'
+import { startStudentDailyQuiz, submitStudentDailyAnswer, discardStudentDailyQuizSession, fetchStudentWrongNotes, saveStudentWrongNotes, deleteStudentWrongNote, withdrawAccount, fetchNotices } from './lib/supabase.js'
 import { ymd, streakFrom } from './lib/date.js'
 import { editionsOf } from './curriculum.js'
 import { SUBJECT_THEME } from './lib/theme.js'
@@ -33,9 +33,20 @@ import OAuthCallbackPage from './components/OAuthCallbackPage.jsx'
 import SignupCompletePage from './components/SignupCompletePage.jsx'
 import LegalPage from './components/LegalPage.jsx'
 import InquiryPage from './components/InquiryPage.jsx'
+import NoticesPage from './components/NoticesPage.jsx'
 
 const SHOW_NOTICE = false // 안내 팝업 임시 비활성화 (다시 켜려면 true)
 const today = () => new Date().toDateString()
+
+// 공지사항을 읽었는지 계정별로 기기에 기록합니다(`step20:read_notices:${userId}`).
+const noticeReadKey = (userId) => `step20:read_notices:${userId}`
+function readStoredNoticeIds(userId) {
+  if (!userId) return []
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(noticeReadKey(userId)) || '[]')
+    return Array.isArray(parsed) ? parsed.filter((value) => typeof value === 'string') : []
+  } catch { return [] }
+}
 
 // 탈퇴한 계정의 흔적이 이 기기에 남지 않도록 계정에 묶인 브라우저 저장소 값을 지웁니다.
 const clearAccountLocalData = (session) => {
@@ -105,6 +116,47 @@ export default function App() {
   const [withdrawOpen, setWithdrawOpen] = useState(false)
   const [withdrawSubmitting, setWithdrawSubmitting] = useState(false)
   const [withdrawError, setWithdrawError] = useState('')
+  // 공지사항: 로그인한 계정 기준으로 읽은 공지 id를 기기에 저장해 새 공지 배지를 계산합니다.
+  const [notices, setNotices] = useState([])
+  const [noticesLoading, setNoticesLoading] = useState(false)
+  const [noticesError, setNoticesError] = useState('')
+  const [readNoticeIds, setReadNoticeIds] = useState(() => readStoredNoticeIds(initialAuth?.user?.id))
+
+  // 로그인하면 공개 공지 목록을 받아 오고, 계정이 바뀌면 그 계정이 읽은 공지 목록을 다시 불러옵니다.
+  useEffect(() => {
+    const userId = auth?.user?.id
+    setReadNoticeIds(readStoredNoticeIds(userId))
+    if (!userId) { setNotices([]); setNoticesError(''); setNoticesLoading(false); return undefined }
+    let alive = true
+    setNoticesLoading(true)
+    fetchNotices()
+      .then((list) => { if (alive) setNotices(list) })
+      .catch((error) => { if (alive) setNoticesError(error.message || '공지사항을 불러오지 못했습니다.') })
+      .finally(() => { if (alive) setNoticesLoading(false) })
+    return () => { alive = false }
+  }, [auth?.user?.id])
+
+  // 읽지 않은 공지 수(메뉴 버튼·사이드 메뉴 빨간 배지).
+  const unreadNoticeCount = auth?.user?.id
+    ? notices.filter((item) => !readNoticeIds.includes(item.id)).length
+    : 0
+
+  // 읽은 공지 id를 계정 저장소에 합쳐 저장합니다.
+  function markNoticesRead(ids) {
+    const userId = auth?.user?.id
+    if (!userId || !Array.isArray(ids) || ids.length === 0) return
+    setReadNoticeIds((prev) => {
+      const next = Array.from(new Set([...prev, ...ids]))
+      try { window.localStorage.setItem(noticeReadKey(userId), JSON.stringify(next)) } catch { /* 저장소 사용이 제한된 환경은 무시 */ }
+      return next
+    })
+  }
+
+  // 공지사항 화면에 들어가면 지금 보이는 공지를 모두 읽음으로 기록해 배지를 바로 지웁니다.
+  useEffect(() => {
+    if (tab !== 'notices' || !auth?.user?.id || notices.length === 0) return
+    markNoticesRead(notices.map((item) => item.id))
+  }, [tab, notices, auth?.user?.id])
 
   useEffect(() => {
     const s = auth?.settings
@@ -516,6 +568,8 @@ export default function App() {
       window.scrollTo(0, 0)
       return
     }
+    // 공지사항은 누르는 순간 읽음으로 기록해 메뉴 버튼 배지가 바로 사라지게 합니다.
+    if (k === 'notices') markNoticesRead(notices.map((item) => item.id))
     setTab(k)
     window.scrollTo(0, 0)
   }
@@ -1012,7 +1066,7 @@ export default function App() {
     )
   }
 
-  const special = { note: '오답노트', rec: '과목별 학습 기록', hanja: '📜 하루한자', wisdom: Number(auth.settings?.grade || dailyGrade) <= 2 ? '💬 하루속담' : '💬 영어명언' }
+  const special = { note: '오답노트', rec: '과목별 학습 기록', hanja: '📜 하루한자', wisdom: Number(auth.settings?.grade || dailyGrade) <= 2 ? '💬 하루속담' : '💬 영어명언', notices: '📢 공지사항' }
   const theme =
     special[tab] && tab !== 'rec'
       ? tab
@@ -1040,6 +1094,7 @@ export default function App() {
         onMenu={() => setMenuOpen(true)}
         hideSubj
         title={special[tab] || '오늘의 학습'}
+        unreadNoticeCount={unreadNoticeCount}
       />
       {!renewalDismissed && auth.subscription?.is_trial && trialDaysLeft !== null && trialDaysLeft <= 2 && (
         <section className="trial-renewal-notice" role="status">
@@ -1105,9 +1160,12 @@ export default function App() {
       {tab === 'week' && <WeekPage records={records.filter((r) => Number(r.g) === lockedGrade)} />}
       {tab === 'hanja' && <HanjaPage />}
       {tab === 'wisdom' && <DailyWisdomPage grade={lockedGrade || dailyGrade} />}
+      {tab === 'notices' && (
+        <NoticesPage notices={notices} loading={noticesLoading} error={noticesError} />
+      )}
 
       <TabBar tab={tab} onTab={setTab} noteCount={notes.length} />
-      <SideMenu open={menuOpen} onClose={() => setMenuOpen(false)} onGo={goMenu} onLogout={logout} onWithdraw={() => { setWithdrawError(''); setMenuOpen(false); setWithdrawOpen(true) }} onSwitchStudent={handleSwitchStudent} hasMultipleStudents={(auth.students || []).length > 1} name={name} grade={lockedGrade || dailyGrade} />
+      <SideMenu open={menuOpen} onClose={() => setMenuOpen(false)} onGo={goMenu} onLogout={logout} onWithdraw={() => { setWithdrawError(''); setMenuOpen(false); setWithdrawOpen(true) }} onSwitchStudent={handleSwitchStudent} hasMultipleStudents={(auth.students || []).length > 1} name={name} grade={lockedGrade || dailyGrade} unreadNoticeCount={unreadNoticeCount} />
       {withdrawOpen && (
         <WithdrawModal
           email={auth.user?.email || ''}

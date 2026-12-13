@@ -167,6 +167,55 @@ export async function fetchHanjaStrokeData(character) {
 }
 
 
+// ── 공지사항 ─────────────────────────────────────────────
+// 공개 공지는 Worker(/api/notices), 어드민은 관리자 토큰을 붙여 /api/admin/notices로 주고받습니다.
+async function noticeRequest(path, { method = 'GET', accessToken = '', body } = {}) {
+  config()
+  const response = await fetch(path, {
+    method,
+    cache: 'no-store',
+    headers: {
+      apikey: SUPABASE_KEY,
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  })
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    const error = new Error(data.error || '공지사항 요청을 처리하지 못했습니다.')
+    error.status = response.status
+    throw error
+  }
+  return data
+}
+
+// 학습 앱에서 보여 줄 공개 공지 목록(상단 고정 → 최신순).
+export async function fetchNotices() {
+  const data = await noticeRequest('/api/notices')
+  return Array.isArray(data.notices) ? data.notices : []
+}
+
+// 어드민: 비공개 공지를 포함한 전체 목록.
+export async function fetchAdminNotices(accessToken) {
+  const data = await noticeRequest('/api/admin/notices', { accessToken })
+  return Array.isArray(data.notices) ? data.notices : []
+}
+
+export async function createAdminNotice(accessToken, { title, content, is_pinned = false, is_published = true }) {
+  const data = await noticeRequest('/api/admin/notices', { method: 'POST', accessToken, body: { title, content, is_pinned, is_published } })
+  return data.notice || null
+}
+
+export async function updateAdminNotice(accessToken, id, patch) {
+  const data = await noticeRequest(`/api/admin/notices/${encodeURIComponent(id)}`, { method: 'PATCH', accessToken, body: patch })
+  return data.notice || null
+}
+
+export async function deleteAdminNotice(accessToken, id) {
+  return noticeRequest(`/api/admin/notices/${encodeURIComponent(id)}`, { method: 'DELETE', accessToken })
+}
+
 // 학년별 하루 콘텐츠(속담/영어명언)를 Supabase에서 불러옵니다.
 export async function fetchDailyWisdom(category, grade) {
   const rows = await rest('daily_wisdom', {
