@@ -651,9 +651,10 @@ async function discardQuizSession(body, user, env) {
   return json({ ok: true });
 }
 
-async function submitAnswer(body, user, env) {
-  const student = await getOwnedStudent(body, user, env);
-  if (!student) return json({ error: "학습할 자녀를 선택해 주세요." }, 403);
+async function submitAnswer(body, user, env, ctx) {
+  // 세션은 start 단계에서 보호자-자녀 소유권을 확인한 뒤 생성됩니다.
+  // 아래 RPC가 user_id + student_id + session_id를 함께 검증하므로
+  // 매 답안마다 student_profiles를 다시 조회하는 왕복은 생략합니다.
   const sessionId = String(body.session_id || "");
   const index = Number(body.question_index);
   if (!sessionId || !Number.isInteger(index) || index < 0 || index >= 20) {
@@ -697,7 +698,9 @@ async function submitAnswer(body, user, env) {
         ctx = { subj, g: sessionRow.grade, s: sessionRow.semester };
       }
     }
-    await syncWrongNoteFromAnswer(env, user.id, student.id, ctx, q, Boolean(result.is_correct));
+    const syncTask = syncWrongNoteFromAnswer(env, user.id, body.student_id, ctx, q, Boolean(result.is_correct));
+    if (ctx?.waitUntil) ctx.waitUntil(syncTask);
+    else await syncTask;
   } catch (error) {
     console.error("Wrong-note sync failed:", error);
   }
@@ -1085,7 +1088,7 @@ async function handleRecoveryLookup(request, env) {
   }
 }
 
-async function handleApi(request, env) {
+async function handleApi(request, env, ctx) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
   if (request.method !== "POST") return json({ error: "POST 요청만 허용됩니다." }, 405);
   try { envCheck(env); } catch (error) { return json({ error: error.message }, 500); }
@@ -1098,7 +1101,7 @@ async function handleApi(request, env) {
     if (body.action === "get_ranges") return await getStudentLearningRanges(body, user, env);
     if (body.action === "save_range") return await saveStudentLearningRange(body, user, env);
     if (body.action === "start") return await startQuiz(body, user, env);
-    if (body.action === "submit") return await submitAnswer(body, user, env);
+    if (body.action === "submit") return await submitAnswer(body, user, env, ctx);
     if (body.action === "discard") return await discardQuizSession(body, user, env);
     return json({ error: "지원하지 않는 요청입니다." }, 400);
   } catch (error) {
@@ -1889,11 +1892,11 @@ async function handleCreateReport(request, env) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/audio/")) return handleAudio(request, env);
     if (url.pathname === "/api/find-id") return handleRecoveryLookup(request, env);
-    if (url.pathname === "/api/student-daily-quiz") return handleApi(request, env);
+    if (url.pathname === "/api/student-daily-quiz") return handleApi(request, env, ctx);
     if (url.pathname === "/api/student/wrong-notes") return handleWrongNotes(request, env);
     if (url.pathname === "/api/report/create") return handleCreateReport(request, env);
     if (url.pathname.startsWith("/api/report/")) return handlePublicReport(request, env);
