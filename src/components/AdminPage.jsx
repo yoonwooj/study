@@ -200,8 +200,8 @@ export default function AdminPage() {
           method: 'POST',
           body: JSON.stringify({ limit: 3 }),
         })
-        generated += Number(data.generated) || 0
         remaining = Number(data.remaining) || 0
+        generated = Math.max(0, (Number(data.total) || 100) - remaining)
         setQuoteAudioProgress({ generated, total: Number(data.total) || 100, remaining })
         if (data.failures?.length) throw new Error(data.failures[0].error || '음성 파일 생성에 실패했습니다.')
         if (!data.generated && remaining > 0) throw new Error('새로 생성된 파일이 없지만 남은 명언이 있습니다. 다시 시도해 주세요.')
