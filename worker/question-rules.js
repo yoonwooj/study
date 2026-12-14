@@ -303,8 +303,7 @@ export function buildQuestionPrompt({
   const previousBlock = previousQuestions.length
     ? `\n이전 세트에서 이미 낸 문제(같은 문제를 다시 내지 않는다):\n${previousQuestions.slice(0, 40).map((q) => `- ${q}`).join("\n")}`
     : "";
-  const modelName = modelForGrade(unit.grade);
-  return `너는 대한민국 초등학교 교육과정에 맞춰 평가 문항을 만드는 교사다.
+  const modelName = modelForGrade(unit.grade);  return `너는 대한민국 초등학교 교육과정에 맞춰 평가 문항을 만드는 교사다.
 지금 만드는 것은 ${unit.grade}학년 ${unit.semester}학기 ${unit.subject} '${unit.unit_number}. ${unit.unit_name}' 단원의 ${totalSets}세트 중 ${setNo}번째 세트다.
 정확히 20개의 서로 다른 문제를 작성한다. 21개 이상이나 19개 이하는 안 된다. 유형을 반드시 다음과 같이 배분한다. 답을 마치기 전에 객관식 7개·OX 7개·주관식 6개를 세어 보고, 하나라도 다르면 스스로 바로잡은 뒤 낸다.
 객관식 보기 5개는 서로 다른 내용이어야 하며, 같은 보기를 두 번 쓰지 않는다.
@@ -312,6 +311,7 @@ export function buildQuestionPrompt({
 - OX 7개: options는 ["O","X"], answer는 "O" 또는 "X"
 - 주관식 6개: options는 빈 배열 [], answer는 아래 〈주관식 정답 규칙〉을 모두 지킨 단답형 문자열
 question_type은 반드시 "객관식", "OX", "주관식" 중 하나로 지정한다.
+questions 배열은 유형별로 묶어서 넣는다. 순서를 반드시 지킨다: 1~7번째는 객관식, 8~14번째는 OX, 15~20번째는 주관식.
 
 ${SHORT_ANSWER_RULES}
 
@@ -341,7 +341,7 @@ ${topics.length ? "" : "이 단원은 세부 주제가 등록되어 있지 않�
 }
 
 // 직전 응답이 검증에서 걸렸을 때 덧붙이는 보정 문구.
-export const SHORT_ANSWER_RETRY_NOTE = `직전 답변에서 〈주관식 정답 규칙〉이나 문제 수·유형 배분 규칙을 어긴 문제가 있었다. ① 문제는 정확히 20개만 낸다(21개 이상·19개 이하 금지). ② 유형은 5지선다 객관식 7, OX 7, 주관식 6으로 정확히 맞춘다. ③ 객관식 보기 5개는 서로 다른 내용으로 쓰고 같은 보기를 두 번 쓰지 않는다. ④ 주관식 answer는 띄어쓰기 없는 한 단어(고유명사·핵심 개념어) 또는 순수 숫자만 쓰고, "~적", "~의", "~과정"처럼 조사·관형사가 붙어 답이 갈리는 말, 두 단어를 이어 붙인 답, 서술형 문장은 쓰지 않는다. 그런 개념은 객관식이나 OX로 바꾼다.`;
+export const SHORT_ANSWER_RETRY_NOTE = `직전 답변에서 〈주관식 정답 규칙〉이나 문제 수·유형 배분 규칙을 어긴 문제가 있었다. ① 문제는 정확히 20개만 낸다(21개 이상·19개 이하 금지). ② 유형은 5지선다 객관식 7, OX 7, 주관식 6으로 정확히 맞추고, 배열 순서도 1~7번 객관식·8~14번 OX·15~20번 주관식으로 넣다. ③ 객관식 보기 5개는 서로 다른 내용으로 쓰고 같은 보기를 두 번 쓰지 않는다. ④ 주관식 answer는 띄어쓰기 없는 한 단어(고유명사·핵심 개념어) 또는 순수 숫자만 쓰고, "~적", "~의", "~과정"처럼 조사·관형사가 붙어 답이 갈리는 말, 두 단어를 이어 붙인 답, 서술형 문장은 쓰지 않는다. 그런 개념은 객관식이나 OX로 바꾼다.`;
 
 // 응답에서 통과한 문제만 남기고 유형별 개수를 셉니다.
 export function validateQuestionSet(rawQuestions, { allowImages = false } = {}) {
