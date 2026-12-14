@@ -733,7 +733,7 @@ async function createQuestions(unit, env, options = {}) {
       body: JSON.stringify({
         model,
         input: [{ role: "user", content: [{ type: "input_text", text: inputText }] }],
-        max_output_tokens: 16000
+        max_output_tokens: 16000,
         text: { format: { type: "json_schema", name: "daily_questions", strict: true, schema } },
       }),
     });

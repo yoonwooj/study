@@ -294,7 +294,7 @@ async function createSet(unit, setNo, totalSets, previousQuestions, { allowImage
     const payload = await openai('responses', {
       model,
       input: [{ role: 'user', content: [{ type: 'input_text', text: prompt }] }],
-      max_output_tokens: 16000
+      max_output_tokens: 16000,
       text: { format: { type: 'json_schema', name: `questions_g${unit.grade}_set${setNo}`, strict: true, schema } },
     }, { label: `${unit.grade}학년 ${unit.subject} ${unit.unit_number}단원 ${setNo}세트` })
     const parsed = JSON.parse(outputText(payload))
