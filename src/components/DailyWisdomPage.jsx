@@ -44,6 +44,7 @@ export default function DailyWisdomPage({ grade = 1 }) {
   const repeatRef = useRef(false)
   const currentTextRef = useRef('')
   const audioRef = useRef(null)
+  const speechRunRef = useRef(0)
   const [favoriteLimitOpen, setFavoriteLimitOpen] = useState(false)
   const recorderRef = useRef(null)
   const streamRef = useRef(null)
@@ -119,6 +120,7 @@ export default function DailyWisdomPage({ grade = 1 }) {
 
   const speakWithBrowser = (text, shouldRepeat = false) => {
     if (!text || !('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) return
+    const speechRun = ++speechRunRef.current
     window.speechSynthesis.cancel()
     const utterance = new SpeechSynthesisUtterance(text)
     const voices = window.speechSynthesis.getVoices()
@@ -143,8 +145,11 @@ export default function DailyWisdomPage({ grade = 1 }) {
     utterance.rate = speechRate
     utterance.pitch = 1.02
     utterance.volume = 1
-    utterance.onstart = () => setSpeaking(true)
+    utterance.onstart = () => {
+      if (speechRunRef.current === speechRun) setSpeaking(true)
+    }
     utterance.onend = () => {
+      if (speechRunRef.current !== speechRun) return
       if (shouldRepeat && repeatRef.current && currentTextRef.current === text) speakWithBrowser(text, true)
       else {
         setSpeaking(false)
@@ -152,6 +157,7 @@ export default function DailyWisdomPage({ grade = 1 }) {
       }
     }
     utterance.onerror = () => {
+      if (speechRunRef.current !== speechRun) return
       setSpeaking(false)
       setPlayingFavorite('')
     }
@@ -220,6 +226,7 @@ export default function DailyWisdomPage({ grade = 1 }) {
     }
   }
   const stopSpeaking = () => {
+    speechRunRef.current += 1
     const audio = audioRef.current
     audioRef.current = null
     if (audio) {
