@@ -275,16 +275,18 @@ export const SHORT_ANSWER_RULES = `〈주관식 정답 규칙 — 주관식 6문
 3) 문제 문장에는 정답이 들어갈 자리를 밑줄(____)로 표시하고, 답이 하나로 좁혀지도록 조건을 분명히 쓴다.
 4) 주관식 정답 후보가 마땅치 않으면 주관식을 억지로 만들지 말고, 그 개념을 객관식·OX로 돌려 20문제와 유형 배분(5지선다 7, OX 7, 주관식 6)을 지킨다.`;
 
-export const VISUAL_RULES = (allowImages) => `〈시각자료 규칙〉
-도형·그래프·표·지도·실험 장치처럼 글로 설명하면 이해가 어려운 문제는 visual 객체로 시각자료를 함께 만든다.
-- kind="svg": 직접 만든 SVG 도형·그래프·표. svg 필드에 <svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">로 시작하는 완전한 SVG 문자열을 넣는다.
+export const VISUAL_RULES = (allowImages) => `〈시각자료 규칙 — 20문제 세트마다 시각자료를 반드시 넣는다〉
+시각자료는 장식이 아니라 문제를 푸는 데 필요한 자료다. 20문제 세트마다 시각자료가 붙은 문제를 최소 2개 이상 넣는다(권장 3~4개, 6개를 넘기지 않는다).
+아래 경우에는 반드시 시각자료를 붙인다. 자료가 없으면 문제가 성립하지 않는 유형이다.
+- 도형·그림·그래프·표·지도·실험 장치·도해·순서도처럼 글로 설명하면 이해가 어려운 문제 → kind="svg". svg 필드에 <svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">로 시작하는 완전한 SVG 문자열을 넣는다.
   · 사용 가능 태그: svg, g, path, rect, circle, line, polyline, polygon, text, defs, linearGradient, stop, title, desc
   · 금지: script, foreignObject, image, use, a, on* 이벤트 속성, 외부 URL, style에 url() 넣기
   · 글자는 <text>로 넣고 font-size는 12~16, 색은 #1F2937·#10B981·#E5E7EB 계열만 쓴다. 배경은 넣지 않는다.
   · 그래프 축·막대·표 칸의 숫자와 이름은 문제 문장과 정확히 일치해야 한다. 문제에 없는 값을 그리지 않는다.
-- ${allowImages ? 'kind="image": 실제 사진이 꼭 필요한 경우(동·식물, 문화재, 자연 현상, 생활 모습 등)에만 쓴다. image_prompt에 "초등 교과서 삽화, 실사 느낌, 글자 없음, 흰 배경, 정면" 조건을 넣고, image_alt에 그림 설명을 15자 안팎으로 쓴다.' : "kind=image는 쓰지 않는다(이번 생성에서는 그림 파일을 만들지 않는다). 사진이 필요한 문제는 글로 상황을 설명하고 kind=\"none\"으로 둔다."}
-- 시각 자료가 필요 없는 문제는 kind="none", svg="", image_prompt="", image_alt=""로 둔다.
-- 20문제 중 SVG가 필요한 문제는 1~3개로 제한한다.`;
+  · 표는 rect와 line으로 칸을 나누고 <text>로 값을 넣되, 문제에서 물은 칸은 비우거나 ?로 표시한다.
+- ${allowImages ? '실물·동식물·자연 현상·문화재·유물·생활 장면·사건 현장처럼 사진이 있어야 상황을 떠올리기 쉬운 문제 → kind="image". 자료·장면을 보여 주고 묻는 문제에는 적극적으로 쓴다(세트당 0~2개). image_prompt에 "초등 교과서 삽화, 실사 느낌, 글자 없음, 흰 배경, 정면" 조건을 넣고, image_alt에 그림 설명을 15자 안팎으로 쓴다.' : 'kind="image"는 쓰지 않는다(이번 생성에서는 그림 파일을 만들지 않는다). 사진이 필요한 문제는 글로 상황을 설명해 풀 수 있게 다시 쓰고 kind="none"으로 둔다.'}
+- 시각자료가 정말 필요 없는 문제(개념 확인·어휘·추론)만 kind="none", svg="", image_prompt="", image_alt=""로 둔다. 한 세트에서 none이 대부분이면 이 규칙을 어긴 것이다.
+- 같은 세트 안에서 시각자료 문제가 서로 다른 유형(객관식·OX·주관식)에 고루 섞이게 한다.`;
 
 export function buildQuestionPrompt({
   unit,
