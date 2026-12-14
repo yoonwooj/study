@@ -1112,6 +1112,75 @@ async function handleApi(request, env) {
 // 마지막에 Supabase Auth 사용자를 삭제합니다. Auth 사용자가 삭제되면 public 스키마의
 // 회원·자녀·학습·오답·이용권 행은 ON DELETE CASCADE로 함께 삭제됩니다.
 // 무료 체험 중복 방지용 단방향 해시(private.guardian_trial_history)는 남깁니다.
+async function handleGenerateQuoteAudio(request, env) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
+  if (request.method !== "POST") return json({ error: "POST 요청만 허용됩니다." }, 405);
+  try { envCheck(env); } catch (error) { return json({ error: error.message }, 500); }
+  const user = await authenticate(request, env);
+  if (!user?.id) return json({ error: "로그인이 필요합니다." }, 401);
+  try {
+    if (!(await isAdminAccount(user, env))) return json({ error: "관리자 권한이 필요합니다." }, 403);
+    if (!env.OPENAI_API_KEY) return json({ error: "Cloudflare Worker에 OPENAI_API_KEY가 등록되어 있지 않습니다." }, 500);
+    const body = await request.json().catch(() => ({}));
+    const limit = Math.max(1, Math.min(3, Number(body.limit) || 3));
+    const rows = await supabase(env,
+      "daily_wisdom?select=id,content,audio_url&category=eq.quote&is_active=eq.true&display_order=gte.251&display_order=lte.353&order=display_order.asc");
+    const pending = (rows || []).filter((row) => !row.audio_url).slice(0, limit);
+    let generated = 0;
+    const failures = [];
+    for (const row of pending) {
+      try {
+        const speech = await fetch("https://api.openai.com/v1/audio/speech", {
+          method: "POST",
+          headers: { authorization: `Bearer ${env.OPENAI_API_KEY}`, "content-type": "application/json" },
+          body: JSON.stringify({
+            model: "gpt-4o-mini-tts",
+            voice: "marin",
+            input: String(row.content || "").slice(0, 4096),
+            instructions: "Speak clearly in a natural, warm American English voice suitable for elementary school students. Read the supplied quotation exactly as written. Do not add any words, introductions, or explanations.",
+            response_format: "mp3",
+            speed: 0.95,
+          }),
+        });
+        if (!speech.ok) {
+          const detail = await speech.text();
+          throw new Error(`OpenAI 음성 생성 오류(${speech.status}): ${detail.slice(0, 300)}`);
+        }
+        const audio = await speech.arrayBuffer();
+        if (!audio.byteLength) throw new Error("생성된 음성 파일이 비어 있습니다.");
+        const objectPath = `${row.id}.mp3`;
+        const upload = await fetch(`${supabaseUrl(env)}/storage/v1/object/quote-audio/${objectPath}`, {
+          method: "POST",
+          headers: {
+            apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+            authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+            "content-type": "audio/mpeg",
+            "x-upsert": "true",
+            "cache-control": "public, max-age=31536000, immutable",
+          },
+          body: audio,
+        });
+        if (!upload.ok) throw new Error(`음성 파일 저장 오류(${upload.status}): ${(await upload.text()).slice(0, 250)}`);
+        const audioUrl = `${supabaseUrl(env)}/storage/v1/object/public/quote-audio/${objectPath}`;
+        await supabase(env, `daily_wisdom?id=eq.${row.id}`, {
+          method: "PATCH",
+          headers: { Prefer: "return=minimal" },
+          body: JSON.stringify({ audio_url: audioUrl }),
+        });
+        generated += 1;
+      } catch (error) {
+        failures.push({ id: row.id, error: error.message || String(error) });
+        break;
+      }
+    }
+    const remaining = (rows || []).filter((row) => !row.audio_url).length - generated;
+    return json({ ok: failures.length === 0, generated, total: rows?.length || 0, remaining: Math.max(0, remaining), failures });
+  } catch (error) {
+    console.error("Quote audio generation failed:", error);
+    return json({ error: error.message || "명언 음성을 생성하지 못했습니다." }, 500);
+  }
+}
+
 function normalizedIdentifier(value) {
   return String(value ?? "").trim().toLowerCase();
 }
@@ -1835,6 +1904,7 @@ export default {
     if (url.pathname === "/api/notices") return handlePublicNotices(request, env);
     if (url.pathname === "/api/admin/notices" || url.pathname.startsWith("/api/admin/notices/")) return handleAdminNotices(request, env);
     if (url.pathname === "/api/admin/questions") return handleAdminQuestions(request, env);
+    if (url.pathname === "/api/admin/quote-audio/generate") return handleGenerateQuoteAudio(request, env);
     if (url.pathname === "/api/admin/test-generate-one") {
       if (request.method !== "POST") return json({ error: "POST 요청만 허용됩니다." }, 405);
       const expected = env.ADMIN_TEST_TOKEN;
