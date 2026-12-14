@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { SUBJECTS } from '../curriculum.js'
 import { CORE_N, answerText } from '../lib/quiz.js'
+import { loadEbsLectureLinks, findUnitLecture, lectureLabel } from '../lib/ebsLecture.js'
 
 const SUBJECT_NAMES = {
   kor: '국어',
@@ -66,6 +67,37 @@ export default function NotesPage({ subj, grade = 1, notes, onDelete, onStart, o
 
   const shown = gradeNotes.filter((x) => matchesNoteSubject(x.subj, selectedSubj, activeGrade))
 
+  const [ebsLinks, setEbsLinks] = useState(null)
+  useEffect(() => {
+    let alive = true
+    loadEbsLectureLinks().then((data) => { if (alive) setEbsLinks(data) })
+    return () => { alive = false }
+  }, [])
+
+  // 오답노트에 담긴 단원마다 EBS 만점왕 강의를 하나씩 찾습니다(같은 단원은 한 번만).
+  // 통합(1~2학년)·한글 놀이처럼 EBS 강좌가 없는 단원은 자연스럽게 빠집니다.
+  const unitLectures = (() => {
+    if (!ebsLinks || shown.length === 0) return []
+    const seen = new Set()
+    const found = []
+    shown.forEach((nt) => {
+      const unit = nt.unit || ''
+      const grade = Number(nt.g) || activeGrade
+      const dedupeKey = `${grade}|${nt.s || ''}|${unit}`
+      if (!unit || seen.has(dedupeKey)) return
+      const lecture = findUnitLecture(ebsLinks, {
+        grade,
+        semester: nt.s ? Number(nt.s) : null,
+        subject: labelOfSubject(nt.subj, grade),
+        unitName: unit,
+      })
+      if (!lecture) return
+      seen.add(dedupeKey)
+      found.push({ key: dedupeKey, unit, lecture })
+    })
+    return found
+  })()
+
   return (
     <>
       <main className="page notes-page" data-subject={selectedSubj}>
@@ -99,6 +131,29 @@ export default function NotesPage({ subj, grade = 1, notes, onDelete, onStart, o
           </p>
         ) : (
           <>
+            {unitLectures.length > 0 && (
+              <section className="card ebs-lecture" aria-label="단원별 EBS 개념 강의">
+                <div className="ebs-lecture-head">
+                  <b>📺 틀린 단원 개념 강의</b>
+                  <small>무료 · EBS 로그인 후 전체 재생</small>
+                </div>
+                {unitLectures.map(({ key, unit, lecture }) => (
+                  <a
+                    key={key}
+                    className="ebs-lecture-row"
+                    href={lecture.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <span className="ebs-lecture-unit">{unit}</span>
+                    <span className="ebs-lecture-meta">
+                      {`${lecture.course} · ${lecture.no}강 '${lectureLabel(lecture)}'`}
+                    </span>
+                    <span className="ebs-lecture-go">EBS에서 보기 →</span>
+                  </a>
+                ))}
+              </section>
+            )}
             <p className="sub">다시 풀어서 맞히면 오답노트에서 자동으로 사라져요.</p>
             {shown.map((nt) => (
               <div key={nt.key} className="note">

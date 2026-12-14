@@ -200,6 +200,17 @@ h1,h2,h3,p{margin:0}
 .del{width:28px;height:28px;border-radius:50%;background:var(--bg);color:var(--sub);flex:0 0 auto}
 .empty{text-align:center;padding:30px 0;line-height:1.8}
 
+/* ── 오답노트: 단원별 EBS 개념 강의 ── */
+.ebs-lecture{padding:16px;gap:9px}
+.ebs-lecture-head{display:grid;gap:2px}
+.ebs-lecture-head b{font-size:1rem}
+.ebs-lecture-head small{color:var(--sub);font-size:.78rem}
+.ebs-lecture-row{display:grid;gap:2px;padding:12px 14px;border-radius:12px;background:var(--bg);border:1px solid var(--line);text-decoration:none;color:var(--ink)}
+.ebs-lecture-row:active{transform:scale(.99)}
+.ebs-lecture-unit{font-size:.92rem;font-weight:700;word-break:keep-all}
+.ebs-lecture-meta{color:var(--sub);font-size:.83rem;line-height:1.45;word-break:keep-all}
+.ebs-lecture-go{margin-top:2px;color:var(--pri-text,var(--pri));font-size:.8rem;font-weight:700}
+
 /* ── 상단바: 이름 + 햄버거 ── */
 .appbar{align-items:center}
 .ab-right{display:flex;align-items:center;gap:8px;min-width:0}
