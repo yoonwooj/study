@@ -96,6 +96,9 @@ export default function AdminPage() {
   const [questionUnit, setQuestionUnit] = useState(null)
   const [questionNote, setQuestionNote] = useState('')
   const [questionLoading, setQuestionLoading] = useState(false)
+  const [quoteAudioBusy, setQuoteAudioBusy] = useState(false)
+  const [quoteAudioProgress, setQuoteAudioProgress] = useState(null)
+  const [quoteAudioError, setQuoteAudioError] = useState('')
   const [solveMode, setSolveMode] = useState(false)
   const [solveList, setSolveList] = useState([])
   const [solvePos, setSolvePos] = useState(0)
@@ -182,6 +185,32 @@ export default function AdminPage() {
     try { const data = await callAdmin({ action: 'list_deleted' }); setDeletedMembers(data.deleted_members || []) }
     catch (e) { if (e.status !== 401) setError(e.message) }
     finally { setLoading(false) }
+  }
+
+  const generateQuoteAudio = async () => {
+    if (quoteAudioBusy) return
+    setQuoteAudioBusy(true)
+    setQuoteAudioError('')
+    setQuoteAudioProgress({ generated: 0, total: 100, remaining: 100 })
+    let generated = 0
+    let remaining = 100
+    try {
+      while (remaining > 0) {
+        const data = await workerRequest('/api/admin/quote-audio/generate', {
+          method: 'POST',
+          body: JSON.stringify({ limit: 3 }),
+        })
+        generated += Number(data.generated) || 0
+        remaining = Number(data.remaining) || 0
+        setQuoteAudioProgress({ generated, total: Number(data.total) || 100, remaining })
+        if (data.failures?.length) throw new Error(data.failures[0].error || '음성 파일 생성에 실패했습니다.')
+        if (!data.generated && remaining > 0) throw new Error('새로 생성된 파일이 없지만 남은 명언이 있습니다. 다시 시도해 주세요.')
+      }
+    } catch (e) {
+      setQuoteAudioError(e.message || '명언 음성 생성 중 오류가 발생했습니다.')
+    } finally {
+      setQuoteAudioBusy(false)
+    }
   }
 
   // 1:1 문의는 Worker(/api/admin/inquiries)가 관리자 인증을 확인하고 조회·수정합니다.
@@ -488,7 +517,7 @@ export default function AdminPage() {
     <section className="admin-content"><div className="admin-title"><div><h1>회원 관리</h1><p>가입 회원의 학습 허용 학년, 구독 상태와 이용 기간을 관리합니다.</p></div><span className="admin-live">SUPABASE 연결</span></div>
       <div className="admin-stats"><article><span>전체 회원</span><strong>{summary.total.toLocaleString()}</strong></article><article><span>구독 이용 중</span><strong>{summary.active.toLocaleString()}</strong></article><article><span>기간 만료</span><strong>{summary.expired.toLocaleString()}</strong></article><article><span>미구독 회원</span><strong>{summary.no_subscription.toLocaleString()}</strong></article></div>
       <section className={'test-create-panel' + (testPanelOpen ? ' open' : '')}><button type="button" className="test-create-toggle" onClick={() => setTestPanelOpen((open) => !open)} aria-expanded={testPanelOpen} aria-controls="test-create-body"><span className="test-create-toggle-text"><strong className="test-create-heading">테스트 계정 만들기</strong><span className="test-create-desc">이메일 인증 없이 생성되며, 12개월 테스트 이용권이 자동으로 지급됩니다.</span></span><span className="test-create-chevron" aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 7.5 10 12.5 15 7.5" /></svg></span></button><div className="test-create-body" id="test-create-body"><div className="test-create-body-inner" inert={testPanelOpen ? undefined : ''}><form onSubmit={createTestAccount}><label>로그인 아이디<input value={testLoginId} onChange={(e) => setTestLoginId(e.target.value.toLowerCase())} placeholder="test03" minLength={4} maxLength={16} pattern="[a-z][a-z0-9]{3,15}" required /></label><label>이메일<input type="email" value={testEmail} onChange={(e) => setTestEmail(e.target.value)} placeholder="test01@example.com" required /></label><label>비밀번호<input type="password" value={testPassword} onChange={(e) => setTestPassword(e.target.value)} minLength={8} placeholder="8자 이상" required /></label><label>학생 이름<input value={testName} onChange={(e) => setTestName(e.target.value)} placeholder="테스트 학생" /></label><label>허용 학년<select value={testGrade} onChange={(e) => setTestGrade(e.target.value)}>{[1,2,3,4,5,6].map((g) => <option key={g} value={g}>{g}학년</option>)}</select></label><button disabled={loading}>{loading ? "생성 중…" : "테스트 계정 생성"}</button></form>{testSuccess && <div className="test-success">{testSuccess}</div>}</div></div></section>
-      <div className="admin-member-tabs"><button className={memberView === 'active' ? 'selected' : ''} onClick={() => { setMemberView('active'); loadMembers() }}>회원 목록</button><button className={memberView === 'deleted' ? 'selected' : ''} onClick={() => { setMemberView('deleted'); loadDeletedMembers() }}>삭제 계정 관리</button><button className={memberView === 'inquiries' ? 'selected' : ''} onClick={() => { setMemberView('inquiries'); loadInquiries() }}>1:1 문의{pendingInquiryCount > 0 && <span className="admin-tab-badge" aria-label={`새 문의 ${pendingInquiryCount}건`}>{pendingInquiryCount}</span>}</button><button className={memberView === 'notices' ? 'selected' : ''} onClick={() => { setMemberView('notices'); setError(''); setNoticeMessage(''); loadAdminNotices() }}>공지사항{notices.length > 0 && <span className="admin-tab-count">{notices.length}</span>}</button><button className={memberView === 'questions' ? 'selected' : ''} onClick={() => { setMemberView('questions'); setError(''); setQuestionNote(''); setSolveMode(false); if (!questionUnits.length) loadQuestionUnits() }}>문제 검수</button></div>
+      <div className="admin-member-tabs"><button className={memberView === 'active' ? 'selected' : ''} onClick={() => { setMemberView('active'); loadMembers() }}>회원 목록</button><button className={memberView === 'deleted' ? 'selected' : ''} onClick={() => { setMemberView('deleted'); loadDeletedMembers() }}>삭제 계정 관리</button><button className={memberView === 'inquiries' ? 'selected' : ''} onClick={() => { setMemberView('inquiries'); loadInquiries() }}>1:1 문의{pendingInquiryCount > 0 && <span className="admin-tab-badge" aria-label={`새 문의 ${pendingInquiryCount}건`}>{pendingInquiryCount}</span>}</button><button className={memberView === 'notices' ? 'selected' : ''} onClick={() => { setMemberView('notices'); setError(''); setNoticeMessage(''); loadAdminNotices() }}>공지사항{notices.length > 0 && <span className="admin-tab-count">{notices.length}</span>}</button><button className={memberView === 'questions' ? 'selected' : ''} onClick={() => { setMemberView('questions'); setError(''); setQuestionNote(''); setSolveMode(false); if (!questionUnits.length) loadQuestionUnits() }}>문제 검수</button><button className={memberView === 'audio' ? 'selected' : ''} onClick={() => { setMemberView('audio'); setQuoteAudioError('') }}>명언 음성</button></div>
       {memberView === 'questions' ? <>
         <section className="admin-q-panel">
           <div className="admin-q-filters">
@@ -588,6 +617,17 @@ export default function AdminPage() {
           </div>
         )}
         {error && <div className="admin-error wide">{error}</div>}
+      </> : memberView === 'audio' ? <>
+        <section className="admin-q-panel">
+          <h2>신규 영어 명언 MP3 미리 생성</h2>
+          <p>새로 추가된 명언 100개의 영어 원문을 미국식 영어 음성으로 생성해 Supabase Storage에 저장합니다. 이미 저장된 파일은 다시 만들지 않습니다.</p>
+          <div className="admin-q-filters">
+            <button onClick={generateQuoteAudio} disabled={quoteAudioBusy}>{quoteAudioBusy ? '음성 생성 중…' : quoteAudioProgress?.remaining === 0 ? '생성 완료 · 다시 확인' : '명언 음성 100개 생성 시작'}</button>
+          </div>
+          {quoteAudioProgress && <p className="admin-q-note" role="status">생성 {quoteAudioProgress.generated} / {quoteAudioProgress.total}개 · 남은 파일 {quoteAudioProgress.remaining}개</p>}
+          {quoteAudioError && <div className="admin-error wide" role="alert">{quoteAudioError}</div>}
+          {quoteAudioProgress?.remaining === 0 && !quoteAudioBusy && !quoteAudioError && <div className="admin-reset-success" role="status">100개 음성 파일 생성 및 저장이 완료되었습니다.</div>}
+        </section>
       </> : memberView === 'notices' ? <>
         <section className="admin-notice-form">
           <h2>새 공지 작성</h2>
