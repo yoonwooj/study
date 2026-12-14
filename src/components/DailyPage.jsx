@@ -49,6 +49,7 @@ export default function DailyPage({
   const [rangeConfigs, setRangeConfigs] = useState({})
   const [lockedSubjects, setLockedSubjects] = useState([])
   const [showRangePicker, setShowRangePicker] = useState(false)
+  const [isFirstRangeSetup, setIsFirstRangeSetup] = useState(false)
   const [pendingNextSubject, setPendingNextSubject] = useState('')
   const [catalogError, setCatalogError] = useState('')
   const [rangeSaving, setRangeSaving] = useState(false)
@@ -85,6 +86,7 @@ export default function DailyPage({
         // 학습 범위가 한 과목도 없는 학생에게만 선택 창을 자동으로 엽니다.
         // 이미 한 과목 이상 설정해 둔 학생이 '다른 과목은 다음에 선택하기'로 닫으면
         // 새로고침·재로그인 때마다 다시 강제로 뜨지 않습니다.
+        setIsFirstRangeSetup(configuredCount === 0)
         setShowRangePicker(configuredCount === 0)
       })
       .catch((error) => { if (alive) setRangeError(error.message || '저장된 학습 범위를 불러오지 못했습니다.') })
@@ -143,6 +145,7 @@ export default function DailyPage({
     if (openRangePickerRequest <= 0 || !accessToken) return
     let alive = true
     setRangeError('')
+    setIsFirstRangeSetup(false)
     setShowRangePicker(true)
     setRangeLoading(true)
     fetchStudentLearningRanges(accessToken, activeGrade, studentId)
@@ -193,6 +196,7 @@ export default function DailyPage({
   }, [accessToken, studentId, activeGrade, activeSem, activeSubject, activeCatalogKey, catalogByKey[activeCatalogKey]])
 
   const openRangePicker = () => {
+    setIsFirstRangeSetup(false)
     setShowRangePicker(true)
     if (!accessToken) return
     // 팝업을 연 동안 나머지 과목 단원도 미리 받아 과목 이동 시 재요청 대기를 없앤다.
@@ -331,7 +335,7 @@ export default function DailyPage({
               <section className="learning-range-dialog" role="dialog" aria-modal="true" aria-labelledby="learning-range-title">
                 <div className="learning-range-heading">
                   <div>
-                    <small>이번 주에 배울 장·단원 선택입니다.</small>
+                    <small>{isFirstRangeSetup ? '처음 접속하셨네요! 지금 학교에서 배우고 있는 과목의 장·단원을 선택해 주세요.' : '이번 주에 배울 장·단원 선택입니다.'}</small>
                     <h2 id="learning-range-title">과목별 학기 · 단원 · 장 선택</h2>
                     <p className="learning-range-notice">일주일에 한 번만 변경하니 신중하게 선택해 주세요.</p>
                   </div>
