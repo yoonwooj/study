@@ -221,6 +221,8 @@ export function questionJsonSchema({ topics, allowImages = false }) {
     properties: {
       questions: {
         type: "array",
+        minItems: QUESTIONS_PER_SET,
+        maxItems: QUESTIONS_PER_SET,
         items: {
           type: "object",
           additionalProperties: false,
@@ -304,7 +306,7 @@ export function buildQuestionPrompt({
   const modelName = modelForGrade(unit.grade);
   return `너는 대한민국 초등학교 교육과정에 맞춰 평가 문항을 만드는 교사다.
 지금 만드는 것은 ${unit.grade}학년 ${unit.semester}학기 ${unit.subject} '${unit.unit_number}. ${unit.unit_name}' 단원의 ${totalSets}세트 중 ${setNo}번째 세트다.
-정확히 20개의 서로 다른 문제를 작성한다. 21개 이상이나 19개 이하는 안 된다. 유형을 반드시 다음과 같이 배분한다.
+정확히 20개의 서로 다른 문제를 작성한다. 21개 이상이나 19개 이하는 안 된다. 유형을 반드시 다음과 같이 배분한다. 답을 마치기 전에 객관식 7개·OX 7개·주관식 6개를 세어 보고, 하나라도 다르면 스스로 바로잡은 뒤 낸다.
 객관식 보기 5개는 서로 다른 내용이어야 하며, 같은 보기를 두 번 쓰지 않는다.
 - 5지선다 객관식 7개: options는 서로 다른 보기 5개, answer는 보기 중 하나와 글자까지 정확히 일치
 - OX 7개: options는 ["O","X"], answer는 "O" 또는 "X"
