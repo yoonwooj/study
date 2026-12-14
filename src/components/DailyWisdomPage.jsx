@@ -186,13 +186,13 @@ export default function DailyWisdomPage({ grade = 1 }) {
     audio.onerror = () => {
       if (audioRef.current === audio) audioRef.current = null
       setSpeaking(false)
-      setPlayingFavorite('')
+      if (!fallbackText) setPlayingFavorite('')
       if (fallbackText) speakWithBrowser(fallbackText, shouldRepeat)
     }
     audio.play().catch((error) => {
       if (audioRef.current === audio) audioRef.current = null
       setSpeaking(false)
-      setPlayingFavorite('')
+      if (!fallbackText) setPlayingFavorite('')
       if (fallbackText && error?.name !== 'AbortError') speakWithBrowser(fallbackText, shouldRepeat)
     })
   }
