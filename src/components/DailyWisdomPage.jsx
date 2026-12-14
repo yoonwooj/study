@@ -210,14 +210,19 @@ export default function DailyWisdomPage({ grade = 1 }) {
   }
   const speakQuote = () => {
     if (!item?.id) return
-    playAudio(`/audio/quotes/${item.id}.mp3`, { fallbackText: quoteText, shouldRepeat: true })
+    if (item.audio_url) playAudio(item.audio_url, { fallbackText: quoteText, shouldRepeat: true })
+    else if (Number(item.id) <= 424) playAudio(`/audio/quotes/${item.id}.mp3`, { fallbackText: quoteText, shouldRepeat: true })
+    else speakWithBrowser(quoteText, true)
   }
   const playQuoteByContent = (text) => {
     const target = String(text || '').trim()
     if (!target) return
     const match = items.find((entry) => String(entry.content || '').trim() === target)
     // 신규 명언(425번 이후)은 저장소에 MP3 파일이 없으므로 404를 기다리지 않고 브라우저 음성으로 바로 읽습니다.
-    if (match?.id && Number(match.id) <= 424) {
+    if (match?.audio_url) {
+      playAudio(match.audio_url, { fallbackText: target })
+      setPlayingFavorite(target)
+    } else if (match?.id && Number(match.id) <= 424) {
       playAudio(`/audio/quotes/${match.id}.mp3`, { fallbackText: target })
       setPlayingFavorite(target)
     } else {
