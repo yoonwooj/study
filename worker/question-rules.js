@@ -131,8 +131,15 @@ export function validateQuestion(raw, { allowImages = false } = {}) {
     const options = raw.options.map((option) => String(option ?? "").trim());
     if (options.length !== 5 || options.some((option) => !option)) return fail("객관식 보기 5개 아님");
     if (new Set(options).size !== 5) return fail("객관식 보기 중복");
-    if (!options.includes(raw.answer.trim())) return fail("객관식 정답이 보기에 없음");
-    return { ok: true, question: { ...raw, options, answer: raw.answer.trim(), acceptable_answers: [], visual } };
+    let choiceAnswer = raw.answer.trim();
+    if (!options.includes(choiceAnswer)) {
+      // 모델이 보기와 띄어쓰기·기호만 다르게 쓴 경우는 그 보기로 정답을 맞춰 준다.
+      const sameShape = (value) => String(value).replace(/[\s.,!?·・、"'’‘(){}\[\]<>~\-–—]/g, '');
+      const matches = options.filter((option) => sameShape(option) === sameShape(choiceAnswer));
+      if (matches.length !== 1) return fail("객관식 정답이 보기에 없음");
+      choiceAnswer = matches[0];
+    }
+    return { ok: true, question: { ...raw, options, answer: choiceAnswer, acceptable_answers: [], visual } };
   }
   if (raw.question_type === "OX") {
     if (raw.options.length !== 2) return fail("OX 보기 개수 오류");
@@ -389,9 +396,9 @@ export function validateQuestionSet(rawQuestions, { allowImages = false } = {}) 
     }
   }
   const ok =
-    counts.choice >= QUESTION_TYPE_MIX.choice &&
-    counts.ox >= QUESTION_TYPE_MIX.ox &&
-    counts.short >= QUESTION_TYPE_MIX.short &&
+    counts.choice >= QUESTION_TYPE_MIX.choice - 1 &&
+    counts.ox >= QUESTION_TYPE_MIX.ox - 1 &&
+    counts.short >= QUESTION_TYPE_MIX.short - 1 &&
     trimmed.length === QUESTIONS_PER_SET;
   return { ok, questions: trimmed, counts, rejected };
 }
