@@ -430,7 +430,7 @@ export default function DailyPage({
           <button
             type="button"
             className="btn block"
-            disabled={loading || catalogLoading}
+            disabled={loading || (rangeLoading && !(rangeConfigs[activeSubject]?.unitId && rangeConfigs[activeSubject]?.topic))}
             onClick={() => {
               const activeConfigured = Boolean(rangeConfigs[activeSubject]?.unitId && rangeConfigs[activeSubject]?.topic)
               if (!activeConfigured) {
@@ -442,6 +442,7 @@ export default function DailyPage({
                 window.alert('메뉴에서 단원·장 선택을 먼저 완료해 주세요.')
                 return
               }
+              // 단원 상세 목록이 늦게 도착해도 저장된 unitId/topic으로 바로 시작합니다.
               onStart(activeGrade, activeSem, activeSubject, selectedUnitId, selectedTopic, selectedUnit?.unit_name || '')
             }}
           >
