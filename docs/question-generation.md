@@ -72,6 +72,9 @@ SUPABASE_SERVICE_ROLE_KEY=... OPENAI_API_KEY=... npm run questions:images
 ## 시각자료(SVG·삽화)
 
 - 문제 JSON에 `visual` 객체(`kind`: none/svg/image, `svg`, `image_prompt`, `image_alt`)를 함께 받습니다.
+- 2026-12-14부터 프롬프트가 시각자료를 적극 요구합니다: **20문제 세트마다 SVG·삽화가 붙은 문제 최소 2개(권장 3~4개, 최대 6개)**. 도형·그래프·표·지도·실험 장치는 `svg`, 실물·동식물·자연·문화재·생활 장면은 `image`(allowImages=true일 때)로 냅니다. 실측 결과 세트당 약 2.0개(10,920문제 중 1,095개)입니다.
+- 문제 배열은 JSON 스키마에서 `minItems/maxItems = 20`으로 고정해 19개·21개 응답을 막습니다. 유형 배분은 `validateQuestionSet`이 객관식 7·OX 7·주관식 6을 **정확히** 요구하며, 어긋나면 두 번째 호출에 실제 개수를 알려 주고 다시 받습니다.
+- SVG가 늘어난 만큼 `max_output_tokens`는 16000입니다(6000에서는 gpt-5.1 응답이 중간에 잘려 `Unterminated string` 오류가 났습니다). 대량 스크립트와 `worker/index.js` 둘 다 같은 값입니다.
 - SVG는 생성 시 함께 만들고 `questions.svg_markup`에 저장합니다. 화면에서는 `<figure class="qvisual">`로 그리며, 서버와 브라우저(`src/lib/visual.js`, `worker/question-rules.js`) 양쪽에서 허용 태그·속성만 남기는 정제를 거칩니다(script·foreignObject·on*·외부 URL 제거).
 - 사진이 필요한 문제만 `image_alt`를 남기고, `--images` 단계에서 `gpt-image-1`으로 만들어 Storage 공개 버킷 `question-images`에 올린 뒤 `image_url`로 연결합니다.
   - 업로드 경로: `questions/<문제 id>.png`
