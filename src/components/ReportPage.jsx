@@ -9,10 +9,14 @@ const hasBatchim = (value) => {
   return (code - 0xac00) % 28 !== 0
 }
 // 공백을 뺀 값이 한글 완성형 3글자(성+이름 2글자)일 때만 성을 떼고 이름만 씁니다.
+// 띄어 쓴 이름("장 서준")은 첫 토큰이 한 글자인 성일 때만 떼고, '우리 아이' 같은 문구는 그대로 둡니다.
 const givenName = (value) => {
   const text = String(value || '').trim()
   const compact = text.replace(/\s+/g, '')
-  return /^[가-힣]{3}$/.test(compact) ? compact.slice(1) : text
+  if (!/^[가-힣]{3}$/.test(compact)) return text
+  const first = text.split(/\s+/)[0] || ''
+  if (/\s/.test(text) && [...first].length !== 1) return text
+  return compact.slice(1)
 }
 const nameUi = (name) => {
   const display = givenName(name)
