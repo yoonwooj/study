@@ -42,7 +42,7 @@ Deno.serve(async (req) => {
     const subMap = new Map<string, any>();
     for (const s of subscriptions || []) if (!subMap.has(s.user_id)) subMap.set(s.user_id, s);
     const members = authUsers.users.map((u) => ({
-      id: u.id, email: u.email, phone: u.phone,
+      id: u.id, email: u.email, phone: u.phone, login_id: u.user_metadata?.login_id || null,
       created_at: u.created_at, last_sign_in_at: u.last_sign_in_at,
       email_confirmed: !!u.email_confirmed_at,
       profile: profileMap.get(u.id) || null,
@@ -54,6 +54,63 @@ Deno.serve(async (req) => {
     return json({ members, summary: { total: members.length, active, expired: members.filter((m) => m.subscription && new Date(m.subscription.ends_at).getTime() < now).length, no_subscription: members.filter((m) => !m.subscription).length } });
   }
 
+
+
+  if (body.action === "create_test_users") {
+    const accounts = Array.isArray(body.accounts) ? body.accounts : [];
+    if (accounts.length !== 12) return json({ error: "테스트 계정은 12개 묶음으로 생성해야 합니다." }, 400);
+    const createdUsers: any[] = [];
+    const now = new Date();
+    const end = new Date(now);
+    end.setMonth(end.getMonth() + 12);
+    for (const item of accounts) {
+      const loginId = String(item.login_id || "").trim().toLowerCase();
+      const email = String(item.email || "").trim().toLowerCase();
+      const password = String(item.password || "");
+      const displayName = String(item.display_name || "").trim();
+      const grade = Number(item.grade);
+      if (!/^[a-z][a-z0-9]{3,15}$/.test(loginId) || email !== `${loginId}@step20.test` || password !== `${loginId}!@` || ![1,2,3,4,5,6].includes(grade)) {
+        return json({ error: "테스트 계정 정보 형식이 올바르지 않습니다." }, 400);
+      }
+    }
+    const uniqueIds = new Set(accounts.map((item: any) => String(item.login_id).toLowerCase()));
+    if (uniqueIds.size !== 12) return json({ error: "중복된 테스트 아이디가 있습니다." }, 400);
+    try {
+      for (const item of accounts) {
+        const loginId = String(item.login_id).toLowerCase();
+        const email = String(item.email).toLowerCase();
+        const { data: created, error: createError } = await db.auth.admin.createUser({
+          email, password: String(item.password), email_confirm: true,
+          user_metadata: { login_id: loginId, account_type: "guardian", is_test_account: true, display_name: item.display_name, student_name: item.display_name, grade: Number(item.grade) },
+          app_metadata: { kidsquiz_test_account: true },
+        });
+        if (createError || !created.user) throw new Error(`${loginId}: ${createError?.message || "계정 생성 실패"}`);
+        const userId = created.user.id;
+        createdUsers.push({ id: userId, login_id: loginId, email, display_name: item.display_name, grade: Number(item.grade) });
+        const { data: reservation, error: reservationError } = await db.rpc("reserve_guardian_login_id", {
+          p_login_id: loginId, p_email: email, p_user_id: userId,
+        });
+        if (reservationError || reservation !== "ok") throw new Error(`${loginId}: 로그인 아이디 등록 실패`);
+        const { error: profileError } = await db.from("member_profiles").upsert({
+          user_id: userId, display_name: item.display_name, grade: Number(item.grade), is_test: true, updated_at: now.toISOString(),
+        });
+        if (profileError) throw new Error(`${loginId}: 프로필 저장 실패`);
+        const { error: subscriptionError } = await db.from("subscriptions").insert({
+          user_id: userId, plan_months: 12, is_trial: false, starts_at: now.toISOString(), ends_at: end.toISOString(),
+          status: "active", payment_status: "manual", amount_krw: 0, memo: "관리자 일괄 생성 테스트 계정",
+        });
+        if (subscriptionError) throw new Error(`${loginId}: 테스트 이용권 생성 실패`);
+      }
+      return json({ created: createdUsers, message: "12개 테스트 계정이 생성되었습니다." });
+    } catch (error) {
+      for (const user of createdUsers.reverse()) {
+        await db.from("subscriptions").delete().eq("user_id", user.id);
+        await db.from("member_profiles").delete().eq("user_id", user.id);
+        await db.auth.admin.deleteUser(user.id);
+      }
+      return json({ error: `일괄 생성 실패: ${error instanceof Error ? error.message : "알 수 없는 오류"} · 이번 작업에서 생성한 계정은 정리했습니다.` }, 500);
+    }
+  }
 
   if (body.action === "create_test_user") {
     const email = String(body.email || "").trim().toLowerCase();
