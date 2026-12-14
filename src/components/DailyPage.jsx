@@ -337,7 +337,7 @@ export default function DailyPage({
                   <div>
                     <small>{isFirstRangeSetup ? '처음 접속하셨네요! 지금 학교에서 배우고 있는 과목의 장·단원을 선택해 주세요.' : '이번 주에 배울 장·단원 선택입니다.'}</small>
                     <h2 id="learning-range-title">과목별 학기 · 단원 · 장 선택</h2>
-                    <p className="learning-range-notice">일주일에 한 번만 변경하니 신중하게 선택해 주세요.</p>
+                    <p className="learning-range-notice">{isFirstRangeSetup ? '일주일에 한 번 변경 가능해요.' : '일주일에 한 번만 변경하니 신중하게 선택해 주세요.'}</p>
                   </div>
                   <button type="button" className="learning-range-close" onClick={handleCloseRangePicker} aria-label="닫기">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
