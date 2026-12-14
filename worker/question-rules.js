@@ -388,7 +388,11 @@ export function validateQuestionSet(rawQuestions, { allowImages = false } = {}) 
       }
     }
   }
-  const ok = trimmed.length === QUESTIONS_PER_SET;
+  const ok =
+    counts.choice >= QUESTION_TYPE_MIX.choice &&
+    counts.ox >= QUESTION_TYPE_MIX.ox &&
+    counts.short >= QUESTION_TYPE_MIX.short &&
+    trimmed.length === QUESTIONS_PER_SET;
   return { ok, questions: trimmed, counts, rejected };
 }
 

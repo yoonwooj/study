@@ -289,8 +289,9 @@ async function createSet(unit, setNo, totalSets, previousQuestions, { allowImage
   const model = args.model || modelForGrade(unit.grade)
   const basePrompt = buildQuestionPrompt({ unit, setNo, totalSets, allowImages, previousQuestions })
   let lastError = null
+  let retryNote = ''
   for (let attempt = 1; attempt <= 2; attempt++) {
-    const prompt = attempt === 1 ? basePrompt : `${basePrompt}\n\n${SHORT_ANSWER_RETRY_NOTE}`
+    const prompt = attempt === 1 ? basePrompt : `${basePrompt}\n\n${SHORT_ANSWER_RETRY_NOTE}${retryNote}`
     const payload = await openai('responses', {
       model,
       input: [{ role: 'user', content: [{ type: 'input_text', text: prompt }] }],
@@ -302,6 +303,8 @@ async function createSet(unit, setNo, totalSets, previousQuestions, { allowImage
     if (checked.ok) return { questions: checked.questions, model }
     const first = checked.rejected[0]
     lastError = new Error(`검증 실패: ${checked.questions.length}/20, 객관식 ${checked.counts.choice}/7, OX ${checked.counts.ox}/7, 주관식 ${checked.counts.short}/6${first ? ` (예: ${first.reason})` : ''}`)
+    // 두 번째 호출에는 실제로 어긋난 유형 개수를 알려 준다.
+    retryNote = `\n직전 답변은 객관식 ${checked.counts.choice}개, OX ${checked.counts.ox}개, 주관식 ${checked.counts.short}개였다. 이번에는 객관식 7개, OX 7개, 주관식 6개로 정확히 맞춰라.${first ? ` (${first.reason})` : ''}`
   }
   throw lastError
 }
