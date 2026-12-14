@@ -86,6 +86,11 @@ export default function DailyPage({
         // 학습 범위가 한 과목도 없는 학생에게만 선택 창을 자동으로 엽니다.
         // 이미 한 과목 이상 설정해 둔 학생이 '다른 과목은 다음에 선택하기'로 닫으면
         // 새로고침·재로그인 때마다 다시 강제로 뜨지 않습니다.
+        if (configuredCount === 0) {
+          // 1·2학년 첫 학습 범위 설정은 국어부터 시작합니다.
+          setInnerSubject('국어')
+          if (onSubject) onSubject('국어')
+        }
         setIsFirstRangeSetup(configuredCount === 0)
         setShowRangePicker(configuredCount === 0)
       })
