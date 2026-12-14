@@ -32,6 +32,8 @@ import path from 'node:path'
 import { appendFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import process from 'node:process'
 
+import sharp from 'sharp'
+
 import {
   buildQuestionPrompt,
   IMAGE_MODEL,
@@ -59,6 +61,8 @@ const PRICE_TABLE = {
   'gpt-5-mini': [0.25, 2.0],
 }
 const IMAGE_PRICE = { low: 0.011, medium: 0.042, high: 0.167 }
+// gpt-image-1 단종 뒤 쓰는 모델별 장당 비용(1024x1024 기준, OpenAI 공식 가격).
+const IMAGE_PRICE_BY_MODEL = { 'gpt-image-2': { low: 0.006, medium: 0.053, high: 0.211 } }
 let spentUsd = null
 const BULK_RUN_DATE = '2026-01-01' // generation_runs.generation_date는 유니크라 bulk 전용 행을 고정 날짜로 씁니다.
 const OUT_DIR = path.join('scripts', 'out')
@@ -81,6 +85,8 @@ function parseArgs(argv) {
     else if (raw.startsWith('--model=')) out.model = raw.slice(8)
     else if (raw.startsWith('--quality=')) out.quality = raw.slice(10)
     else if (raw.startsWith('--limit=')) out.limitImages = Number(raw.slice(8)) || 300
+    else if (raw.startsWith('--jobs-file=')) out.jobsFile = raw.slice(12)
+    else if (raw.startsWith('--image-model=')) out.imageModel = raw.slice(14)
     else if (raw === '--help' || raw === '-h') out.help = true
     else console.warn(`알 수 없는 옵션: ${raw}`)
   }
@@ -301,7 +307,12 @@ async function recordUsage(pathname, payload, data) {
   let cost = 0
   const usage = data?.usage
   if (pathname === 'images/generations') {
-    cost = IMAGE_PRICE[args.quality] || 0.011
+    const model = payload?.model || IMAGE_MODEL
+    // 사용 토큰이 오면 토큰 단가(이미지 출력 $30/1M, 입력 $8/1M)로 정확히 계산합니다.
+    const imageUsage = data?.usage
+    cost = imageUsage?.output_tokens
+      ? (imageUsage.output_tokens * 30 + (imageUsage.input_tokens || 0) * 8) / 1_000_000
+      : IMAGE_PRICE_BY_MODEL[model]?.[args.quality] ?? IMAGE_PRICE[args.quality] ?? 0.011
   } else if (usage) {
     const [inPrice, outPrice] = PRICE_TABLE[payload?.model] || PRICE_TABLE['gpt-4.1']
     cost = ((usage.input_tokens || 0) * inPrice + (usage.output_tokens || 0) * outPrice) / 1_000_000
@@ -495,22 +506,47 @@ function buildImagePrompt(unit, question) {
 }
 
 async function uploadImage(questionId, base64) {
-  const objectPath = `questions/${questionId}.png`
+  // Storage 버킷의 파일 크기 한도가 1MB라 PNG를 그대로 올리면 413이 납니다.
+  // 학습 앱에서 휴대폰으로도 빨리 뜨도록 WebP로 변환해 올립니다.
+  const png = Buffer.from(base64, 'base64')
+  let body = png
+  let contentType = 'image/png'
+  let ext = 'png'
+  for (const quality of [82, 70, 60]) {
+    const webp = await sharp(png).webp({ quality }).toBuffer()
+    if (webp.length < 1000 * 1024) {
+      body = webp
+      contentType = 'image/webp'
+      ext = 'webp'
+      break
+    }
+  }
+  if (body === png && body.length >= 1000 * 1024) throw new Error(`이미지 용량 ${(body.length / 1024).toFixed(0)}KB — 1MB 한도를 넘어 업로드할 수 없습니다.`)
+  const objectPath = `questions/${questionId}.${ext}`
   const response = await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${objectPath}`, {
     method: 'POST',
     headers: {
       apikey: SERVICE_KEY,
       authorization: `Bearer ${SERVICE_KEY}`,
-      'content-type': 'image/png',
+      'content-type': contentType,
       'x-upsert': 'true',
     },
-    body: Buffer.from(base64, 'base64'),
+    body,
   })
   if (!response.ok) throw new Error(`이미지 업로드 실패(${response.status}): ${(await response.text()).slice(0, 200)}`)
   return `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${objectPath}`
 }
 
 async function loadImageJobs(limit) {
+  // 0) --jobs-file 로 지정한 목록이 있으면 그 순서를 그대로 씁니다(과목별 배분 등 직접 고른 경우).
+  if (args.jobsFile) {
+    const text = await readFile(args.jobsFile, 'utf8')
+    const jobs = text.split('\n').filter(Boolean).map((line) => JSON.parse(line))
+    const unique = new Map()
+    for (const job of jobs) if (!unique.has(job.question_id)) unique.set(job.question_id, job)
+    console.log(`이미지 작업 목록(지정): ${args.jobsFile} (${unique.size}건)`)
+    return [...unique.values()].slice(0, limit)
+  }
   // 1) 이 스크립트가 남긴 작업 목록이 있으면 그대로 씁니다.
   try {
     const names = (await readdir(OUT_DIR)).filter((name) => name.startsWith('image-jobs-')).sort().reverse()
@@ -560,7 +596,8 @@ function prioritizeImageJobs(jobs) {
 
 async function runImages() {
   if (!OPENAI_KEY) throw new Error('OPENAI_API_KEY가 없어 이미지를 만들 수 없습니다.')
-  const all = prioritizeImageJobs(await loadImageJobs(args.limitImages * 2))
+  const loaded = await loadImageJobs(args.limitImages * 2)
+  const all = args.jobsFile ? loaded : prioritizeImageJobs(loaded)
   const pending = []
   for (const job of all) {
     if (pending.length >= args.limitImages) break
@@ -575,7 +612,7 @@ async function runImages() {
     const label = `${job.subject} ${job.question_id}번`
     try {
       const payload = await openai('images/generations', {
-        model: IMAGE_MODEL,
+        model: args.imageModel || IMAGE_MODEL,
         prompt: job.image_prompt,
         size: '1024x1024',
         quality: args.quality,
