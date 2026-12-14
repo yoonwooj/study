@@ -219,7 +219,7 @@ export async function deleteAdminNotice(accessToken, id) {
 // 학년별 하루 콘텐츠(속담/영어명언)를 Supabase에서 불러옵니다.
 export async function fetchDailyWisdom(category, grade) {
   const rows = await rest('daily_wisdom', {
-    select: 'id,category,title,content,meaning,attribution,display_order',
+    select: 'id,category,title,content,meaning,attribution,display_order,audio_url',
     category: `eq.${category}`,
     grade_min: `lte.${grade}`,
     grade_max: `gte.${grade}`,
