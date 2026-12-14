@@ -651,7 +651,7 @@ async function discardQuizSession(body, user, env) {
   return json({ ok: true });
 }
 
-async function submitAnswer(body, user, env, ctx) {
+async function submitAnswer(body, user, env, executionCtx) {
   // 세션은 start 단계에서 보호자-자녀 소유권을 확인한 뒤 생성됩니다.
   // 아래 RPC가 user_id + student_id + session_id를 함께 검증하므로
   // 매 답안마다 student_profiles를 다시 조회하는 왕복은 생략합니다.
@@ -667,7 +667,7 @@ async function submitAnswer(body, user, env, ctx) {
     body: JSON.stringify({
       p_session_id: sessionId,
       p_user_id: user.id,
-      p_student_id: student.id,
+      p_student_id: body.student_id,
       p_question_index: index,
       p_answer: body.answer,
     }),
@@ -688,18 +688,18 @@ async function submitAnswer(body, user, env, ctx) {
   // 세션에 저장된 문제의 _ctx(과목·학년·학기)로 오답노트를 서버에서 자동 동기화합니다.
   // _ctx가 없는 예전 세션은 세션 행에서 과목 정보를 보완합니다.
   try {
-    let ctx = q?._ctx || null;
-    if (!ctx?.subj) {
+    let questionContext = q?._ctx || null;
+    if (!questionContext?.subj) {
       const sessionRows = await supabase(env,
-        `student_quiz_sessions?select=subject,grade,semester&id=eq.${sessionId}&user_id=eq.${user.id}&student_id=eq.${student.id}&limit=1`);
+        `student_quiz_sessions?select=subject,grade,semester&id=eq.${sessionId}&user_id=eq.${user.id}&student_id=eq.${body.student_id}&limit=1`);
       const sessionRow = sessionRows?.[0];
       if (sessionRow) {
         const subj = ({ "국어": "kor", "수학": "math", "통합": "mor", "도덕": "mor", "사회": "soc", "과학": "sci" })[sessionRow.subject] || "kor";
-        ctx = { subj, g: sessionRow.grade, s: sessionRow.semester };
+        questionContext = { subj, g: sessionRow.grade, s: sessionRow.semester };
       }
     }
-    const syncTask = syncWrongNoteFromAnswer(env, user.id, body.student_id, ctx, q, Boolean(result.is_correct));
-    if (ctx?.waitUntil) ctx.waitUntil(syncTask);
+    const syncTask = syncWrongNoteFromAnswer(env, user.id, body.student_id, questionContext, q, Boolean(result.is_correct));
+    if (executionCtx?.waitUntil) executionCtx.waitUntil(syncTask);
     else await syncTask;
   } catch (error) {
     console.error("Wrong-note sync failed:", error);
