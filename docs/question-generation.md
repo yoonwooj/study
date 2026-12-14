@@ -98,6 +98,15 @@ SUPABASE_SERVICE_ROLE_KEY=... OPENAI_API_KEY=... npm run questions:images
 - 이유: 앱이 쓰는 `get_latest_student_quiz_questions_by_topic_v2` RPC는 **완료(`completed`) 상태 실행에 속한 문제만** 내려 줍니다(실측). `generation_run_id`가 NULL이거나 실패(`failed`) 실행에 속한 문제는 앱에 나오지 않습니다.
 - `--plan`은 이 행을 만들지 않습니다(첫 `--generate` 때 자동 생성).
 
+## 어드민 「문제 검수」 탭
+
+관리자 페이지(`/admin`)의 「문제 검수」 탭에서 학년·학기·과목·단원을 고르면 그 단원(출판사만 다른 같은 단원 전체)의 문제를 20개씩 보여 줍니다.
+
+- 문제 유형 배지(5지선다/OX/주관식), 질문, 삽화(`image_url`), SVG(`svg_markup`), 보기, 정답, 허용 복수 정답, 해설을 모두 보여 줍니다.
+- 상단 `[N문제 직접 풀어보기]` 버튼을 누르면 같은 화면에서 문제를 한 문제씩 풀어 보고 바로 채점(맞힘 수·틀린 문제 목록)할 수 있습니다.
+- API: `GET /api/admin/questions?grade=&semester=&subject=` (단원 목록, 출판사 묶음·문제 수) / `GET /api/admin/questions?grade=&semester=&subject=&unitId=&set=&limit=20` (문제 목록)
+- 관리자 인증은 다른 어드민 API와 동일하게 `requireAdmin`을 거칩니다. 테스트 시드(`TEST-SEED`, `테스트용(임시)`)만 목록에서 제외합니다.
+
 ## 아직 남은 것
 
 - `OPENAI_API_KEY`가 없어 실제 생성은 한 문제도 만들지 않았습니다. 키를 넣고 `npm run questions:plan` → `questions:generate` → `questions:images` 순서로 실행하면 됩니다.

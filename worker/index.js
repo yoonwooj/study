@@ -2,6 +2,7 @@ import {
   answerCandidates,
   buildQuestionPrompt,
   modelForGrade,
+  normalizeUnitName,
   questionJsonSchema,
   sanitizeSvgMarkup,
   SHORT_ANSWER_RETRY_NOTE,
@@ -80,6 +81,19 @@ async function supabase(env, path, options = {}) {
   if (!response.ok) throw new Error(`Supabase 오류(${response.status}): ${typeof data === "string" ? data : JSON.stringify(data)}`);
   return data;
 }
+// Supabase REST는 한 번에 최대 1000행을 돌려줍니다. 넓은 범위를 셀 때는 페이지를 넘겨가며 읽습니다.
+async function supabaseAll(env, path, { pageSize = 1000, maxRows = 60000 } = {}) {
+  const out = [];
+  for (let offset = 0; offset < maxRows; offset += pageSize) {
+    const separator = path.includes("?") ? "&" : "?";
+    const page = await supabase(env, `${path}${separator}limit=${pageSize}&offset=${offset}`);
+    if (!Array.isArray(page) || !page.length) break;
+    out.push(...page);
+    if (page.length < pageSize) break;
+  }
+  return out;
+}
+
 async function authenticate(request, env) {
   if (!env.SUPABASE_ANON_KEY) {
     throw new Error("Cloudflare Worker Secret SUPABASE_ANON_KEY가 등록되지 않았습니다.");
@@ -400,7 +414,10 @@ async function startQuiz(body, user, env) {
     return json({ error: "세부 주제를 선택하려면 단원을 먼저 선택해 주세요." }, 400);
   }
   // 선택한 단원과 내용이 같은(출판사만 다른) 단원까지 함께 조회해, 어느 출판사를 골라도 같은 문제를 받게 합니다.
-  const groupIdSets = await Promise.all(selectedUnits.map((unit) => unitGroupMemberIds(env, unit)));
+  const groupIdSets = selectedUnits.length <= 3
+    ? await Promise.all(selectedUnits.map((unit) => unitGroupMemberIds(env, unit)))
+    // 단원을 여러 개 한꺼번에 고른 경우에는 묶음 조회를 건너뜁니다(요청 수 절약).
+    : [selectedUnits.map((unit) => Number(unit.id))];
   const unitIds = [...new Set(groupIdSets.flat().map(Number))];
   const groupIdSet = new Set(unitIds);
 
@@ -707,7 +724,7 @@ async function createQuestions(unit, env, options = {}) {
   if (!env.OPENAI_API_KEY) throw new Error("Cloudflare Worker Secret OPENAI_API_KEY가 등록되지 않았습니다.");
   const allowImages = options.allowImages === true;
   const model = options.model || env.OPENAI_MODEL || modelForGrade(unit.grade);
-  const schema = questionJsonSchema({ topics: unitTopicTitles(unit), allowImages });
+  const schema = questionJsonSchema({ topics: unitTopicTitles(unit).length ? unitTopicTitles(unit) : [unit.unit_name], allowImages });
   const prompt = buildQuestionPrompt({ unit, setNo: options.setNo || 1, totalSets: options.totalSets || 1, allowImages });
   const askOnce = async (inputText) => {
     const response = await fetch("https://api.openai.com/v1/responses", {
@@ -1352,6 +1369,99 @@ async function handleAdminInquiries(request, env) {
   }
 }
 
+// ── 어드민 문제 검수 ─────────────────────────────────
+// 관리자 페이지 「문제 검수」 탭이 단원별 문제를 읽고 직접 풀어볼 수 있도록 내려 줍니다.
+const ADMIN_QUESTION_FIELDS = "id,unit_id,question,question_type,options,answer,acceptable_answers,explanation,difficulty,topic_name,image_url,image_alt,svg_markup,set_no,created_at";
+
+// 같은 학년·학기·과목에서 단원명이 같은 단원을 한 묶음으로 돌려 줍니다(앱과 같은 기준).
+function groupAdminUnits(units, countByUnit) {
+  const groups = new Map();
+  for (const unit of units || []) {
+    const key = `${unit.unit_number}|${normalizeUnitName(unit.unit_name)}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(unit);
+  }
+  return [...groups.entries()].map(([key, members]) => {
+    const sorted = [...members].sort((a, b) => Number(a.id) - Number(b.id));
+    const count = sorted.reduce((sum, unit) => sum + (countByUnit.get(Number(unit.id)) || 0), 0);
+    return {
+      group_key: key,
+      unit_number: sorted[0].unit_number,
+      unit_name: sorted[0].unit_name,
+      representative_id: sorted[0].id,
+      member_ids: sorted.map((unit) => unit.id),
+      publishers: [...new Set(sorted.map((unit) => unit.publisher))],
+      question_count: count,
+    };
+  }).sort((a, b) => (Number(a.unit_number) || 0) - (Number(b.unit_number) || 0) || String(a.unit_name).localeCompare(String(b.unit_name), "ko"));
+}
+
+async function handleAdminQuestions(request, env) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
+  if (request.method !== "GET") return json({ error: "GET 요청만 허용됩니다." }, 405);
+  try { envCheck(env); } catch (error) { return json({ error: error.message }, 500); }
+  const auth = await requireAdmin(request, env);
+  if (auth.error) return auth.error;
+  const url = new URL(request.url);
+  try {
+    const grade = Number(url.searchParams.get("grade"));
+    const semester = Number(url.searchParams.get("semester"));
+    const subject = String(url.searchParams.get("subject") || "").trim();
+    const unitId = Number(url.searchParams.get("unitId") || 0);
+    if (![1, 2, 3, 4, 5, 6].includes(grade)) return json({ error: "학년을 1~6 중에서 선택해 주세요." }, 400);
+    if (![1, 2].includes(semester)) return json({ error: "학기를 선택해 주세요." }, 400);
+    if (!subject) return json({ error: "과목을 선택해 주세요." }, 400);
+
+    const units = await supabase(env,
+      `textbook_units?select=id,grade,semester,subject,publisher,unit_number,unit_name,detailed_topics,verification_status&grade=eq.${grade}&semester=eq.${semester}&subject=eq.${encodeURIComponent(subject)}&order=unit_number.asc&limit=200`);
+    // 검수 탭은 아직 'verified'로 올리지 않은 단원(기존 문제가 쌓인 예측 단원 포함)도 보여 줍니다.
+    // 테스트 시드만 빼고, 출판사만 다른 같은 단원은 한 줄로 묶습니다.
+    const usable = (units || []).filter((unit) => !["TEST-SEED", "테스트용(임시)"].includes(unit.publisher));
+    if (!usable.length) return json({ units: [], questions: [], message: `${grade}학년 ${semester}학기 ${subject}에 등록된 단원이 없습니다.` });
+
+    const ids = usable.map((unit) => Number(unit.id));
+    const questionRows = await supabaseAll(env, `questions?select=unit_id,set_no&unit_id=in.(${ids.join(",")})`, { maxRows: 40000 });
+    const countByUnit = new Map();
+    for (const row of questionRows || []) {
+      const key = Number(row.unit_id);
+      countByUnit.set(key, (countByUnit.get(key) || 0) + 1);
+    }
+    const unitGroups = groupAdminUnits(usable, countByUnit);
+    if (!unitId) return json({ units: unitGroups, questions: [] });
+
+    const group = unitGroups.find((item) => item.member_ids.map(Number).includes(unitId)) || null;
+    if (!group) return json({ error: "선택한 단원을 찾지 못했습니다.", units: unitGroups, questions: [] }, 404);
+    const memberIds = group.member_ids.join(",");
+    const setParam = url.searchParams.get("set");
+    const setNo = setParam == null || setParam === "" ? null : Number(setParam);
+    const setFilter = setNo ? `&set_no=eq.${setNo}` : "";
+    const requested = Math.min(Math.max(Number(url.searchParams.get("limit")) || 20, 1), 100);
+    const questions = await supabase(env,
+      `questions?select=${ADMIN_QUESTION_FIELDS}&unit_id=in.(${memberIds})${setFilter}&order=set_no.asc.nullsfirst,id.asc&limit=${requested}`);
+    const memberIdSet = new Set(group.member_ids.map(Number));
+    const setRows = questionRows.filter((row) => memberIdSet.has(Number(row.unit_id)));
+    const sets = [...new Set((setRows || []).map((row) => row.set_no).filter((value) => value != null))].sort((a, b) => a - b);
+    const representative = usable.find((unit) => Number(unit.id) === Number(group.representative_id)) || usable[0];
+    return json({
+      units: unitGroups,
+      unit: {
+        ...group,
+        grade,
+        semester,
+        subject,
+        topics: (representative?.detailed_topics || []).map((topic) => topic.topic_title).filter(Boolean),
+      },
+      sets,
+      set_no: setNo,
+      questions: Array.isArray(questions) ? questions : [],
+      total: group.question_count,
+    });
+  } catch (error) {
+    console.error("Admin question review failed:", error);
+    return json({ error: "문제를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요." }, 500);
+  }
+}
+
 // ── 공지사항 ─────────────────────────────────────────────
 // 학습 앱은 공개된 공지만(Worker의 GET /api/notices) 받아 보고,
 // 어드민 페이지는 관리자 인증을 거쳐 전체 공지를 조회·작성·수정·삭제합니다.
@@ -1724,6 +1834,7 @@ export default {
     if (url.pathname === "/api/admin/inquiries" || url.pathname.startsWith("/api/admin/inquiries/")) return handleAdminInquiries(request, env);
     if (url.pathname === "/api/notices") return handlePublicNotices(request, env);
     if (url.pathname === "/api/admin/notices" || url.pathname.startsWith("/api/admin/notices/")) return handleAdminNotices(request, env);
+    if (url.pathname === "/api/admin/questions") return handleAdminQuestions(request, env);
     if (url.pathname === "/api/admin/test-generate-one") {
       if (request.method !== "POST") return json({ error: "POST 요청만 허용됩니다." }, 405);
       const expected = env.ADMIN_TEST_TOKEN;

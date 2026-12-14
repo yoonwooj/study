@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import './AdminPage.css'
 import { requestPasswordReset } from '../lib/auth.js'
 import { fetchAdminNotices, createAdminNotice, updateAdminNotice, deleteAdminNotice } from '../lib/supabase.js'
+import { visualOf } from '../lib/visual.js'
+import { TYPE, isRight, prep } from '../lib/quiz.js'
 
 const URL = import.meta.env.VITE_SUPABASE_URL
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -9,6 +11,41 @@ const ADMIN_REMEMBER_ID_KEY = 'study.admin.remembered-email'
 const readAdminRememberedEmail = () => { try { return window.localStorage.getItem(ADMIN_REMEMBER_ID_KEY) || '' } catch { return '' } }
 const money = (v) => v == null ? '—' : `${Number(v).toLocaleString('ko-KR')}원`
 const date = (v) => v ? new Date(v).toLocaleDateString('ko-KR') : '—'
+const ADMIN_SUBJECTS_BY_GRADE = (grade) => (Number(grade) <= 2 ? ['국어', '수학', '통합'] : ['국어', '사회', '과학'])
+const adminTypeLabel = (type) => (type === 'multiple_choice' ? '5지선다' : type === '객관식' ? '5지선다' : type === 'OX' ? 'OX' : '주관식')
+const adminTypeClass = (type) => (type === 'OX' ? 'ox' : type === '주관식' ? 'short' : 'choice')
+// 옛 문제(multiple_choice)는 정답을 보기 번호("1")로 저장해 둔 경우가 있어 보기 위치로 바꿔 줍니다.
+const adminAnswerIndex = (row) => {
+  const options = Array.isArray(row.options) ? row.options : []
+  const direct = options.indexOf(row.answer)
+  if (direct >= 0) return direct
+  const numeric = Number(String(row.answer ?? '').trim())
+  if (Number.isInteger(numeric) && numeric >= 1 && numeric <= options.length) return numeric - 1
+  return -1
+}
+const adminAnswerText = (row) => {
+  if (row.question_type === '주관식') return row.answer || '—'
+  if (row.question_type === 'OX') return row.answer === 'O' || row.answer === true ? 'O' : 'X'
+  const index = adminAnswerIndex(row)
+  const options = Array.isArray(row.options) ? row.options : []
+  return index >= 0 ? `${'①②③④⑤'[index] || ''} ${options[index]}`.trim() : (row.answer || '—')
+}
+// DB 문제 행을 앱 채점 함수(isRight)가 이해하는 모양으로 바꿉니다.
+const toSolveQuestion = (row, unitName) => {
+  const base = {
+    id: row.id,
+    q: row.question,
+    e: row.explanation || '',
+    unit: unitName,
+    image_url: row.image_url || '',
+    image_alt: row.image_alt || '',
+    svg_markup: row.svg_markup || '',
+  }
+  if (row.question_type === 'OX') return { ...base, t: 'ox', a: row.answer === 'O' }
+  if (row.question_type === '주관식') return { ...base, t: 's', a: [row.answer, ...(Array.isArray(row.acceptable_answers) ? row.acceptable_answers : [])].filter(Boolean) }
+  const options = Array.isArray(row.options) ? row.options : []
+  return prep({ ...base, t: 'c', o: options, a: Math.max(adminAnswerIndex(row), 0) }, unitName)
+}
 
 async function request(path, options = {}) {
   const res = await fetch(`${URL}${path}`, { ...options, headers: { apikey: KEY, 'Content-Type': 'application/json', ...(options.headers || {}) } })
@@ -47,6 +84,25 @@ export default function AdminPage() {
   const [inquirySaving, setInquirySaving] = useState(false)
   // 공지사항 관리: 작성할 공지와 전체(비공개 포함) 공지 목록.
   const [notices, setNotices] = useState([])
+  // ── 문제 검수 탭 상태 ─────────────────────────────
+  const [questionGrade, setQuestionGrade] = useState(3)
+  const [questionSemester, setQuestionSemester] = useState(2)
+  const [questionSubject, setQuestionSubject] = useState('국어')
+  const [questionUnits, setQuestionUnits] = useState([])
+  const [questionUnitId, setQuestionUnitId] = useState('')
+  const [questionSet, setQuestionSet] = useState('')
+  const [questionSets, setQuestionSets] = useState([])
+  const [questionRows, setQuestionRows] = useState([])
+  const [questionUnit, setQuestionUnit] = useState(null)
+  const [questionNote, setQuestionNote] = useState('')
+  const [questionLoading, setQuestionLoading] = useState(false)
+  const [solveMode, setSolveMode] = useState(false)
+  const [solveList, setSolveList] = useState([])
+  const [solvePos, setSolvePos] = useState(0)
+  const [solveText, setSolveText] = useState('')
+  const [solveAns, setSolveAns] = useState(null)
+  const [solveResults, setSolveResults] = useState([])
+  const [solveDone, setSolveDone] = useState(false)
   const [noticeTitle, setNoticeTitle] = useState('')
   const [noticeContent, setNoticeContent] = useState('')
   const [noticePinned, setNoticePinned] = useState(false)
@@ -167,6 +223,7 @@ export default function AdminPage() {
     if (memberView === 'notices') return loadAdminNotices()
     if (memberView === 'inquiries') return loadInquiries()
     if (memberView === 'deleted') return loadDeletedMembers()
+    if (memberView === 'questions') return questionUnitId ? loadQuestions() : loadQuestionUnits()
     return loadMembers()
   }
   const openInquiry = (item) => { setSelectedInquiry(item); setInquiryNote(item.admin_note || ''); setInquiryStatus(item.status || 'pending') }
@@ -290,6 +347,80 @@ export default function AdminPage() {
     } catch (e) { if (e.status !== 401) setError(e.message || '공지를 삭제하지 못했습니다.') }
   }
 
+  // ── 문제 검수 ─────────────────────────────────────────
+  // 단원 목록(출판사만 다른 단원은 하나로 묶음)과 그 단원의 문제 20개를 읽어 옵니다.
+  const loadQuestionUnits = async ({ grade = questionGrade, semester = questionSemester, subject = questionSubject } = {}) => {
+    setQuestionLoading(true); setError(''); setQuestionNote('')
+    try {
+      const data = await workerRequest(`/api/admin/questions?grade=${grade}&semester=${semester}&subject=${encodeURIComponent(subject)}`)
+      const units = Array.isArray(data.units) ? data.units : []
+      setQuestionUnits(units)
+      setQuestionRows([]); setQuestionUnit(null); setQuestionSets([]); setQuestionSet('')
+      setSolveMode(false); setSolveDone(false)
+      if (data.message) setQuestionNote(data.message)
+      const keep = units.find((unit) => String(unit.representative_id) === String(questionUnitId))
+      setQuestionUnitId(keep ? String(keep.representative_id) : '')
+    } catch (e) { if (e.status !== 401) setError(e.message || '단원 목록을 불러오지 못했습니다.') }
+    finally { setQuestionLoading(false) }
+  }
+  const loadQuestions = async ({ unitId = questionUnitId, setNo = questionSet } = {}) => {
+    if (!unitId) { setQuestionRows([]); setQuestionUnit(null); return }
+    setQuestionLoading(true); setError(''); setQuestionNote('')
+    try {
+      const params = new URLSearchParams({ grade: String(questionGrade), semester: String(questionSemester), subject: questionSubject, unitId: String(unitId), limit: '20' })
+      if (setNo) params.set('set', String(setNo))
+      const data = await workerRequest(`/api/admin/questions?${params.toString()}`)
+      setQuestionUnits(Array.isArray(data.units) ? data.units : questionUnits)
+      setQuestionUnit(data.unit || null)
+      setQuestionSets(Array.isArray(data.sets) ? data.sets : [])
+      setQuestionRows(Array.isArray(data.questions) ? data.questions : [])
+      setSolveMode(false); setSolveDone(false)
+      if (!(data.questions || []).length) setQuestionNote(`이 단원에 아직 문제가 없습니다. (등록 ${data.total ?? 0}문제)`)
+    } catch (e) { if (e.status !== 401) setError(e.message || '문제를 불러오지 못했습니다.') }
+    finally { setQuestionLoading(false) }
+  }
+  const changeQuestionGrade = (value) => {
+    const grade = Number(value)
+    const subjects = ADMIN_SUBJECTS_BY_GRADE(grade)
+    const subject = subjects.includes(questionSubject) ? questionSubject : subjects[0]
+    setQuestionGrade(grade); setQuestionSubject(subject); setQuestionUnitId('')
+    loadQuestionUnits({ grade, semester: questionSemester, subject })
+  }
+  const changeQuestionSemester = (value) => {
+    const semester = Number(value)
+    setQuestionSemester(semester); setQuestionUnitId('')
+    loadQuestionUnits({ grade: questionGrade, semester, subject: questionSubject })
+  }
+  const changeQuestionSubject = (value) => {
+    setQuestionSubject(value); setQuestionUnitId('')
+    loadQuestionUnits({ grade: questionGrade, semester: questionSemester, subject: value })
+  }
+  const changeQuestionUnit = (value) => {
+    setQuestionUnitId(value); setQuestionSet('')
+    loadQuestions({ unitId: value, setNo: '' })
+  }
+  const changeQuestionSet = (value) => {
+    setQuestionSet(value)
+    loadQuestions({ unitId: questionUnitId, setNo: value })
+  }
+  const startSolve = () => {
+    if (!questionRows.length) return
+    setSolveList(questionRows.map((row) => toSolveQuestion(row, questionUnit?.unit_name || '')))
+    setSolvePos(0); setSolveText(''); setSolveAns(null); setSolveResults([]); setSolveDone(false); setSolveMode(true)
+  }
+  const submitSolve = (value) => {
+    if (solveAns) return
+    const q = solveList[solvePos]
+    if (!q) return
+    const ok = isRight(q, value)
+    setSolveAns({ value, ok })
+    setSolveResults((prev) => [...prev, { ok, q }])
+  }
+  const nextSolve = () => {
+    if (solvePos + 1 >= solveList.length) { setSolveDone(true); return }
+    setSolvePos((pos) => pos + 1); setSolveText(''); setSolveAns(null)
+  }
+
   const openEdit = (member) => { setEditing(member); setEditName(member.profile?.display_name || ''); setEditGrade(member.profile?.grade ? String(member.profile.grade) : '') }
   const saveProfile = async (e) => { e.preventDefault(); if (!editing) return; setLoading(true); setError(''); try { await callAdmin({ action: 'update_profile', user_id: editing.id, display_name: editName, grade: editGrade }); setEditing(null); await loadMembers() } catch (e) { setError(e.message) } finally { setLoading(false) } }
   const openSubscription = (member) => { setSelected(member); setPlan('3'); const currentEnd = member.subscription?.status === 'active' ? new Date(member.subscription.ends_at) : new Date(); if (member.subscription?.status === 'active' && currentEnd > new Date()) currentEnd.setDate(currentEnd.getDate() + 1); const localDate = new Date(currentEnd.getTime() - currentEnd.getTimezoneOffset() * 60000).toISOString().slice(0, 10); setStartDate(localDate); setPayStatus('manual'); setAmount(''); setMemo('') }
@@ -356,8 +487,107 @@ export default function AdminPage() {
     <section className="admin-content"><div className="admin-title"><div><h1>회원 관리</h1><p>가입 회원의 학습 허용 학년, 구독 상태와 이용 기간을 관리합니다.</p></div><span className="admin-live">SUPABASE 연결</span></div>
       <div className="admin-stats"><article><span>전체 회원</span><strong>{summary.total.toLocaleString()}</strong></article><article><span>구독 이용 중</span><strong>{summary.active.toLocaleString()}</strong></article><article><span>기간 만료</span><strong>{summary.expired.toLocaleString()}</strong></article><article><span>미구독 회원</span><strong>{summary.no_subscription.toLocaleString()}</strong></article></div>
       <section className="test-create-panel"><div><h2>테스트 계정 만들기</h2><p>이메일 인증 없이 생성되며, 12개월 테스트 이용권이 자동으로 지급됩니다.</p></div><form onSubmit={createTestAccount}><label>로그인 아이디<input value={testLoginId} onChange={(e) => setTestLoginId(e.target.value.toLowerCase())} placeholder="test03" minLength={4} maxLength={16} pattern="[a-z][a-z0-9]{3,15}" required /></label><label>이메일<input type="email" value={testEmail} onChange={(e) => setTestEmail(e.target.value)} placeholder="test01@example.com" required /></label><label>비밀번호<input type="password" value={testPassword} onChange={(e) => setTestPassword(e.target.value)} minLength={8} placeholder="8자 이상" required /></label><label>학생 이름<input value={testName} onChange={(e) => setTestName(e.target.value)} placeholder="테스트 학생" /></label><label>허용 학년<select value={testGrade} onChange={(e) => setTestGrade(e.target.value)}>{[1,2,3,4,5,6].map((g) => <option key={g} value={g}>{g}학년</option>)}</select></label><button disabled={loading}>{loading ? "생성 중…" : "테스트 계정 생성"}</button></form>{testSuccess && <div className="test-success">{testSuccess}</div>}</section>
-      <div className="admin-member-tabs"><button className={memberView === 'active' ? 'selected' : ''} onClick={() => { setMemberView('active'); loadMembers() }}>회원 목록</button><button className={memberView === 'deleted' ? 'selected' : ''} onClick={() => { setMemberView('deleted'); loadDeletedMembers() }}>삭제 계정 관리</button><button className={memberView === 'inquiries' ? 'selected' : ''} onClick={() => { setMemberView('inquiries'); loadInquiries() }}>1:1 문의{pendingInquiryCount > 0 && <span className="admin-tab-badge" aria-label={`새 문의 ${pendingInquiryCount}건`}>{pendingInquiryCount}</span>}</button><button className={memberView === 'notices' ? 'selected' : ''} onClick={() => { setMemberView('notices'); setError(''); setNoticeMessage(''); loadAdminNotices() }}>공지사항{notices.length > 0 && <span className="admin-tab-count">{notices.length}</span>}</button></div>
-      {memberView === 'notices' ? <>
+      <div className="admin-member-tabs"><button className={memberView === 'active' ? 'selected' : ''} onClick={() => { setMemberView('active'); loadMembers() }}>회원 목록</button><button className={memberView === 'deleted' ? 'selected' : ''} onClick={() => { setMemberView('deleted'); loadDeletedMembers() }}>삭제 계정 관리</button><button className={memberView === 'inquiries' ? 'selected' : ''} onClick={() => { setMemberView('inquiries'); loadInquiries() }}>1:1 문의{pendingInquiryCount > 0 && <span className="admin-tab-badge" aria-label={`새 문의 ${pendingInquiryCount}건`}>{pendingInquiryCount}</span>}</button><button className={memberView === 'notices' ? 'selected' : ''} onClick={() => { setMemberView('notices'); setError(''); setNoticeMessage(''); loadAdminNotices() }}>공지사항{notices.length > 0 && <span className="admin-tab-count">{notices.length}</span>}</button><button className={memberView === 'questions' ? 'selected' : ''} onClick={() => { setMemberView('questions'); setError(''); setQuestionNote(''); setSolveMode(false); if (!questionUnits.length) loadQuestionUnits() }}>문제 검수</button></div>
+      {memberView === 'questions' ? <>
+        <section className="admin-q-panel">
+          <div className="admin-q-filters">
+            <label>학년<select value={questionGrade} onChange={(e) => changeQuestionGrade(e.target.value)}>{[1, 2, 3, 4, 5, 6].map((g) => <option key={g} value={g}>{g}학년</option>)}</select></label>
+            <label>학기<select value={questionSemester} onChange={(e) => changeQuestionSemester(e.target.value)}><option value={1}>1학기</option><option value={2}>2학기</option></select></label>
+            <label>과목<select value={questionSubject} onChange={(e) => changeQuestionSubject(e.target.value)}>{ADMIN_SUBJECTS_BY_GRADE(questionGrade).map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
+            <label className="admin-q-unit">단원<select value={questionUnitId} onChange={(e) => changeQuestionUnit(e.target.value)} disabled={questionLoading || !questionUnits.length}><option value="">{questionUnits.length ? '단원을 선택해 주세요' : '문제가 있는 단원이 없습니다'}</option>{questionUnits.map((unit) => <option key={unit.representative_id} value={unit.representative_id}>{unit.unit_number}. {unit.unit_name} · {unit.question_count}문제</option>)}</select></label>
+            {questionSets.length > 0 && <label>세트<select value={questionSet} onChange={(e) => changeQuestionSet(e.target.value)}><option value="">전체에서 앞 20문제</option>{questionSets.map((setNo) => <option key={setNo} value={setNo}>{setNo}세트</option>)}</select></label>}
+            <button className="light" onClick={() => loadQuestions()} disabled={!questionUnitId || questionLoading}>{questionLoading ? '불러오는 중…' : '새로고침'}</button>
+          </div>
+          {questionNote && <p className="admin-q-note">{questionNote}</p>}
+        </section>
+        {questionUnit && !solveMode && (
+          <div className="admin-q-summary">
+            <div>
+              <b>{questionUnit.unit_number}. {questionUnit.unit_name}</b>
+              <small>{questionUnit.grade}학년 {questionUnit.semester}학기 {questionUnit.subject} · 출판사 {(questionUnit.publishers || []).join(', ')} · 전체 {questionUnit.question_count}문제{questionSets.length ? ` · 세트 ${questionSets.join(', ')}` : ''}</small>
+              {questionUnit.topics?.length > 0 && <small className="admin-q-topics">세부 주제: {questionUnit.topics.join(' / ')}</small>}
+            </div>
+            <button onClick={startSolve} disabled={!questionRows.length}>{questionRows.length}문제 직접 풀어보기</button>
+          </div>
+        )}
+        {solveMode ? (
+          <section className="admin-solve">
+            <div className="admin-solve-head">
+              <div><b>문제 풀어보기</b><small>{questionUnit?.unit_name} · {Math.min(solvePos + 1, solveList.length)}/{solveList.length}</small></div>
+              <div className="admin-solve-head-actions">
+                <span className="admin-solve-score">맞힘 {solveResults.filter((item) => item.ok).length}/{solveResults.length}</span>
+                <button className="light" onClick={() => { setSolveMode(false); setSolveDone(false) }}>목록으로</button>
+              </div>
+            </div>
+            {solveDone ? (
+              <div className="admin-solve-done">
+                <h3>{solveResults.filter((item) => item.ok).length} / {solveList.length} 문제를 맞혔습니다</h3>
+                <p>틀린 문제는 아래에서 그대로 확인할 수 있습니다.</p>
+                <ul>{solveResults.map((item, index) => <li key={index} className={item.ok ? 'ok' : 'no'}><b>{index + 1}. {item.ok ? '정답' : '오답'}</b><span>{item.q.q}</span></li>)}</ul>
+                <button onClick={startSolve}>다시 풀기</button>
+              </div>
+            ) : (() => {
+              const q = solveList[solvePos]
+              if (!q) return null
+              const visual = visualOf(q)
+              return (
+                <div className="admin-solve-body">
+                  <p className="admin-solve-no">{solvePos + 1}번 · {TYPE[q.t]}</p>
+                  <h3>{q.q}</h3>
+                  {visual && (visual.kind === 'image'
+                    ? <figure className="admin-q-visual"><img src={visual.url} alt={visual.alt} loading="lazy" /></figure>
+                    : <figure className="admin-q-visual" role="img" aria-label={visual.alt} dangerouslySetInnerHTML={{ __html: visual.svg }} />)}
+                  {q.t === 'c' && <div className="admin-solve-options">{(q.o || []).map((option, index) => <button key={index} type="button" className={`admin-solve-opt${solveAns && index === q.a ? ' right' : ''}${solveAns && solveAns.value === index && index !== q.a ? ' wrong' : ''}`} disabled={Boolean(solveAns)} onClick={() => submitSolve(index)}>{index + 1}. {option}</button>)}</div>}
+                  {q.t === 'ox' && <div className="admin-solve-ox">{[true, false].map((value) => <button key={String(value)} type="button" className={`admin-solve-opt${solveAns && value === q.a ? ' right' : ''}${solveAns && solveAns.value === value && value !== q.a ? ' wrong' : ''}`} disabled={Boolean(solveAns)} onClick={() => submitSolve(value)}>{value ? 'O' : 'X'}</button>)}</div>}
+                  {q.t === 's' && <form className="admin-solve-short" onSubmit={(e) => { e.preventDefault(); if (!solveText.trim() || solveAns) return; submitSolve(solveText) }}><input value={solveText} onChange={(e) => setSolveText(e.target.value)} placeholder="정답을 입력하세요" aria-label="정답 입력" disabled={Boolean(solveAns)} /><button disabled={Boolean(solveAns) || !solveText.trim()}>확인</button></form>}
+                  {solveAns && (
+                    <div className={`admin-solve-feedback ${solveAns.ok ? 'ok' : 'no'}`}>
+                      <b>{solveAns.ok ? '정답입니다' : '틀렸습니다'}</b>
+                      <p>정답: {q.t === 'c' ? `${'①②③④⑤'[q.a] || ''} ${q.o?.[q.a] || ''}` : q.t === 'ox' ? (q.a ? 'O' : 'X') : (q.a || []).join(' 또는 ')}</p>
+                      {q.e && <p className="admin-solve-why">{q.e}</p>}
+                      <button onClick={nextSolve}>{solvePos + 1 >= solveList.length ? '결과 보기' : '다음 문제'}</button>
+                    </div>
+                  )}
+                </div>
+              )
+            })()}
+          </section>
+        ) : (
+          <div className="admin-q-list">
+            {questionRows.map((row, index) => {
+              const visual = visualOf(row)
+              const acceptable = Array.isArray(row.acceptable_answers) ? row.acceptable_answers.filter(Boolean) : []
+              const rightIndex = adminAnswerIndex(row)
+              return (
+                <article className="admin-q-card" key={row.id}>
+                  <div className="admin-q-head">
+                    <span className="admin-q-no">{index + 1}</span>
+                    <i className={`admin-q-badge ${adminTypeClass(row.question_type)}`}>{adminTypeLabel(row.question_type)}</i>
+                    <span className="admin-q-meta">{row.topic_name || '주제 미지정'} · 난이도 {row.difficulty || '—'}{row.set_no ? ` · ${row.set_no}세트` : ''}</span>
+                  </div>
+                  <p className="admin-q-text">{row.question}</p>
+                  {visual && (visual.kind === 'image'
+                    ? <figure className="admin-q-visual"><img src={visual.url} alt={visual.alt} loading="lazy" /></figure>
+                    : <figure className="admin-q-visual" role="img" aria-label={visual.alt} dangerouslySetInnerHTML={{ __html: visual.svg }} />)}
+                  {Array.isArray(row.options) && row.options.length > 0 && (
+                    <ol className="admin-q-options">{(row.question_type === 'OX' ? ['O', 'X'] : row.options).map((option, k) => {
+                      const isRight = row.question_type === 'OX' ? (row.answer === 'O' ? k === 0 : k === 1) : k === rightIndex
+                      return <li key={k} className={isRight ? 'right' : ''}>{k + 1}. {option}{isRight ? ' ✓' : ''}</li>
+                    })}</ol>
+                  )}
+                  <div className="admin-q-answer">
+                    <span>정답 <b>{adminAnswerText(row)}</b></span>
+                    {acceptable.length > 0 && <span className="admin-q-acceptable">허용 정답: {acceptable.join(', ')}</span>}
+                  </div>
+                  {row.explanation && <p className="admin-q-why">{row.explanation}</p>}
+                </article>
+              )
+            })}
+            {!questionRows.length && <p className="admin-q-empty">{questionLoading ? '불러오는 중…' : '단원을 선택하면 문제가 나옵니다.'}</p>}
+          </div>
+        )}
+        {error && <div className="admin-error wide">{error}</div>}
+      </> : memberView === 'notices' ? <>
         <section className="admin-notice-form">
           <h2>새 공지 작성</h2>
           <p>학습 앱 메뉴의 공지사항에 바로 나갑니다. 상단 고정을 켜면 중요 공지로 목록 맨 위에 고정됩니다.</p>
