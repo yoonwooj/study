@@ -395,10 +395,12 @@ export function validateQuestionSet(rawQuestions, { allowImages = false } = {}) 
       }
     }
   }
+  // 7/7/6을 그대로 지켜야 앱(학습 시작 API)의 유형 검사(5지선다 7·OX 7·주관식 6)를 통과합니다.
+  // 20문제에서 한 유형이 1개 모자라면 다른 유형이 늘어난 것이라 앱이 단원을 막습니다.
   const ok =
-    counts.choice >= QUESTION_TYPE_MIX.choice - 1 &&
-    counts.ox >= QUESTION_TYPE_MIX.ox - 1 &&
-    counts.short >= QUESTION_TYPE_MIX.short - 1 &&
+    counts.choice >= QUESTION_TYPE_MIX.choice &&
+    counts.ox >= QUESTION_TYPE_MIX.ox &&
+    counts.short >= QUESTION_TYPE_MIX.short &&
     trimmed.length === QUESTIONS_PER_SET;
   return { ok, questions: trimmed, counts, rejected };
 }
