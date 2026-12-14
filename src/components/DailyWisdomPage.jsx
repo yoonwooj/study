@@ -392,7 +392,7 @@ export default function DailyWisdomPage({ grade = 1 }) {
                     <p className="quote-audio-help">녹음은 이 기기에서만 재생되며 서버로 전송되지 않습니다. 마이크 권한이 필요합니다.</p>
                   </div>
                   {!speechSupported && <p className="quote-audio-help">이 브라우저에서는 음성 재생을 지원하지 않습니다.</p>}
-                  {speechSupported && <p className="quote-audio-help">원어민 성우(미국 영어)가 읽어 줍니다. 음성이 나오지 않으면 브라우저 음성으로 대신 읽어 줍니다.</p>}
+                  {speechSupported && <p className="quote-audio-help">AI가 생성한 미국식 영어 음성으로 읽어 줍니다. 저장된 음성 파일이 없거나 재생에 실패하면 브라우저 음성으로 대신 읽어 줍니다.</p>}
                 </div>
               </>
             )}
