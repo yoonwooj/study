@@ -8,7 +8,10 @@
     "build": "vite build",
     "preview": "vite preview",
     "backup": "node scripts/backup-db.mjs",
-    "backup:decrypt": "node scripts/decrypt-backup.mjs"
+    "backup:decrypt": "node scripts/decrypt-backup.mjs",
+    "questions:plan": "node scripts/bulk-generate-questions.mjs --plan",
+    "questions:generate": "node scripts/bulk-generate-questions.mjs --generate --sets=5",
+    "questions:images": "node scripts/bulk-generate-questions.mjs --images --limit=300"
   },
   "dependencies": {
     "react": "^18.3.1",

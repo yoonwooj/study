@@ -1,0 +1,383 @@
+// 문제 생성 규칙(프롬프트·JSON 스키마·검증)을 한 곳에 모읍니다.
+// Cloudflare Worker(worker/index.js)와 대량 생성 스크립트(scripts/bulk-generate-questions.mjs)가
+// 같은 규칙을 쓰도록 여기서 export 합니다. Worker에 번들되므로 외부 의존성은 두지 않습니다.
+
+export const QUESTION_TYPE_MIX = { choice: 7, ox: 7, short: 6 };
+export const QUESTIONS_PER_SET = 20;
+export const SETS_PER_UNIT = 5;
+
+// 1~3학년은 gpt-4.1-mini, 4~6학년은 최상위 모델을 씁니다(비용·품질 분기).
+export const MODEL_BY_GRADE = {
+  1: "gpt-4.1-mini",
+  2: "gpt-4.1-mini",
+  3: "gpt-4.1-mini",
+  4: "gpt-5",
+  5: "gpt-5",
+  6: "gpt-5",
+};
+export const IMAGE_MODEL = "gpt-image-1";
+
+export function modelForGrade(grade) {
+  return MODEL_BY_GRADE[Number(grade)] || "gpt-4.1-mini";
+}
+
+// 출판사만 다른 같은 단원을 묶을 때 쓰는 이름 정규화.
+// 예: "2. 일상에서 만나는 과거", "일상에서 만나는 과거" → "일상에서만나는과거"
+export function normalizeUnitName(name) {
+  return String(name ?? "")
+    .replace(/^\s*\d+\s*[.)]\s*/, "")
+    .replace(/[\s.·ㆍ\-–—(){}[\]"'’‘,:;!?]/g, "")
+    .toLowerCase();
+}
+
+// 단원 묶음 키: 같은 학년·학기·과목에서 단원명이 같은 출판사 단원은 내용이 같다고 봅니다.
+export function unitGroupKey(unit) {
+  return [unit.grade, unit.semester, unit.subject, normalizeUnitName(unit.unit_name)].join("|");
+}
+
+// 대표 단원은 세부 주제가 가장 많은 단원을 고르고, 같으면 문제가 많은 단원, 그다음 id가 작은 단원을 씁니다.
+export function pickRepresentative(units, questionCountByUnit = {}) {
+  const sorted = [...units].sort((a, b) => {
+    const topicDiff = topicTitles(b).length - topicTitles(a).length;
+    if (topicDiff) return topicDiff;
+    const questionDiff = (questionCountByUnit[b.id] || 0) - (questionCountByUnit[a.id] || 0);
+    if (questionDiff) return questionDiff;
+    return Number(a.id) - Number(b.id);
+  });
+  return sorted[0];
+}
+
+export function topicTitles(unit) {
+  const topics = Array.isArray(unit?.detailed_topics) ? unit.detailed_topics : [];
+  return topics
+    .slice()
+    .sort((a, b) => (Number(a?.topic_order) || 0) - (Number(b?.topic_order) || 0))
+    .map((topic) => String(topic?.topic_title ?? "").trim())
+    .filter(Boolean);
+}
+
+// ── 주관식 채점·검증 규칙 ─────────────────────────────────────────────
+// 서버(student_quiz 세션 채점 RPC)와 브라우저(lib/quiz.js)는 공백·기호를 무시하고 비교합니다.
+// 그래서 '빈칸에 들어갈 정답'이 글자 하나까지 같아야 하는데, 조사·관형사(~적, ~의)에 따라
+// 답이 갈리는 복합 구문은 아무리 정규화해도 자동 채점이 흔들립니다. 그런 유형은 아예 금지합니다.
+export const SHORT_ANSWER_MAX_COMPACT_LENGTH = 10;
+
+// 관형사·복합 구문이라 답이 갈리는 어미.
+// '정의'·'주의'·'합의'처럼 한 단어로 굳은 개념어가 있으므로 '~의'는 넣지 않는다.
+const AMBIGUOUS_SUFFIXES = ["적", "적인", "적으로", "과정", "현상", "때문", "경우", "듯이", "처럼", "보다"];
+const SENTENCE_ENDINGS = /(?:니다|합니다|습니다|해요|예요|이에요|어요|아요|지요|까요|나요|네요|죠|이다|한다|된다|있다|없다)$/;
+
+const compactOf = (value) => String(value ?? "").replace(/[\s.,!?·・、"'’‘(){}\[\]<>~\-–—]/g, "");
+
+// 정답 하나가 '확실한 단답형'인지 판정합니다.
+// canonical=true 이면 정답 칸(answer) 자체이므로 띄어쓰기 없는 한 덩어리를 요구합니다.
+export function isClearShortAnswer(answer, { canonical = true } = {}) {
+  const text = String(answer ?? "").trim();
+  if (!text) return false;
+  if (canonical && /\s/.test(text)) return false; // 띄어 쓴 복합어는 정답 칸에 두지 않는다.
+  const compact = compactOf(text);
+  if (!compact) return false;
+  if (compact.length > SHORT_ANSWER_MAX_COMPACT_LENGTH) return false;
+  if (/[.!?。？！,、]$/.test(text)) return false;
+  if (/[,.!?。？！,、]/.test(compact)) return false;
+  if (SENTENCE_ENDINGS.test(compact)) return false;
+  if (compact.length >= 3 && /다$/.test(compact)) return false; // "변한다", "자란다" 같은 서술형
+  if (AMBIGUOUS_SUFFIXES.some((suffix) => compact.endsWith(suffix))) return false;
+  // "문화적차이"·"물질의상태"처럼 관형사가 낱말 안에 들어간 복합어도 답이 갈린다.
+  if (/적./.test(compact) || /.의./.test(compact)) return false;
+  // 한 덩어리(띄어쓰기 없음)면 "문화 차이" 같은 복합 구문은 위에서 이미 걸러진다.
+  // '호랑이'·'아이'처럼 조사처럼 보이는 글자로 끝나는 낱말이 많아 조사 철자는 따로 막지 않는다.
+  return true;
+}
+
+// acceptable_answers는 '같은 답의 다른 표기'(띄어쓰기·숫자/한글 수사)만 허용합니다.
+export function isAcceptableVariant(canonical, variant) {
+  const base = compactOf(canonical);
+  const other = compactOf(variant);
+  if (!base || !other || base === other) return false; // 완전히 같은 표기는 저장하지 않는다.
+  if (other.length > SHORT_ANSWER_MAX_COMPACT_LENGTH + 2) return false;
+  if (/[.!?。？！,、]/.test(other)) return false;
+  if (SENTENCE_ENDINGS.test(other)) return false;
+  return true;
+}
+
+export function cleanAcceptableAnswers(answer, variants) {
+  const list = Array.isArray(variants) ? variants : [];
+  const out = [];
+  for (const variant of list) {
+    const text = String(variant ?? "").trim();
+    if (!isAcceptableVariant(answer, text)) continue;
+    if (!out.includes(text)) out.push(text);
+    if (out.length >= 3) break;
+  }
+  return out;
+}
+
+// 한 문제를 검증합니다. 통과하면 { ok:true, question } 형태로 정리된 값을 돌려줍니다.
+export function validateQuestion(raw, { allowImages = false } = {}) {
+  const fail = (reason) => ({ ok: false, reason });
+  if (typeof raw?.question !== "string" || !raw.question.trim()) return fail("문제 문장 없음");
+  if (typeof raw?.topic_name !== "string" || !raw.topic_name.trim()) return fail("topic_name 없음");
+  if (typeof raw?.answer !== "string" || !raw.answer.trim()) return fail("answer 없음");
+  if (typeof raw?.explanation !== "string" || !raw.explanation.trim()) return fail("해설 없음");
+  if (!["쉬움", "보통", "어려움"].includes(raw?.difficulty)) return fail("난이도 값 오류");
+  if (!Array.isArray(raw?.options)) return fail("options 형식 오류");
+  if (!["객관식", "OX", "주관식"].includes(raw?.question_type)) return fail("유형 값 오류");
+
+  const visual = normalizeVisual(raw.visual, { allowImages });
+  if (visual === null) return fail("시각자료 형식 오류");
+
+  if (raw.question_type === "객관식") {
+    const options = raw.options.map((option) => String(option ?? "").trim());
+    if (options.length !== 5 || options.some((option) => !option)) return fail("객관식 보기 5개 아님");
+    if (new Set(options).size !== 5) return fail("객관식 보기 중복");
+    if (!options.includes(raw.answer.trim())) return fail("객관식 정답이 보기에 없음");
+    return { ok: true, question: { ...raw, options, answer: raw.answer.trim(), acceptable_answers: [], visual } };
+  }
+  if (raw.question_type === "OX") {
+    if (raw.options.length !== 2) return fail("OX 보기 개수 오류");
+    const answer = raw.answer.trim().toUpperCase();
+    if (!["O", "X"].includes(answer)) return fail("OX 정답 값 오류");
+    return { ok: true, question: { ...raw, options: ["O", "X"], answer, acceptable_answers: [], visual } };
+  }
+  // 주관식
+  if (raw.options.length !== 0) return fail("주관식에 보기가 있음");
+  const answer = raw.answer.trim();
+  if (!isClearShortAnswer(answer)) return fail(`주관식 정답이 확실하지 않음(${answer})`);
+  return { ok: true, question: { ...raw, answer, acceptable_answers: cleanAcceptableAnswers(answer, raw.acceptable_answers), visual } };
+}
+
+function normalizeVisual(visual, { allowImages }) {
+  if (visual == null) return { kind: "none" };
+  if (typeof visual !== "object") return null;
+  const kind = String(visual.kind ?? "none");
+  const alt = String(visual.image_alt ?? "").trim().slice(0, 200);
+  const imagePrompt = String(visual.image_prompt ?? "").trim().slice(0, 600);
+  if (kind === "none") return { kind: "none" };
+  if (kind === "svg") {
+    const svg = sanitizeSvgMarkup(String(visual.svg ?? ""));
+    if (!svg) return { kind: "none" }; // 도형을 못 그렸으면 시각자료 없이 출제한다.
+    return { kind: "svg", svg, image_alt: alt };
+  }
+  if (kind === "image") {
+    if (!allowImages) return { kind: "none" }; // 매일 생성에서는 그림 생성 비용을 쓰지 않는다.
+    if (!imagePrompt) return { kind: "none" };
+    return { kind: "image", image_prompt: imagePrompt, image_alt: alt };
+  }
+  return null;
+}
+
+// 화면에 넣어도 되는 SVG만 남깁니다(스크립트·이벤트 속성·외부 링크 제거).
+// 브라우저(src/lib/visual.js)에도 같은 규칙이 있어, 워커는 저장 전에 한 번 더 거릅니다.
+export const SVG_ALLOWED_TAGS = new Set([
+  "svg", "g", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon",
+  "text", "tspan", "defs", "linearGradient", "radialGradient", "stop", "marker",
+  "pattern", "clipPath", "title", "desc",
+]);
+const SVG_ALLOWED_ATTRS = new Set([
+  "viewBox", "width", "height", "xmlns", "role", "aria-label", "aria-hidden",
+  "fill", "fill-opacity", "fill-rule", "stroke", "stroke-width", "stroke-dasharray",
+  "stroke-linecap", "stroke-linejoin", "stroke-opacity", "opacity", "d", "points",
+  "x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry", "width", "height",
+  "dx", "dy", "transform", "font-size", "font-family", "font-weight", "text-anchor",
+  "dominant-baseline", "letter-spacing", "id", "offset", "stop-color", "stop-opacity",
+  "gradientUnits", "gradientTransform", "markerWidth", "markerHeight", "refX", "refY",
+  "orient", "patternUnits", "clip-path", "class", "style",
+]);
+
+export function sanitizeSvgMarkup(markup) {
+  const source = String(markup ?? "").trim();
+  if (!source || source.length > 20000) return "";
+  if (!/^<svg[\s>]/i.test(source)) return "";
+  if (/<\s*(script|foreignObject|iframe|object|embed|image|use|a)\b/i.test(source)) return "";
+  if (/\son[a-z]+\s*=/i.test(source)) return "";
+  if (/javascript:/i.test(source)) return "";
+  // 허용 태그·속성만 남긴 단순 재작성. 파싱 라이브러리 없이 정규식으로 태그를 훑습니다.
+  const cleaned = source.replace(/<([a-zA-Z][\w:-]*)((?:\s+[^<>]*?)?)(\/?)>/g, (match, tag, attrs, selfClose) => {
+    if (!SVG_ALLOWED_TAGS.has(tag)) return "";
+    const kept = [];
+    const attrPattern = /([a-zA-Z_:][\w:.-]*)\s*=\s*("([^"]*)"|'([^']*)')/g;
+    let found;
+    while ((found = attrPattern.exec(attrs || "")) !== null) {
+      const name = found[1];
+      const value = found[3] ?? found[4] ?? "";
+      if (!SVG_ALLOWED_ATTRS.has(name)) continue;
+      if (/javascript:|data:text\/html/i.test(value)) continue;
+      if (name === "style" && /expression|url\(\s*['"]?https?:/i.test(value)) continue;
+      kept.push(`${name}="${value.replace(/"/g, "&quot;")}"`);
+    }
+    const body = kept.length ? " " + kept.join(" ") : "";
+    return `<${tag}${body}${selfClose ? " /" : ""}>`;
+  });
+  if (!/<\/svg>\s*$/i.test(cleaned)) return "";
+  return cleaned;
+}
+
+// ── 프롬프트·스키마 ────────────────────────────────────────────────
+export function questionJsonSchema({ topics, allowImages = false }) {
+  return {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      questions: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            question: { type: "string" },
+            topic_name: {
+              type: "string",
+              enum: topics.length ? topics : ["단원 전체"],
+            },
+            question_type: { type: "string", enum: ["객관식", "OX", "주관식"] },
+            options: { type: "array", items: { type: "string" }, minItems: 0, maxItems: 5 },
+            answer: { type: "string" },
+            acceptable_answers: { type: "array", items: { type: "string" }, minItems: 0, maxItems: 3 },
+            explanation: { type: "string" },
+            difficulty: { type: "string", enum: ["쉬움", "보통", "어려움"] },
+            visual: {
+              type: "object",
+              additionalProperties: false,
+              properties: {
+                kind: { type: "string", enum: allowImages ? ["none", "svg", "image"] : ["none", "svg"] },
+                svg: { type: "string" },
+                image_prompt: { type: "string" },
+                image_alt: { type: "string" },
+              },
+              required: ["kind", "svg", "image_prompt", "image_alt"],
+            },
+          },
+          required: [
+            "question", "topic_name", "question_type", "options", "answer",
+            "acceptable_answers", "explanation", "difficulty", "visual",
+          ],
+        },
+      },
+    },
+    required: ["questions"],
+  };
+}
+
+export const SHORT_ANSWER_RULES = `〈주관식 정답 규칙 — 주관식 6문제 모두 반드시 지킨다〉
+주관식은 '학생이 무엇을 쓰든 정답이 글자까지 하나로 확정되는 문제'만 낸다. 아래 세 가지 유형만 허용한다.
+(가) 고유명사로 고정된 답: 인물·지명·국가·역사 사건·작품·작가·문화재 이름 (예: "세종대왕", "한강", "임진왜란", "훈민정음")
+(나) 교과서에 한 단어로 제시되는 핵심 개념어 (예: "광합성", "증산작용", "용해", "분모", "수평선")
+(다) 순수한 숫자 또는 수식의 결과 (예: "12", "3/4") — 단위(cm, 개, 원, 명 등)는 문제 문장 안에 쓰고 answer에는 숫자만 넣는다.
+다음은 절대 주관식으로 내지 않는다. 이런 개념은 객관식이나 OX 문제로 바꿔 출제한다.
+- 조사·관형사가 붙어 답이 갈리는 복합 구문: "문화 차이/문화적 차이", "환경 오염/환경오염 현상"처럼 "~적", "~의", "~적인", "~과정", "~현상", "~때문"이 붙는 답
+- 두 단어 이상을 이어 붙여야 하는 답, 문장형·서술형 답("~이다", "~해요", "~한다", "~한다는 것")
+- 동의어가 여럿이라 어느 것을 써도 맞다고 볼 수 있는 답
+- 사람에 따라 다르게 표현할 수 있는 감상·의견·설명
+그 밖의 규칙
+1) answer는 띄어쓰기 없는 한 덩어리(1~10자)이고 마침표를 찍지 않는다. 해설에서는 정답 단어를 한 번 더 분명하게 밝힌다.
+2) 같은 답의 다른 표기(띄어쓰기만 다른 고유명사, 숫자와 한글 수사)만 acceptable_answers에 0~2개 넣는다. 뜻이 다른 표현은 넣지 않는다.
+3) 문제 문장에는 정답이 들어갈 자리를 밑줄(____)로 표시하고, 답이 하나로 좁혀지도록 조건을 분명히 쓴다.
+4) 주관식 정답 후보가 마땅치 않으면 주관식을 억지로 만들지 말고, 그 개념을 객관식·OX로 돌려 20문제와 유형 배분(5지선다 7, OX 7, 주관식 6)을 지킨다.`;
+
+export const VISUAL_RULES = (allowImages) => `〈시각자료 규칙〉
+도형·그래프·표·지도·실험 장치처럼 글로 설명하면 이해가 어려운 문제는 visual 객체로 시각자료를 함께 만든다.
+- kind="svg": 직접 만든 SVG 도형·그래프·표. svg 필드에 <svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">로 시작하는 완전한 SVG 문자열을 넣는다.
+  · 사용 가능 태그: svg, g, path, rect, circle, line, polyline, polygon, text, defs, linearGradient, stop, title, desc
+  · 금지: script, foreignObject, image, use, a, on* 이벤트 속성, 외부 URL, style에 url() 넣기
+  · 글자는 <text>로 넣고 font-size는 12~16, 색은 #1F2937·#10B981·#E5E7EB 계열만 쓴다. 배경은 넣지 않는다.
+  · 그래프 축·막대·표 칸의 숫자와 이름은 문제 문장과 정확히 일치해야 한다. 문제에 없는 값을 그리지 않는다.
+- ${allowImages ? 'kind="image": 실제 사진이 꼭 필요한 경우(동·식물, 문화재, 자연 현상, 생활 모습 등)에만 쓴다. image_prompt에 "초등 교과서 삽화, 실사 느낌, 글자 없음, 흰 배경, 정면" 조건을 넣고, image_alt에 그림 설명을 15자 안팎으로 쓴다.' : "kind=image는 쓰지 않는다(이번 생성에서는 그림 파일을 만들지 않는다). 사진이 필요한 문제는 글로 상황을 설명하고 kind=\"none\"으로 둔다."}
+- 시각 자료가 필요 없는 문제는 kind="none", svg="", image_prompt="", image_alt=""로 둔다.
+- 20문제 중 SVG가 필요한 문제는 1~3개로 제한한다.`;
+
+export function buildQuestionPrompt({
+  unit,
+  setNo = 1,
+  totalSets = 1,
+  allowImages = false,
+  previousQuestions = [],
+  retryNote = "",
+}) {
+  const topics = topicTitles(unit);
+  const topicList = topics.length ? topics.join(" / ") : unit.unit_name;
+  const previousBlock = previousQuestions.length
+    ? `\n이전 세트에서 이미 낸 문제(같은 문제를 다시 내지 않는다):\n${previousQuestions.slice(0, 40).map((q) => `- ${q}`).join("\n")}`
+    : "";
+  const modelName = modelForGrade(unit.grade);
+  return `너는 대한민국 초등학교 교육과정에 맞춰 평가 문항을 만드는 교사다.
+지금 만드는 것은 ${unit.grade}학년 ${unit.semester}학기 ${unit.subject} '${unit.unit_number}. ${unit.unit_name}' 단원의 ${totalSets}세트 중 ${setNo}번째 세트다.
+정확히 20개의 서로 다른 문제를 작성하고 유형을 반드시 다음과 같이 배분한다.
+- 5지선다 객관식 7개: options는 서로 다른 보기 5개, answer는 보기 중 하나와 글자까지 정확히 일치
+- OX 7개: options는 ["O","X"], answer는 "O" 또는 "X"
+- 주관식 6개: options는 빈 배열 [], answer는 아래 〈주관식 정답 규칙〉을 모두 지킨 단답형 문자열
+question_type은 반드시 "객관식", "OX", "주관식" 중 하나로 지정한다.
+
+${SHORT_ANSWER_RULES}
+
+${VISUAL_RULES(allowImages)}
+학년 수준에 맞는 짧고 명확한 문장을 사용한다. 각 문제의 해설은 어린이가 이해하기 쉽게 한두 문장으로 설명한다.
+20문제 모두 최상 난이도로 출제하고 difficulty 값은 모두 "어려움"으로 지정한다.
+단순 용어 암기나 교과서 문장 그대로 묻는 문제는 출제하지 않는다.
+학습한 개념을 새로운 상황에 적용하고, 두 가지 이상의 개념을 비교·연결하거나 조건을 분석·추론해야 풀 수 있게 만든다.
+객관식 오답 4개도 학년 수준에서 그럴듯한 오개념으로 구성하되 정답은 반드시 하나만 성립해야 한다.
+OX는 핵심 조건이나 개념의 차이를 정확히 이해해야 판단할 수 있도록 만든다.
+주관식은 단순 암기보다 원인·근거·관계를 생각해야 답할 수 있게 하되, 정답은 〈주관식 정답 규칙〉에 따라 한 단어로 확정되는 것만 쓴다.
+난이도를 높이기 위해 교육과정 밖 지식, 상위 학년 개념, 불필요하게 긴 문장이나 생소한 어휘를 사용하지 않는다.
+문제 간 같은 개념·상황·정답 패턴을 반복하지 않는다.
+아래 교과서 단원명, 확인된 학습 정보, 출처 메모만 출제 범위의 근거로 사용한다.
+출처에 없는 차시, 지역명, 인물, 연도, 통계, 구체 사실을 만들어내지 않는다.
+세부 정보가 확인되지 않은 단원은 단원명에서 직접 도출되는 기초 개념과 일상 상황을 중심으로 출제한다.
+학년: ${unit.grade}학년
+학기: ${unit.semester}학기
+과목: ${unit.subject}
+출판사: ${unit.publisher}
+단원: ${unit.unit_number}. ${unit.unit_name}
+세부 학습 주제: ${topicList}
+각 문제는 실제로 다루는 세부 학습 주제 하나를 topic_name으로 반드시 지정한다. topic_name은 위 목록의 제목과 정확히 일치해야 한다.
+${topics.length ? "" : "이 단원은 세부 주제가 등록되어 있지 않으므로 topic_name에 단원명을 그대로 쓴다.\n"}검증 상태: ${unit.verification_status || "미기재"}
+확인된 학습 정보: ${unit.learning_goal || "세부 학습 정보 미확인"}
+출처 메모: ${unit.source_note || "추가 출처 메모 없음"}${previousBlock}${retryNote ? `\n\n${retryNote}` : ""}`;
+}
+
+// 직전 응답이 검증에서 걸렸을 때 덧붙이는 보정 문구.
+export const SHORT_ANSWER_RETRY_NOTE = `직전 답변에서 〈주관식 정답 규칙〉을 어긴 문제가 있었다. 주관식 answer는 띄어쓰기 없는 한 단어(고유명사·핵심 개념어) 또는 순수 숫자만 쓰고, "~적", "~의", "~과정"처럼 조사·관형사가 붙어 답이 갈리는 말, 두 단어를 이어 붙인 답, 서술형 문장은 쓰지 않는다. 그런 개념은 객관식이나 OX로 바꾼다. 20문제와 유형 배분(5지선다 7, OX 7, 주관식 6)은 그대로 지킨다.`;
+
+// 응답에서 통과한 문제만 남기고 유형별 개수를 셉니다.
+export function validateQuestionSet(rawQuestions, { allowImages = false } = {}) {
+  const seen = new Set();
+  const valid = [];
+  const rejected = [];
+  for (const raw of Array.isArray(rawQuestions) ? rawQuestions : []) {
+    const result = validateQuestion(raw, { allowImages });
+    if (!result.ok) {
+      rejected.push({ question: raw?.question, reason: result.reason });
+      continue;
+    }
+    const key = String(result.question.question).trim();
+    if (seen.has(key)) {
+      rejected.push({ question: key, reason: "중복 문제" });
+      continue;
+    }
+    seen.add(key);
+    valid.push(result.question);
+  }
+  const counts = {
+    choice: valid.filter((q) => q.question_type === "객관식").length,
+    ox: valid.filter((q) => q.question_type === "OX").length,
+    short: valid.filter((q) => q.question_type === "주관식").length,
+  };
+  const ok =
+    valid.length === QUESTIONS_PER_SET &&
+    counts.choice === QUESTION_TYPE_MIX.choice &&
+    counts.ox === QUESTION_TYPE_MIX.ox &&
+    counts.short === QUESTION_TYPE_MIX.short;
+  return { ok, questions: valid, counts, rejected };
+}
+
+// 세션에 넣을 정답 후보: 정답 + 허용 복수 정답(중복 제거)
+export function answerCandidates(answer, acceptableAnswers) {
+  const list = [String(answer ?? "").trim()];
+  if (Array.isArray(acceptableAnswers)) {
+    for (const item of acceptableAnswers) {
+      const text = String(item ?? "").trim();
+      if (text && !list.includes(text)) list.push(text);
+    }
+  }
+  return list.filter(Boolean);
+}

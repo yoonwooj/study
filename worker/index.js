@@ -1,3 +1,15 @@
+import {
+  answerCandidates,
+  buildQuestionPrompt,
+  modelForGrade,
+  questionJsonSchema,
+  sanitizeSvgMarkup,
+  SHORT_ANSWER_RETRY_NOTE,
+  topicTitles as unitTopicTitles,
+  unitGroupKey,
+  validateQuestionSet,
+} from "./question-rules.js";
+
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 const CORS_HEADERS = {
   "access-control-allow-origin": "*",
@@ -289,6 +301,46 @@ async function saveStudentLearningRange(body, user, env) {
   return json({ ok: true, range: saved?.[0] || null, week_start: weekStart });
 }
 
+// ── 출판사만 다른 단원 묶기 · 시각자료 붙이기 ─────────────────────────────
+// 같은 학년·학기·과목에서 단원명이 같으면 출판사만 다르고 내용이 같은 단원이다.
+// 문제는 대표 단원에 한 번만 만들고, 어떤 출판사를 고른 학생에게도 같은 문제를 내보낸다.
+async function unitGroupMemberIds(env, unit) {
+  const ownId = Number(unit.id);
+  try {
+    const rows = await supabase(env,
+      `textbook_units?select=id,grade,semester,subject,unit_name&grade=eq.${Number(unit.grade)}&semester=eq.${Number(unit.semester)}&subject=eq.${encodeURIComponent(unit.subject)}&limit=200`);
+    const key = unitGroupKey(unit);
+    const ids = (rows || [])
+      .filter((row) => unitGroupKey(row) === key)
+      .map((row) => Number(row.id))
+      .filter((id) => Number.isFinite(id));
+    return ids.length ? ids : [ownId];
+  } catch (error) {
+    console.error("Unit group lookup failed:", error);
+    return [ownId];
+  }
+}
+// 세션에 담긴 문제가 모두 이번 학습 범위(단원 묶음) 안에 있는지 확인합니다.
+function sameUnitGroup(sessionUnitIds, groupIds) {
+  const saved = [...sessionUnitIds].filter((id) => Number.isFinite(id));
+  if (!saved.length) return false;
+  return saved.every((id) => groupIds.has(Number(id)));
+}
+// 그림·SVG·허용 복수 정답은 세션을 만들 때 필요한 문제에만 따로 읽어 옵니다.
+// (DB 컬럼이 아직 없는 환경에서도 학습이 막히지 않도록 실패는 빈 값으로 처리합니다.)
+async function questionExtrasById(env, rows) {
+  const ids = [...new Set((rows || []).map((row) => Number(row.id)).filter((id) => Number.isFinite(id)))];
+  if (!ids.length) return new Map();
+  try {
+    const extras = await supabase(env,
+      `questions?select=id,image_url,image_alt,svg_markup,acceptable_answers&id=in.(${ids.join(",")})`);
+    return new Map((extras || []).map((row) => [String(row.id), row]));
+  } catch (error) {
+    console.error("Question visual lookup failed:", error);
+    return new Map();
+  }
+}
+
 async function startQuiz(body, user, env) {
   const student = await getOwnedStudent(body, user, env);
   if (!student) return json({ error: "학습할 자녀를 선택해 주세요." }, 403);
@@ -347,7 +399,10 @@ async function startQuiz(body, user, env) {
   if (topicName && requestedUnitId == null) {
     return json({ error: "세부 주제를 선택하려면 단원을 먼저 선택해 주세요." }, 400);
   }
-  const unitIds = selectedUnits.map((unit) => unit.id);
+  // 선택한 단원과 내용이 같은(출판사만 다른) 단원까지 함께 조회해, 어느 출판사를 골라도 같은 문제를 받게 합니다.
+  const groupIdSets = await Promise.all(selectedUnits.map((unit) => unitGroupMemberIds(env, unit)));
+  const unitIds = [...new Set(groupIdSets.flat().map(Number))];
+  const groupIdSet = new Set(unitIds);
 
   // A completed set is final for the Seoul calendar day; an unfinished set resumes
   // from the server-side current_index instead of creating a new random set.
@@ -360,7 +415,7 @@ async function startQuiz(body, user, env) {
       let prefix = 0;
       while (Object.prototype.hasOwnProperty.call(answered, String(prefix))) prefix += 1;
       const completedUnits = new Set((row.questions || []).map((q) => Number(q._unit_id)));
-      return prefix >= 20 && unitIds.every((id) => completedUnits.has(Number(id)));
+      return prefix >= 20 && sameUnitGroup(completedUnits, groupIdSet);
     });
     if (matchingCompleted) {
       return json({ completed: true, subject, message: `오늘의 ${subject} 과목 문제는 다 풀었습니다.` });
@@ -373,7 +428,7 @@ async function startQuiz(body, user, env) {
       let prefix = 0;
       while (Object.prototype.hasOwnProperty.call(answered, String(prefix))) prefix += 1;
       const rowUnits = new Set((row.questions || []).map((q) => Number(q._unit_id)));
-      if (prefix < 20 && unitIds.every((id) => rowUnits.has(Number(id)))) {
+      if (prefix < 20 && sameUnitGroup(rowUnits, groupIdSet)) {
         const correctCount = Object.values(answered).filter((item) => item?.is_correct === true).length;
         await supabase(env, `student_quiz_sessions?id=eq.${row.id}&user_id=eq.${user.id}&student_id=eq.${student.id}`, {
           method: "PATCH",
@@ -386,7 +441,7 @@ async function startQuiz(body, user, env) {
       `student_quiz_sessions?select=id,questions,current_index,correct_count,answers&user_id=eq.${user.id}&student_id=eq.${student.id}&grade=eq.${grade}&semester=eq.${semester}&subject=eq.${encodeURIComponent(subject)}&current_index=gte.0&current_index=lt.20&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&order=created_at.desc&limit=10`);
     const resume = (resumeRows || []).find((row) => {
       const rowUnits = new Set((row.questions || []).map((q) => Number(q._unit_id)));
-      return unitIds.every((id) => rowUnits.has(Number(id)));
+      return sameUnitGroup(rowUnits, groupIdSet);
     });
     if (resume) {
       const answered = resume.answers && typeof resume.answers === "object" ? resume.answers : {};
@@ -420,11 +475,14 @@ async function startQuiz(body, user, env) {
       body: JSON.stringify({ p_unit_ids: unitIds, p_topic_name: topicName || null }),
     }),
     topicName
-      ? supabase(env, `textbook_units?select=id,detailed_topics&id=eq.${requestedUnitId}&limit=1`)
+      ? supabase(env, `textbook_units?select=id,detailed_topics&id=in.(${unitIds.join(",")})&limit=200`)
       : Promise.resolve(null),
   ]);
   if (topicName) {
-    const allowedTopics = (topicRows?.[0]?.detailed_topics || []).map((topic) => topic.topic_title).filter(Boolean);
+    // 단원 묶음 안의 출판사마다 세부 주제 이름이 조금씩 다를 수 있어, 모두 합쳐서 허용합니다.
+    const allowedTopics = [...new Set((topicRows || [])
+      .flatMap((row) => (row.detailed_topics || []).map((topic) => topic.topic_title))
+      .filter(Boolean))];
     if (!allowedTopics.length) allowedTopics.push(selectedUnits[0]?.unit_name);
     if (!allowedTopics.includes(topicName)) return json({ error: "선택한 세부 주제가 해당 단원에 없습니다." }, 400);
   }
@@ -521,19 +579,28 @@ async function startQuiz(body, user, env) {
     if (candidate) pickedRows.push(candidate);
   }
   const orderedPickedRows = shuffle(pickedRows);
+  // 그림·SVG·허용 복수 정답은 고른 문제에만 한 번에 읽어 붙입니다.
+  const extrasById = await questionExtrasById(env, orderedPickedRows);
+  const fallbackUnitName = selectedUnits[0]?.unit_name || unitName || "";
   const picked = orderedPickedRows.map((row) => {
     const isChoice = ["객관식", "multiple_choice"].includes(row.question_type);
     const isOx = row.question_type === "OX";
     const options = isChoice ? shuffle(row.options) : isOx ? ["O", "X"] : undefined;
+    const extra = extrasById.get(String(row.id)) || {};
+    const svg = extra.svg_markup ? sanitizeSvgMarkup(extra.svg_markup) : "";
     return {
       id: String(row.id),
       _unit_id: Number(row.unit_id),
       t: isChoice ? "c" : isOx ? "ox" : "s",
       q: row.question,
       ...(options ? { o: options } : {}),
-      a: isChoice ? options.indexOf(row.answer) : isOx ? row.answer === "O" : [row.answer],
+      // 주관식은 정답 자체 + 허용 복수 정답을 함께 저장합니다(서버가 모두 정답으로 인정).
+      a: isChoice ? options.indexOf(row.answer) : isOx ? row.answer === "O" : answerCandidates(row.answer, extra.acceptable_answers),
       e: row.explanation || "",
-      unit: unitNameById.get(String(row.unit_id)) || "",
+      unit: unitNameById.get(String(row.unit_id)) || fallbackUnitName,
+      ...(extra.image_url ? { image_url: String(extra.image_url) } : {}),
+      ...(extra.image_alt ? { image_alt: String(extra.image_alt) } : {}),
+      ...(svg ? { svg_markup: svg } : {}),
       _ctx: { subj: ({ "국어": "kor", "수학": "math", "통합": "mor", "도덕": "mor", "사회": "soc", "과학": "sci" })[subject] || "kor", g: grade, s: semester || selectedUnits.find((unit) => String(unit.id) === String(row.unit_id))?.semester || 1 },
     };
   });
@@ -634,98 +701,22 @@ function outputText(payload) {
   }
   throw new Error("OpenAI 응답에서 문제 JSON을 찾지 못했습니다.");
 }
-// 주관식 정답이 자동 채점에서 흔들리지 않도록, AI가 새로 만든 주관식 정답은
-// 1~6자의 단어 하나나 순수 숫자 하나여야 한다. 다만 프롬프트와 똑같이 6자로 조이면
-// "증산작용"처럼 조금 긴 용어 하나 때문에 단원 20문제가 통째로 버려지므로,
-// 여기서는 문장형(서술형)만 확실히 걸러 내는 선에서 막는다.
-// 이미 DB에 쌓인 문제는 이 함수를 거치지 않는다(student-questions의 valid 필터는 그대로).
-const SHORT_ANSWER_MAX_COMPACT_LENGTH = 12;
-function isClearShortAnswer(answer) {
-  const text = String(answer ?? "").trim();
-  if (!text) return false;
-  const compact = text.replace(/\s+/g, "");
-  if (!compact) return false;
-  // 공백을 빼도 12자를 넘으면 단답형이 아니라 문장형이다.
-  if (compact.length > SHORT_ANSWER_MAX_COMPACT_LENGTH) return false;
-  // 마침표·물음표·느낌표로 끝나면 문장형이다.
-  if (/[.!?。？！]$/.test(compact)) return false;
-  // "~합니다", "~해요", "~예요" 같은 서술 어미로 끝나면 문장형이다.
-  if (/(?:니다|합니다|습니다|해요|예요|이에요|어요|아요|지요|까요|나요|네요|죠)$/.test(compact)) return false;
-  // 세 글자 이상이면서 "~다"로 끝나면 서술형이다("변한다", "자란다"). "바다" 같은 두 글자 낱말은 살린다.
-  if (compact.length >= 3 && /다$/.test(compact)) return false;
-  // 쉼표로 답을 여러 개 늘어놓으면 정답이 하나로 정해지지 않는다.
-  if (/,|、/.test(compact)) return false;
-  return true;
-}
-
-// 검증에서 주관식이 걸러져 20문제 배분이 깨졌을 때 한 번만 다시 요청하는 보정 문구.
-const SHORT_ANSWER_RETRY_NOTE = `직전 답변에서 〈주관식 정답 규칙〉을 어긴 문제가 있었다. 주관식 answer는 1~6자의 단어 하나 또는 순수 숫자 하나로만 쓰고, 문장·서술형 정답("~이다", "~해요", "~한다", 마침표로 끝나는 문장)과 여러 단어를 이어 붙인 정답은 쓰지 않는다. 단위가 있는 값은 단위를 문제 문장에 적고 answer에는 숫자만 쓴다. 20문제와 유형 배분(5지선다 7, OX 7, 주관식 6)은 그대로 지킨다.`;
-
-async function createQuestions(unit, env) {
+// 주관식·시각자료 규칙과 검증은 worker/question-rules.js 한 곳에 있습니다.
+// 대량 생성 스크립트도 같은 모듈을 쓰므로 규칙이 갈라지지 않습니다.
+async function createQuestions(unit, env, options = {}) {
   if (!env.OPENAI_API_KEY) throw new Error("Cloudflare Worker Secret OPENAI_API_KEY가 등록되지 않았습니다.");
-  const schema = {
-    type: "object", additionalProperties: false,
-    properties: { questions: { type: "array", items: {
-      type: "object", additionalProperties: false,
-      properties: {
-        question: { type: "string" },
-        topic_name: { type: "string", enum: (unit.detailed_topics || []).map((topic) => topic.topic_title).filter(Boolean).length
-          ? (unit.detailed_topics || []).map((topic) => topic.topic_title).filter(Boolean)
-          : [unit.unit_name] },
-        question_type: { type: "string", enum: ["객관식", "OX", "주관식"] },
-        options: { type: "array", items: { type: "string" }, minItems: 0, maxItems: 5 },
-        answer: { type: "string" },
-        explanation: { type: "string" },
-        difficulty: { type: "string", enum: ["쉬움", "보통", "어려움"] },
-      },
-      required: ["question", "topic_name", "question_type", "options", "answer", "explanation", "difficulty"],
-    } } },
-    required: ["questions"],
-  };
-  const prompt = `너는 대한민국 초등학교 교육과정에 맞춰 평가 문항을 만드는 교사다.
-정확히 20개의 서로 다른 문제를 작성하고 유형을 반드시 다음과 같이 배분한다.
-- 5지선다 객관식 7개: options는 서로 다른 보기 5개, answer는 보기 중 하나와 글자까지 정확히 일치
-- OX 7개: options는 ["O","X"], answer는 "O" 또는 "X"
-- 주관식 6개: options는 빈 배열 [], answer는 아래 〈주관식 정답 규칙〉을 모두 지킨 단답형 문자열
-question_type은 반드시 "객관식", "OX", "주관식" 중 하나로 지정한다.
-〈주관식 정답 규칙〉 주관식 6문제 모두 빠짐없이 지킨다.
-1) answer는 교과서 핵심 단어 1개(1~6자의 명사·고유어·용어) 또는 순수 숫자 하나로만 쓴다. "~이다", "~해요", "~한다"처럼 서술하는 문장형 정답, 여러 단어를 이어 붙인 정답, 설명하듯 늘어놓은 정답은 절대 금지한다.
-2) 단위가 있는 값(cm, mm, m, km, g, kg, mL, 원, 개, 명, 시, 분, 초 등)은 단위를 문제 문장 안에 적고(예: "지우개는 (____ cm)입니다.") answer에는 숫자만 넣는다(예: answer: "12"). answer에 단위를 붙이지 않는다.
-3) 띄어쓰기나 동의어로 답이 갈릴 수 있는 문제는 문제 문장에 빈칸 글자 수 힌트(예: "○○○ 세 글자")나 정답이 하나로만 좁혀지는 조건을 넣어, 정답이 단 하나로 정해지게 한다.
-4) 문제 문장에는 정답이 들어갈 자리를 밑줄(____)이나 괄호로 표시한다.
-5) answer에는 마침표를 찍지 않고, 앞뒤 공백 없이 정답 글자만 쓴다.
-6) 해설에서는 정답 단어를 한 번 더 분명하게 밝힌다.
-학년 수준에 맞는 짧고 명확한 문장을 사용한다.
-각 문제의 해설은 어린이가 이해하기 쉽게 한두 문장으로 설명한다.
-20문제 모두 최상 난이도로 출제하고 difficulty 값은 모두 "어려움"으로 지정한다.
-단순 용어 암기나 교과서 문장 그대로 묻는 문제는 출제하지 않는다.
-학습한 개념을 새로운 상황에 적용하고, 두 가지 이상의 개념을 비교·연결하거나 조건을 분석·추론해야 풀 수 있게 만든다.
-객관식 오답 4개도 학년 수준에서 그럴듯한 오개념으로 구성하되 정답은 반드시 하나만 성립해야 한다.
-OX는 핵심 조건이나 개념의 차이를 정확히 이해해야 판단할 수 있도록 만든다.
-주관식은 단답 암기보다 원인·근거·관계·풀이 과정을 생각해야 답할 수 있도록 만든다.
-난이도를 높이기 위해 교육과정 밖 지식, 상위 학년 개념, 불필요하게 긴 문장이나 생소한 어휘를 사용하지 않는다.
-문제 간 같은 개념·상황·정답 패턴을 반복하지 않는다.
-아래 교과서 단원명, 확인된 학습 정보, 출처 메모만 출제 범위의 근거로 사용한다.
-출처에 없는 차시, 지역명, 인물, 연도, 통계, 구체 사실을 만들어내지 않는다.
-세부 정보가 확인되지 않은 단원은 단원명에서 직접 도출되는 기초 개념과 일상 상황을 중심으로 출제한다.
-학년: ${unit.grade}학년
-학기: ${unit.semester}학기
-과목: ${unit.subject}
-출판사: ${unit.publisher}
-단원: ${unit.unit_number}. ${unit.unit_name}
-세부 학습 주제: ${(unit.detailed_topics || []).map((topic) => topic.topic_title).filter(Boolean).join(" / ") || unit.unit_name}
-각 문제는 실제로 다루는 세부 학습 주제 하나를 topic_name으로 반드시 지정한다. topic_name은 위 목록의 제목과 정확히 일치해야 한다.
-검증 상태: ${unit.verification_status || "미기재"}
-확인된 학습 정보: ${unit.learning_goal || "세부 학습 정보 미확인"}
-출처 메모: ${unit.source_note || "추가 출처 메모 없음"}`;
+  const allowImages = options.allowImages === true;
+  const model = options.model || env.OPENAI_MODEL || modelForGrade(unit.grade);
+  const schema = questionJsonSchema({ topics: unitTopicTitles(unit), allowImages });
+  const prompt = buildQuestionPrompt({ unit, setNo: options.setNo || 1, totalSets: options.totalSets || 1, allowImages });
   const askOnce = async (inputText) => {
     const response = await fetch("https://api.openai.com/v1/responses", {
       method: "POST",
       headers: { authorization: `Bearer ${env.OPENAI_API_KEY}`, "content-type": "application/json" },
       body: JSON.stringify({
-        model: env.OPENAI_MODEL || "gpt-4o-mini",
+        model,
         input: [{ role: "user", content: [{ type: "input_text", text: inputText }] }],
-        max_output_tokens: 4000,
+        max_output_tokens: 6000,
         text: { format: { type: "json_schema", name: "daily_questions", strict: true, schema } },
       }),
     });
@@ -738,37 +729,13 @@ OX는 핵심 조건이나 개념의 차이를 정확히 이해해야 판단할 �
   let lastError = null;
   for (let attempt = 1; attempt <= 2; attempt++) {
     const parsed = await askOnce(attempt === 1 ? prompt : `${prompt}\n\n${SHORT_ANSWER_RETRY_NOTE}`);
-    const questions = (parsed.questions || []).filter((q) => {
-      if (typeof q.question !== "string" || !q.question.trim() ||
-          typeof q.topic_name !== "string" || !q.topic_name.trim() ||
-          typeof q.answer !== "string" || !q.answer.trim() ||
-          typeof q.explanation !== "string" || !q.explanation.trim() ||
-          !["쉬움", "보통", "어려움"].includes(q.difficulty) ||
-          !Array.isArray(q.options)) return false;
-      if (q.question_type === "객관식") {
-        return q.options.length === 5 &&
-          q.options.every((option) => typeof option === "string" && option.trim()) &&
-          new Set(q.options).size === 5 && q.options.includes(q.answer);
-      }
-      if (q.question_type === "OX") {
-        return q.options.length === 2 && q.options[0] === "O" && q.options[1] === "X" &&
-          ["O", "X"].includes(q.answer);
-      }
-      // 주관식은 빈 보기 + 문장형이 아닌 단답형 정답만 통과시킨다(기존 DB 문제에는 적용하지 않음).
-      if (q.question_type === "주관식") return q.options.length === 0 && isClearShortAnswer(q.answer);
-      return false;
-    });
-    const unique = [...new Map(questions.map((q) => [q.question.trim(), q])).values()];
-    const counts = {
-      choice: unique.filter((q) => q.question_type === "객관식").length,
-      ox: unique.filter((q) => q.question_type === "OX").length,
-      short: unique.filter((q) => q.question_type === "주관식").length,
-    };
-    if (unique.length === 20 && counts.choice === 7 && counts.ox === 7 && counts.short === 6) {
+    const checked = validateQuestionSet(parsed.questions, { allowImages });
+    if (checked.ok) {
       if (attempt > 1) console.warn(`문제 재생성으로 검증 통과: ${unit.grade}학년 ${unit.subject} ${unit.unit_name}`);
-      return unique;
+      return checked.questions;
     }
-    lastError = new Error(`문제 검증 실패: 전체 ${unique.length}/20, 5지선다 ${counts.choice}/7, OX ${counts.ox}/7, 주관식 ${counts.short}/6`);
+    const firstReject = checked.rejected[0];
+    lastError = new Error(`문제 검증 실패: 전체 ${checked.questions.length}/20, 5지선다 ${checked.counts.choice}/7, OX ${checked.counts.ox}/7, 주관식 ${checked.counts.short}/6${firstReject ? ` (사유 예: ${firstReject.reason})` : ""}`);
   }
   throw lastError;
 }
@@ -914,6 +881,9 @@ async function generateDaily(env) {
           unit_id: unit.id, question: q.question, question_type: q.question_type, topic_name: q.topic_name,
           options: q.options, answer: q.answer, explanation: q.explanation,
           difficulty: q.difficulty, generation_run_id: run.id,
+          acceptable_answers: q.acceptable_answers || [],
+          svg_markup: q.visual?.kind === "svg" ? q.visual.svg : null,
+          image_alt: q.visual?.kind === "svg" ? (q.visual.image_alt || null) : null,
         }));
         await supabase(env, "questions", {
           method: "POST", headers: { prefer: "return=minimal" }, body: JSON.stringify(rows),

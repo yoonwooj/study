@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { TYPE, answerText } from '../lib/quiz.js'
+import { visualOf } from '../lib/visual.js'
 
 export default function QuizScreen({ run, subj, text, onText, onSubmit, onNext, onQuit, onQuitSave, submitting = false, submitError = '' }) {
   const [showQuitConfirm, setShowQuitConfirm] = useState(false)
@@ -9,6 +10,7 @@ export default function QuizScreen({ run, subj, text, onText, onSubmit, onNext, 
   const answered = run.ok !== null
   const correctIndex = run.serverBacked ? run.correctAnswerIndex : q.a
   const correctValue = run.serverBacked ? run.correctAnswerValue : q.a
+  const visual = visualOf(q)
   const mark = (right, picked) => (answered ? (right ? ' right' : picked ? ' wrong' : '') : '')
   return (
     <div className="app quiz" data-subject={subj}>
@@ -20,6 +22,13 @@ export default function QuizScreen({ run, subj, text, onText, onSubmit, onNext, 
       <main className="qbody">
         <p className="tags"><span>{run.previewOnly ? q.unit : run.retry ? '다시 풀기' : q.unit}</span><span>{TYPE[q.t]}</span></p>
         <h2 className="qtext">{q.q}</h2>
+        {visual && (
+          <figure className="qvisual">
+            {visual.kind === 'image'
+              ? <img src={visual.url} alt={visual.alt} loading="lazy" decoding="async" />
+              : <div className="qvisual-svg" role="img" aria-label={visual.alt} dangerouslySetInnerHTML={{ __html: visual.svg }} />}
+          </figure>
+        )}
         {q.t === 'c' && (
           <div className="opts">
             {q.o.map((o, k) => (

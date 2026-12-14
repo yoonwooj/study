@@ -85,6 +85,11 @@ h1,h2,h3,p{margin:0}
 .tags{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
 .tags span{padding:3px 10px;border-radius:999px;background:var(--soft);color:var(--pri);font-size:.78rem;font-weight:500}
 .qtext{font-size:1.3rem;font-weight:700;line-height:1.5;margin-bottom:22px}
+/* 문제에 붙은 도형·그래프·표(SVG)와 삽화 */
+.qvisual{margin:0 0 18px;display:flex;justify-content:center}
+.qvisual img{max-width:100%;height:auto;border-radius:14px;border:1px solid var(--line,#E5E7EB);background:#fff}
+.qvisual-svg{width:100%;max-width:340px;line-height:0}
+.qvisual-svg svg{width:100%;height:auto;display:block;overflow:visible}
 .opts{display:grid;gap:10px}
 .opt{display:flex;align-items:center;gap:12px;padding:15px;text-align:left;background:var(--card);border:2px solid transparent;border-radius:14px;font-size:1rem}
 .opt i{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--bg);font-style:normal;font-size:.82rem;font-weight:700;flex:0 0 auto}

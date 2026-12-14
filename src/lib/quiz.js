@@ -5,7 +5,12 @@ export const CORE_N = 20
 export const PER_SLIDE = 3
 export const TYPE = { c: '5지선다', ox: 'O/X', s: '주관식' }
 
-export const norm = (v) => String(v).replace(/[\s.,!?]/g, '').toLowerCase()
+export const norm = (v) => String(v)
+  .normalize('NFC')
+  // 서버 채점과 같은 기준(공백 무시)에 인용부호·괄호·가운뎃점까지 더해 비교합니다.
+  // 예: "문화 적 차이"·"'문화적차이'"도 서버에서 정답으로 인정되는 표기입니다.
+  .replace(/[\s.,!?·・、"'’‘(){}\[\]<>~\-–—_·:;]/g, '')
+  .toLowerCase()
 export const shuffle = (a) => {
   const b = [...a]
   for (let i = b.length - 1; i > 0; i--) {
