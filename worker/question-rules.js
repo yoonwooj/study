@@ -11,9 +11,9 @@ export const MODEL_BY_GRADE = {
   1: "gpt-4.1-mini",
   2: "gpt-4.1-mini",
   3: "gpt-4.1-mini",
-  4: "gpt-5",
-  5: "gpt-5",
-  6: "gpt-5",
+  4: "gpt-5.1",
+  5: "gpt-5.1",
+  6: "gpt-5.1",
 };
 export const IMAGE_MODEL = "gpt-image-1";
 
@@ -362,12 +362,29 @@ export function validateQuestionSet(rawQuestions, { allowImages = false } = {}) 
     ox: valid.filter((q) => q.question_type === "OX").length,
     short: valid.filter((q) => q.question_type === "주관식").length,
   };
-  const ok =
-    valid.length === QUESTIONS_PER_SET &&
-    counts.choice === QUESTION_TYPE_MIX.choice &&
-    counts.ox === QUESTION_TYPE_MIX.ox &&
-    counts.short === QUESTION_TYPE_MIX.short;
-  return { ok, questions: valid, counts, rejected };
+  let trimmed = valid;
+  if (
+    counts.choice >= QUESTION_TYPE_MIX.choice &&
+    counts.ox >= QUESTION_TYPE_MIX.ox &&
+    counts.short >= QUESTION_TYPE_MIX.short
+  ) {
+    let c = 0, o = 0, s = 0;
+    trimmed = [];
+    for (const q of valid) {
+      if (q.question_type === "객관식" && c < QUESTION_TYPE_MIX.choice) {
+        trimmed.push(q);
+        c++;
+      } else if (q.question_type === "OX" && o < QUESTION_TYPE_MIX.ox) {
+        trimmed.push(q);
+        o++;
+      } else if (q.question_type === "주관식" && s < QUESTION_TYPE_MIX.short) {
+        trimmed.push(q);
+        s++;
+      }
+    }
+  }
+  const ok = trimmed.length === QUESTIONS_PER_SET;
+  return { ok, questions: trimmed, counts, rejected };
 }
 
 // 세션에 넣을 정답 후보: 정답 + 허용 복수 정답(중복 제거)
