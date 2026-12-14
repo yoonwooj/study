@@ -8,7 +8,16 @@ const hasBatchim = (value) => {
   if (code < 0xac00 || code > 0xd7a3) return false
   return (code - 0xac00) % 28 !== 0
 }
-const nameUi = (name) => (hasBatchim(name) ? `${name}이의` : `${name}의`)
+// 공백을 뺀 값이 한글 완성형 3글자(성+이름 2글자)일 때만 성을 떼고 이름만 씁니다.
+const givenName = (value) => {
+  const text = String(value || '').trim()
+  const compact = text.replace(/\s+/g, '')
+  return /^[가-힣]{3}$/.test(compact) ? compact.slice(1) : text
+}
+const nameUi = (name) => {
+  const display = givenName(name)
+  return hasBatchim(display) ? `${display}이의` : `${display}의`
+}
 const nameGa = (name) => (hasBatchim(name) ? `${name}이가` : `${name}가`)
 
 const fmtCount = (value) => Number(value || 0).toLocaleString('ko-KR')
