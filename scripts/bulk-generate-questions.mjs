@@ -389,7 +389,7 @@ async function runGenerate(jobs) {
           difficulty: q.difficulty,
           acceptable_answers: q.acceptable_answers || [],
           svg_markup: q.visual?.kind === 'svg' ? q.visual.svg : null,
-          image_alt: q.visual?.kind !== 'none' ? (q.visual?.image_alt || null) : null,
+          image_alt: q.visual?.kind === 'image' ? (q.visual?.image_alt || null) : null,
           set_no: job.setNo,
           generation_run_id: runId,
         }))
@@ -481,7 +481,7 @@ async function loadImageJobs(limit) {
     }
   } catch { /* 목록이 없으면 DB에서 만듭니다. */ }
   // 2) 목록이 없으면 DB에서 사진이 필요한 문제를 고릅니다.
-  const rows = await restAll(`questions?select=id,unit_id,question,image_alt,image_url,set_no&image_alt=not.is.null&image_url=is.null&order=id.asc`, { maxRows: Math.max(limit * 2, 1000) })
+  const rows = await restAll(`questions?select=id,unit_id,question,image_alt,image_url,set_no&image_alt=not.is.null&image_url=is.null&svg_markup=is.null&order=id.asc`, { maxRows: Math.max(limit * 2, 1000) })
   const unitIds = [...new Set((rows || []).map((row) => Number(row.unit_id)))]
   const units = unitIds.length
     ? await rest(`textbook_units?select=id,grade,semester,subject,unit_name&id=in.(${unitIds.join(',')})&limit=500`)
