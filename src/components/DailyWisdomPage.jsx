@@ -33,6 +33,7 @@ export default function DailyWisdomPage({ grade = 1 }) {
   const [speechRate, setSpeechRate] = useState(1)
   const [repeat, setRepeat] = useState(false)
   const [speaking, setSpeaking] = useState(false)
+  const [playingFavorite, setPlayingFavorite] = useState('')
   const [puzzleWords, setPuzzleWords] = useState([])
   const [selectedWords, setSelectedWords] = useState([])
   const [puzzleChecked, setPuzzleChecked] = useState(false)
@@ -145,9 +146,15 @@ export default function DailyWisdomPage({ grade = 1 }) {
     utterance.onstart = () => setSpeaking(true)
     utterance.onend = () => {
       if (shouldRepeat && repeatRef.current && currentTextRef.current === text) speakWithBrowser(text, true)
-      else setSpeaking(false)
+      else {
+        setSpeaking(false)
+        setPlayingFavorite('')
+      }
     }
-    utterance.onerror = () => setSpeaking(false)
+    utterance.onerror = () => {
+      setSpeaking(false)
+      setPlayingFavorite('')
+    }
     window.speechSynthesis.speak(utterance)
   }
 
@@ -173,16 +180,19 @@ export default function DailyWisdomPage({ grade = 1 }) {
         })
       } else {
         setSpeaking(false)
+        setPlayingFavorite('')
       }
     }
     audio.onerror = () => {
       if (audioRef.current === audio) audioRef.current = null
       setSpeaking(false)
+      setPlayingFavorite('')
       if (fallbackText) speakWithBrowser(fallbackText, shouldRepeat)
     }
     audio.play().catch((error) => {
       if (audioRef.current === audio) audioRef.current = null
       setSpeaking(false)
+      setPlayingFavorite('')
       if (fallbackText && error?.name !== 'AbortError') speakWithBrowser(fallbackText, shouldRepeat)
     })
   }
@@ -198,9 +208,16 @@ export default function DailyWisdomPage({ grade = 1 }) {
   }
   const playQuoteByContent = (text) => {
     const target = String(text || '').trim()
+    if (!target) return
     const match = items.find((entry) => String(entry.content || '').trim() === target)
-    if (match?.id) playAudio(`/audio/quotes/${match.id}.mp3`, { fallbackText: target })
-    else speakWithBrowser(target)
+    // 신규 명언(425번 이후)은 저장소에 MP3 파일이 없으므로 404를 기다리지 않고 브라우저 음성으로 바로 읽습니다.
+    if (match?.id && Number(match.id) <= 424) {
+      playAudio(`/audio/quotes/${match.id}.mp3`, { fallbackText: target })
+      setPlayingFavorite(target)
+    } else {
+      setPlayingFavorite(target)
+      speakWithBrowser(target)
+    }
   }
   const stopSpeaking = () => {
     const audio = audioRef.current
@@ -213,6 +230,7 @@ export default function DailyWisdomPage({ grade = 1 }) {
     }
     if ('speechSynthesis' in window) window.speechSynthesis.cancel()
     setSpeaking(false)
+    setPlayingFavorite('')
   }
 
   const toggleFavorite = () => {
@@ -396,7 +414,7 @@ export default function DailyWisdomPage({ grade = 1 }) {
                     <p>{entry.content}</p>
                     <small>— {entry.author}</small>
                     <div>
-                      <button type="button" onClick={() => playQuoteByContent(entry.content)}>▶ 다시 듣기</button>
+                      <button type="button" className={playingFavorite === entry.content ? 'active' : ''} aria-pressed={playingFavorite === entry.content} onClick={() => playingFavorite === entry.content ? stopSpeaking() : playQuoteByContent(entry.content)}>{playingFavorite === entry.content ? '■ 재생 중 · 정지' : '▶ 다시 듣기'}</button>
                       <button type="button" onClick={() => setFavorites((previous) => previous.filter((saved) => saved.content !== entry.content))}>삭제</button>
                     </div>
                   </article>
