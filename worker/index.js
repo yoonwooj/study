@@ -773,6 +773,77 @@ OX는 핵심 조건이나 개념의 차이를 정확히 이해해야 판단할 �
   throw lastError;
 }
 
+
+async function generateOneTestQuestion(env) {
+  envCheck(env);
+  if (!env.OPENAI_API_KEY) throw new Error("OPENAI_API_KEY Secret이 없습니다.");
+  // 1학년 2학기 국어 1단원: 검증된 교과서 단원만 사용합니다.
+  const rows = await supabase(env,
+    "textbook_units?select=id,grade,semester,subject,publisher,unit_number,unit_name,learning_goal,verification_status,source_note,detailed_topics&id=eq.58&limit=1");
+  const unit = rows?.[0];
+  if (!unit || Number(unit.grade) !== 1 || Number(unit.semester) !== 2 ||
+      unit.subject !== "국어" || !["verified", "official_curriculum_verified"].includes(unit.verification_status)) {
+    throw new Error("테스트용 1학년 국어 단원의 검증 상태를 확인할 수 없습니다.");
+  }
+  const topics = (unit.detailed_topics || []).map((topic) => topic.topic_title).filter(Boolean);
+  const topicOptions = topics.length ? topics : [unit.unit_name];
+  const schema = {
+    type: "object", additionalProperties: false,
+    properties: {
+      question: { type: "string" },
+      topic_name: { type: "string", enum: topicOptions },
+      question_type: { type: "string", enum: ["객관식"] },
+      options: { type: "array", items: { type: "string" }, minItems: 5, maxItems: 5 },
+      answer: { type: "string" },
+      explanation: { type: "string" },
+      difficulty: { type: "string", enum: ["어려움"] },
+    },
+    required: ["question", "topic_name", "question_type", "options", "answer", "explanation", "difficulty"],
+  };
+  const prompt = `초등학교 1학년 2학기 국어 평가 문항을 딱 1개만 만든다.
+반드시 5지선다 객관식 한 문제만 작성한다. 5개 보기는 서로 달라야 하며 정답은 정확히 하나여야 한다.
+난이도는 최상으로 하되 1학년 교육과정 안에서 배운 개념을 새로운 상황에 적용하거나 비교·추론해야 풀 수 있게 만든다.
+단순 암기, 교과서 문장 그대로 묻기, 교육과정 밖 지식, 어려운 어휘는 금지한다.
+오답은 1학년 학생이 할 법한 그럴듯한 오개념으로 만든다. 해설은 어린이가 이해할 수 있게 짧고 정확하게 쓴다.
+단원: ${unit.unit_number}. ${unit.unit_name}
+세부 주제: ${topicOptions.join(" / ")}
+학습 정보: ${unit.learning_goal || "세부 학습 정보 미확인"}
+출처: ${unit.source_note || "추가 출처 메모 없음"}
+topic_name은 세부 주제 목록 중 하나와 정확히 일치시킨다.
+정확히 한 문제만 출력하고, 다른 설명은 덧붙이지 않는다.`;
+  // 비용 보호: API 호출은 최대 1회. 재시도·저장·generation_runs 기록을 하지 않습니다.
+  const response = await fetch("https://api.openai.com/v1/responses", {
+    method: "POST",
+    headers: { authorization: `Bearer ${env.OPENAI_API_KEY}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      model: env.OPENAI_MODEL || "gpt-4o-mini",
+      input: [{ role: "user", content: [{ type: "input_text", text: prompt }] }],
+      max_output_tokens: 1000,
+      text: { format: { type: "json_schema", name: "single_test_question", strict: true, schema } },
+    }),
+  });
+  const payload = await response.json();
+  if (!response.ok) throw new Error(`OpenAI API 오류(${response.status}): ${JSON.stringify(payload).slice(0, 350)}`);
+  const parsed = JSON.parse(outputText(payload));
+  const q = parsed;
+  if (!q || typeof q.question !== "string" || !q.question.trim() ||
+      !topicOptions.includes(q.topic_name) || q.question_type !== "객관식" ||
+      !Array.isArray(q.options) || q.options.length !== 5 ||
+      q.options.some((option) => typeof option !== "string" || !option.trim()) ||
+      new Set(q.options).size !== 5 || !q.options.includes(q.answer) ||
+      typeof q.explanation !== "string" || !q.explanation.trim() || q.difficulty !== "어려움") {
+    throw new Error("생성된 1문제의 형식 검증에 실패했습니다. 비용 보호를 위해 재요청하지 않았습니다.");
+  }
+  return {
+    status: "success",
+    saved: false,
+    api_calls: 1,
+    model: env.OPENAI_MODEL || "gpt-4o-mini",
+    unit: { grade: unit.grade, semester: unit.semester, subject: unit.subject, unit_name: unit.unit_name },
+    question: q,
+  };
+}
+
 async function generateDaily(env) {
   envCheck(env);
   if (!env.OPENAI_API_KEY) throw new Error("OPENAI_API_KEY Secret이 없습니다.");
@@ -1683,6 +1754,17 @@ export default {
     if (url.pathname === "/api/admin/inquiries" || url.pathname.startsWith("/api/admin/inquiries/")) return handleAdminInquiries(request, env);
     if (url.pathname === "/api/notices") return handlePublicNotices(request, env);
     if (url.pathname === "/api/admin/notices" || url.pathname.startsWith("/api/admin/notices/")) return handleAdminNotices(request, env);
+    if (url.pathname === "/api/admin/test-generate-one") {
+      if (request.method !== "POST") return json({ error: "POST 요청만 허용됩니다." }, 405);
+      const expected = env.ADMIN_TEST_TOKEN;
+      const provided = (request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "");
+      if (!expected || provided !== expected) return json({ error: "관리자 테스트 인증에 실패했습니다." }, 401);
+      try { return json(await generateOneTestQuestion(env)); }
+      catch (error) {
+        console.error("Single question test failed:", error);
+        return json({ status: "failed", error: error.message || String(error), api_calls: error.message?.startsWith("OpenAI API 오류") ? 1 : 0 }, 500);
+      }
+    }
     if (url.pathname === "/api/admin/test-save") {
       if (request.method !== "POST") return json({ error: "POST 요청만 허용됩니다." }, 405);
       const expected = env.ADMIN_TEST_TOKEN;
