@@ -48,6 +48,18 @@ const SUPABASE_URL = process.env.SUPABASE_URL || 'https://bcrpgtvrvlqfadiqryif.s
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || ''
 const OPENAI_KEY = process.env.OPENAI_API_KEY || ''
 const BUCKET = 'question-images'
+// 마지막 크레딧으로 도는 경우가 있어 호출마다 사용료를 기록하고 예산을 넘으면 멈춥니다.
+const BUDGET_USD = Number(process.env.BUDGET_USD || 0)
+const USAGE_PATH = path.join('scripts', 'out', 'usage.jsonl')
+const PRICE_TABLE = {
+  'gpt-4.1-mini': [0.4, 1.6],
+  'gpt-4.1': [2.0, 8.0],
+  'gpt-5.1': [1.25, 10.0],
+  'gpt-5': [1.25, 10.0],
+  'gpt-5-mini': [0.25, 2.0],
+}
+const IMAGE_PRICE = { low: 0.011, medium: 0.042, high: 0.167 }
+let spentUsd = null
 const BULK_RUN_DATE = '2026-01-01' // generation_runs.generation_date는 유니크라 bulk 전용 행을 고정 날짜로 씁니다.
 const OUT_DIR = path.join('scripts', 'out')
 
@@ -269,8 +281,37 @@ async function openai(pathname, payload, { label = 'OpenAI' } = {}) {
     let data = null
     try { data = text ? JSON.parse(text) : null } catch { data = text }
     if (!response.ok) throw new Error(`${label} 오류(${response.status}): ${typeof data === 'string' ? data.slice(0, 300) : JSON.stringify(data).slice(0, 300)}`)
+    await recordUsage(pathname, payload, data)
     return data
   })
+}
+
+async function currentSpend() {
+  if (spentUsd !== null) return spentUsd
+  try {
+    const text = await readFile(USAGE_PATH, 'utf8')
+    spentUsd = text.split('\n').filter(Boolean).reduce((sum, line) => {
+      try { return sum + (JSON.parse(line).cost_usd || 0) } catch { return sum }
+    }, 0)
+  } catch { spentUsd = 0 }
+  return spentUsd
+}
+
+async function recordUsage(pathname, payload, data) {
+  let cost = 0
+  const usage = data?.usage
+  if (pathname === 'images/generations') {
+    cost = IMAGE_PRICE[args.quality] || 0.011
+  } else if (usage) {
+    const [inPrice, outPrice] = PRICE_TABLE[payload?.model] || PRICE_TABLE['gpt-4.1']
+    cost = ((usage.input_tokens || 0) * inPrice + (usage.output_tokens || 0) * outPrice) / 1_000_000
+  }
+  await mkdir(OUT_DIR, { recursive: true })
+  await appendFile(USAGE_PATH, JSON.stringify({ at: new Date().toISOString(), path: pathname, model: payload?.model, input_tokens: usage?.input_tokens || 0, output_tokens: usage?.output_tokens || 0, cost_usd: cost }) + '\n', 'utf8')
+  spentUsd = (await currentSpend()) + cost
+  if (BUDGET_USD > 0 && spentUsd > BUDGET_USD) {
+    throw new Error(`budget 초과: 누적 $${spentUsd.toFixed(2)} > 한도 $${BUDGET_USD.toFixed(2)}`)
+  }
 }
 
 function outputText(payload) {
@@ -426,7 +467,7 @@ async function runGenerate(jobs) {
       } catch (error) {
         failures.push({ job: label, error: error.message || String(error) })
         console.error(`✗ ${label} → ${error.message || error}\n`)
-        if (/insufficient_quota|credit_balance_exhausted|OPENAI_API_KEY가 없어|\(401\)/.test(String(error.message))) {
+        if (/insufficient_quota|credit_balance_exhausted|budget 초과|OPENAI_API_KEY가 없어|\(401\)/.test(String(error.message))) {
           console.error('OpenAI 크레딧·키 문제로 전체 작업을 멈춥니다. 남은 작업은 나중에 같은 명령으로 이어서 실행할 수 있습니다.')
           queue.length = 0
         }
@@ -552,7 +593,7 @@ async function runImages() {
     } catch (error) {
       failures.push({ label, error: error.message || String(error) })
       console.error(`✗ ${label} → ${error.message || error}`)
-      if (/insufficient_quota|credit_balance_exhausted|\(401\)/.test(String(error.message))) {
+      if (/insufficient_quota|credit_balance_exhausted|budget 초과|\(401\)/.test(String(error.message))) {
         console.error('OpenAI 크레딧·키 문제로 중단합니다.')
         break
       }
