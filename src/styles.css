@@ -757,6 +757,7 @@ h1,h2,h3,p{margin:0}
 .trial-application-page{padding-bottom:40px}
 .app.login .page{padding-top:16px}
 @media (min-width:700px){.app.login .page{padding-top:28px}}
+.learning-range-mobile-break{display:none}
 @media(max-width:480px){.public-top-nav{justify-content:center}.public-top-nav a{flex:1}}
 
 /* 로그인·회원가입 Hero를 무료 체험 페이지와 같은 그린 테마로 통일 */
@@ -1071,6 +1072,7 @@ textarea:focus-visible){
 @media(max-width:480px){
   .learning-range-backdrop{align-items:center;justify-items:center;padding:10px}
   .learning-range-dialog{max-height:88dvh;padding:20px 16px;border-radius:20px}
+  .learning-range-mobile-break{display:block}
 }
 
 .learning-range-notice{display:table;width:fit-content;max-width:100%;margin:0;padding:11px 12px;border-radius:10px;background:var(--soft);color:var(--pri-text,var(--pri));font-size:.84rem;line-height:1.55;font-weight:650}
