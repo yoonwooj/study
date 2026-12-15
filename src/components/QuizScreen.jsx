@@ -21,6 +21,7 @@ export default function QuizScreen({ run, subj, text, onText, onSubmit, onNext, 
   // 그 상태에서는 하단 고정 시트의 그려진 위치와 탭이 닿는 위치가 어긋나 '다음 문제'가 눌리지 않습니다.
   // ①「확인」을 누르는 순간 키보드를 내리고 ② 시트를 키보드 위(visual viewport)에 붙여 항상 누를 수 있게 합니다.
   const inputRef = useRef(null)
+  const bodyRef = useRef(null)
   const [keyboardInset, setKeyboardInset] = useState(0)
   useEffect(() => {
     const vvp = typeof window !== 'undefined' ? window.visualViewport : null
@@ -34,6 +35,17 @@ export default function QuizScreen({ run, subj, text, onText, onSubmit, onNext, 
     vvp.addEventListener('scroll', update)
     return () => { vvp.removeEventListener('resize', update); vvp.removeEventListener('scroll', update) }
   }, [])
+  // 다음 문제로 넘어가면(run.i 변경) 이전 문제에서 내렸던 스크롤이 그대로 남아 새 문제가 화면 중간부터 보입니다.
+  // 문제마다 맨 위에서 시작하도록 창과 본문 스크롤을 함께 초기화합니다. (문제를 시작할 때도 같은 효과)
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' })
+    // iOS 사파리는 루트·바디 두 곳을 직접 눌러야 확실히 올라갑니다.
+    document.documentElement.scrollTop = 0
+    document.body.scrollTop = 0
+    // 본문이 안에서 스크롤되는 화면(넓은 PC 화면 등)에서도 같은 문제가 생기지 않게 함께 올립니다.
+    if (bodyRef.current) bodyRef.current.scrollTop = 0
+  }, [run.i])
   const answeredCount = run.i + (run.ok !== null ? 1 : 0)
   const canSavePartial = answeredCount > 0 && !run.retry && run.kind !== 'note' && !run.previewOnly
   const q = run.qs[run.i]
@@ -102,7 +114,7 @@ export default function QuizScreen({ run, subj, text, onText, onSubmit, onNext, 
         <div className="progress"><span style={{ width: `${((run.i + (answered ? 1 : 0)) / run.qs.length) * 100}%` }} /></div>
         <span className="count">{run.i + 1}/{run.qs.length}</span>
       </header>
-      <main className="qbody">
+      <main className="qbody" ref={bodyRef}>
         <p className="tags">
           <span>{run.previewOnly ? q.unit : run.retry ? '다시 풀기' : q.unit}</span><span>{TYPE[q.t]}</span>
           {canReport && (
