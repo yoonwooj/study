@@ -51,9 +51,18 @@ export default function LoginPage({ onLogin, notice = '' }) {
   }
 
   return (
-    <div className="app login account-center" data-subject="kor">
+    <div className="app login account-center auth-v3" data-subject="kor">
       <main className="page">
-        <section className="hero"><small>Step20</small><b>로그인</b></section>
+        <header className="auth-header">
+          <div className="auth-brand-row">
+            <picture className="auth-logo">
+              <source srcSet="/daily20-logo-dark.png" media="(prefers-color-scheme: dark)" />
+              <img src="/daily20-logo.png" alt="Step20" width="481" height="140" />
+            </picture>
+            <span className="auth-brand-divider" aria-hidden="true" />
+            <h1 className="auth-title">로그인</h1>
+          </div>
+        </header>
         <form className="card login-form" onSubmit={submit}>
           <label className="field">아이디
             <input type="text" value={id} onChange={(e) => {

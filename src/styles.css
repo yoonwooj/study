@@ -1427,3 +1427,355 @@ textarea:focus-visible){
 .qreport-toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:60;margin:0;padding:11px 16px;border-radius:999px;background:#182230;color:#fff;font-size:.84rem;font-weight:600;box-shadow:0 10px 26px rgba(16,24,40,.28);max-width:calc(100% - 32px);text-align:center}
 /* 좁은 휴대폰(375~414px)에서는 사유 칩이 두 줄로 접히고 입력칸·버튼이 화면 폭을 넘지 않게 합니다. */
 @media (max-width:414px){.qreport-pop{padding:12px}.qreport-pop>p{margin-bottom:8px}.qreport-reasons{gap:7px}.qreport-reasons button{padding:8px 11px;font-size:.82rem}.qreport-memo{margin-top:9px;padding:10px 11px}.qreport-foot{gap:8px}.qreport-foot .qreport-send{padding:11px 12px;font-size:.88rem}}
+
+/* ══════════════════════════════════════════════════════════════════
+   로그인 · 회원가입 v3 (`.auth-v3` 스코프)
+   - 승인된 v3 시안(무채색 배경 + 흰 카드 + 차콜 CTA)을 화면에만 적용합니다.
+   - 모든 선택자를 `.app.login.auth-v3` 로 격리해 다른 학습 화면에는 영향이 없습니다.
+   - 기존 기능·검증·제출 로직은 그대로이고 스타일만 바뀝니다.
+   ══════════════════════════════════════════════════════════════════ */
+.app.login.auth-v3{
+  --av3-bg:#F6F7F9;
+  --av3-card:#FFFFFF;
+  --av3-field:#F3F4F6;
+  --av3-muted:#F9FAFB;
+  --av3-ink:#191F28;
+  --av3-ink-2:#4B5563;
+  --av3-sub:#6B7280;
+  --av3-placeholder:#9CA3AF;
+  --av3-line:#E5E7EB;
+  --av3-line-soft:#F0F1F4;
+  --av3-accent:#191F28;
+  --av3-accent-hover:#2B3340;
+  --av3-accent-active:#0F141C;
+  --av3-accent-ink:#FFFFFF;
+  --av3-disabled:#D1D5DB;
+  --av3-disabled-ink:#FFFFFF;
+  --av3-brand:#2563EB;
+  --av3-kakao:#FEE500;
+  --av3-kakao-hover:#F5DC00;
+  --av3-kakao-ink:#191919;
+  --av3-ring:rgba(25,31,40,.06);
+  --av3-shadow:0 4px 24px rgba(17,24,39,.04);
+  max-width:none;
+  padding-bottom:0;
+  background:var(--av3-bg);
+  color:var(--av3-ink);
+}
+.app.login.auth-v3 .page{gap:0}
+.app.login.auth-v3.account-center{padding:40px 20px}
+.app.login.auth-v3.account-center>.page{max-width:420px}
+.app.login.auth-v3 .signup-page{max-width:540px;padding:48px 20px 64px}
+
+/* 상단 로고 + 구분선 + 볼드 제목 (히어로 배너 대체) */
+.app.login.auth-v3 .auth-header{display:grid;gap:8px;margin:0 0 24px;padding:0 4px}
+.app.login.auth-v3 .auth-brand-row{display:flex;align-items:center;gap:12px;min-width:0}
+.app.login.auth-v3 .auth-logo{display:flex;align-items:center;flex:0 0 auto;margin:0}
+.app.login.auth-v3 .auth-logo img{display:block;height:28px;width:auto}
+.app.login.auth-v3 .auth-brand-divider{flex:0 0 auto;width:1px;height:18px;background:var(--av3-line)}
+.app.login.auth-v3 .auth-title{margin:0;font-size:24px;font-weight:800;letter-spacing:-.03em;line-height:1.25;color:var(--av3-ink)}
+.app.login.auth-v3 .auth-sub{margin:0;font-size:14px;letter-spacing:-.01em;color:var(--av3-sub)}
+
+/* 카드 */
+.app.login.auth-v3 .login-form{
+  background:var(--av3-card);
+  border:1px solid var(--av3-line-soft);
+  border-radius:20px;
+  padding:32px 28px;
+  box-shadow:var(--av3-shadow);
+  gap:16px;
+}
+.app.login.auth-v3 .login-form.signup-card{gap:14px}
+.app.login.auth-v3 .signup-confirm-card{gap:12px}
+
+/* 라벨 */
+.app.login.auth-v3 .login-form .field{
+  color:var(--av3-ink);
+  font-size:13.5px;
+  font-weight:600;
+  letter-spacing:-.01em;
+  gap:7px;
+}
+.app.login.auth-v3 .school-picker .field>label{font-size:13.5px;font-weight:600;color:var(--av3-ink);letter-spacing:-.01em}
+
+/* 입력칸 · 셀렉트 */
+.app.login.auth-v3 .login-form .field input:not([type="checkbox"]),
+.app.login.auth-v3 .login-form .field select{
+  height:48px;
+  min-height:48px;
+  padding:0 14px;
+  border:1.5px solid transparent;
+  border-radius:12px;
+  background-color:var(--av3-field);
+  color:var(--av3-ink);
+  font-size:15px;
+  font-weight:400;
+  transition:background-color .15s ease,border-color .15s ease,box-shadow .15s ease;
+}
+.app.login.auth-v3 .login-form .field select{
+  -webkit-appearance:none;
+  appearance:none;
+  padding-right:40px;
+  background-image:url("data:image/svg+xml,%3Csvg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238A94A6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;
+  background-position:right 14px center;
+}
+.app.login.auth-v3 .login-form .field input::placeholder{color:var(--av3-placeholder);font-size:14px}
+.app.login.auth-v3 .login-form .field span.pw-field>input{padding-right:52px}
+
+/* 포커스: 흰 면 + 차콜 테두리 (공통 그린 포커스보다 우선) */
+.app.login.auth-v3 :is(input:not([type="checkbox"]):focus,
+input:not([type="checkbox"]):focus-visible,
+select:focus,
+select:focus-visible,
+textarea:focus,
+textarea:focus-visible){
+  background-color:var(--av3-card) !important;
+  border-color:var(--av3-accent) !important;
+  outline:0 !important;
+  box-shadow:0 0 0 3px var(--av3-ring) !important;
+}
+
+/* 비밀번호 안경 토글은 기존 그대로 가운데 정렬만 맞춥니다. */
+.app.login.auth-v3 .login-form .pw-toggle{right:8px;color:var(--av3-sub)}
+.app.login.auth-v3 .login-form .pw-toggle[aria-pressed="true"]{color:var(--av3-ink)}
+
+/* 아이디 기억하기 · 안내 문구 */
+.app.login.auth-v3 .login-form .login-utility-row{margin-top:-2px}
+.app.login.auth-v3 .login-form .remember-id{color:var(--av3-ink-2);font-size:13.5px;font-weight:500}
+.app.login.auth-v3 .login-form .remember-id input{width:17px;height:17px;accent-color:var(--av3-accent)}
+.app.login.auth-v3 .login-form .sub{font-size:13px;color:var(--av3-sub);line-height:1.55}
+.app.login.auth-v3 .login-form .err{font-size:13px;font-weight:600;color:var(--no)}
+
+/* 기본 CTA (로그인 · 회원가입 · 인증 안내 이동) */
+.app.login.auth-v3 .login-form button.btn[type="submit"],
+.app.login.auth-v3 .login-form a.btn.signup-link{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  height:50px;
+  min-height:50px;
+  padding:0 18px;
+  border:0;
+  border-radius:12px;
+  background:var(--av3-accent);
+  color:var(--av3-accent-ink);
+  font-size:15.5px;
+  font-weight:600;
+  letter-spacing:-.01em;
+  text-decoration:none;
+  box-shadow:none;
+}
+.app.login.auth-v3 .login-form button.btn[type="submit"]:hover:not(:disabled),
+.app.login.auth-v3 .login-form a.btn.signup-link:hover{background:var(--av3-accent-hover)}
+.app.login.auth-v3 .login-form button.btn[type="submit"]:active:not(:disabled){background:var(--av3-accent-active);transform:translateY(1px)}
+.app.login.auth-v3 .login-form button.btn[type="submit"]:focus-visible,
+.app.login.auth-v3 .login-form a.btn.signup-link:focus-visible{outline:3px solid var(--av3-accent);outline-offset:2px}
+.app.login.auth-v3 .login-form .id-check-button:focus-visible,
+.app.login.auth-v3 .school-search-button:focus-visible{outline:2px solid var(--av3-accent);outline-offset:2px}
+.app.login.auth-v3 .login-form button.btn[type="submit"]:disabled,
+.app.login.auth-v3 .login-form button.btn[type="submit"]:disabled:hover{
+  background:var(--av3-disabled);
+  color:var(--av3-disabled-ink);
+  transform:none;
+}
+
+/* 하단 도움말 링크 */
+.app.login.auth-v3 .login-help-links{margin-top:2px;gap:10px;color:var(--av3-sub);font-size:13.5px}
+.app.login.auth-v3 .login-help-links a{color:var(--av3-sub);font-weight:500;text-decoration:none}
+.app.login.auth-v3 .login-help-links a:hover{color:var(--av3-ink);text-decoration:underline}
+.app.login.auth-v3 .login-help-links a:focus-visible{outline:2px solid var(--av3-accent);outline-offset:3px;border-radius:4px}
+
+/* 첫 방문 토스트도 같은 차콜 톤으로 */
+.app.login.auth-v3 .visit-toast{background:var(--av3-accent);color:var(--av3-accent-ink);box-shadow:0 10px 28px rgba(17,24,39,.18)}
+
+/* 카카오 가입 버튼 + 힌트 */
+.app.login.auth-v3 .kakao-login{
+  height:50px;
+  min-height:50px;
+  gap:8px;
+  border:0;
+  border-radius:12px;
+  background:var(--av3-kakao);
+  color:var(--av3-kakao-ink);
+  font-size:15px;
+  font-weight:600;
+}
+.app.login.auth-v3 .kakao-login:hover:not(:disabled){background:var(--av3-kakao-hover)}
+.app.login.auth-v3 .kakao-login-icon{width:18px;height:18px}
+.app.login.auth-v3 .kakao-login-hint{text-align:center;color:var(--av3-sub);font-size:12.5px;line-height:1.45}
+.app.login.auth-v3 .kakao-login-error{text-align:center;font-size:12.5px;font-weight:600;color:var(--no)}
+.app.login.auth-v3 .kakao-login-wrap{gap:8px}
+
+/* '또는 이메일로 직접 입력' 구분선 */
+.app.login.auth-v3 .oauth-divider{margin:6px 0 2px;gap:12px;color:var(--av3-placeholder);font-size:12.5px;font-weight:500}
+.app.login.auth-v3 .oauth-divider::before,
+.app.login.auth-v3 .oauth-divider::after{background:var(--av3-line-soft)}
+
+/* 01 · 02 단계 배지 */
+.app.login.auth-v3 .signup-section-title{align-items:flex-start;gap:10px;margin:8px 0 2px}
+.app.login.auth-v3 .signup-section-title>span{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:auto;
+  min-width:24px;
+  height:24px;
+  margin-top:2px;
+  padding:0 8px;
+  border-radius:999px;
+  background:var(--av3-field);
+  color:var(--av3-ink);
+  font-size:12px;
+  font-weight:700;
+}
+.app.login.auth-v3 .signup-section-title>div{gap:2px}
+.app.login.auth-v3 .signup-section-title strong{font-size:16px;font-weight:700;letter-spacing:-.015em;color:var(--av3-ink)}
+.app.login.auth-v3 .signup-section-title small{font-size:13px;color:var(--av3-sub)}
+.app.login.auth-v3 .signup-divider{height:1px;background:var(--av3-line-soft);margin:22px 0 18px}
+.app.login.auth-v3 .signup-form-grid{gap:16px 14px}
+
+/* 아이디 + 중복 확인 인라인 버튼 */
+.app.login.auth-v3 .login-form .id-check-row{gap:8px}
+.app.login.auth-v3 .login-form .id-check-button{
+  height:48px;
+  padding:0 16px;
+  border:1px solid var(--av3-line);
+  border-radius:12px;
+  background:var(--av3-card);
+  color:var(--av3-ink);
+  font-size:13.5px;
+  font-weight:600;
+  white-space:nowrap;
+}
+.app.login.auth-v3 .login-form .id-check-button:hover:not(:disabled){background:var(--av3-muted)}
+.app.login.auth-v3 .login-form .id-check-button:disabled{opacity:.5;background:var(--av3-card)}
+.app.login.auth-v3 .login-form .id-check-ok{color:var(--ok);font-weight:600;font-size:12px}
+.app.login.auth-v3 .login-form .id-check-message{color:var(--no);font-weight:600;font-size:12px}
+.app.login.auth-v3 .login-form .id-help{color:var(--av3-sub);font-weight:400;font-size:12px}
+
+/* 학교 검색 (SchoolPicker) */
+.app.login.auth-v3 .school-search-button{
+  height:48px;
+  padding:0 16px;
+  border:1px solid var(--av3-line);
+  border-radius:12px;
+  background:var(--av3-card);
+  color:var(--av3-ink);
+  font-size:13.5px;
+  font-weight:600;
+}
+.app.login.auth-v3 .school-search-button:hover:not(:disabled),
+.app.login.auth-v3 .school-search-button:focus-visible:not(:disabled){background:var(--av3-muted)}
+.app.login.auth-v3 .school-search-button:disabled{background:var(--av3-card);color:var(--av3-sub);opacity:.6}
+.app.login.auth-v3 .school-search-results{border:1px solid var(--av3-line);border-radius:12px;background:var(--av3-card)}
+.app.login.auth-v3 .school-search-results button{border:1px solid var(--av3-line-soft);border-radius:10px;background:var(--av3-muted);color:var(--av3-ink)}
+.app.login.auth-v3 .school-search-results button.selected{border-color:var(--av3-accent);background:var(--av3-field)}
+.app.login.auth-v3 .school-search-results button span{color:var(--av3-sub)}
+.app.login.auth-v3 .school-selected{color:var(--ok);font-weight:600}
+.app.login.auth-v3 .school-picker-message{color:var(--no)}
+.app.login.auth-v3 .school-picker-help{color:var(--av3-sub)}
+
+/* 패밀리 요금제 박스 */
+.app.login.auth-v3 .family-plan-option{
+  margin-top:2px;
+  padding:16px;
+  border:1px solid var(--av3-line-soft);
+  border-radius:12px;
+  background:var(--av3-muted);
+}
+.app.login.auth-v3 .family-plan-option .signup-consent{padding:0;border:0;border-radius:0;background:transparent}
+.app.login.auth-v3 .family-plan-check strong{font-size:14px;font-weight:700;color:var(--av3-ink)}
+.app.login.auth-v3 .family-plan-check span{font-size:13px;color:var(--av3-ink-2);line-height:1.5}
+.app.login.auth-v3 .family-children-list{gap:12px;margin-top:14px}
+.app.login.auth-v3 .family-child-card{padding:14px;border:1px solid var(--av3-line-soft);border-radius:12px;background:var(--av3-card)}
+.app.login.auth-v3 .family-child-heading strong{font-size:13.5px;font-weight:700;color:var(--av3-ink)}
+.app.login.auth-v3 .family-add-child{
+  height:46px;
+  border:1px dashed var(--av3-line);
+  border-radius:12px;
+  background:var(--av3-card);
+  color:var(--av3-ink);
+  font-size:13.5px;
+  font-weight:600;
+  box-shadow:none;
+}
+.app.login.auth-v3 .family-add-child:hover{background:var(--av3-muted)}
+
+/* 필수 약관 동의 박스 */
+.app.login.auth-v3 .signup-consent{
+  margin-top:2px;
+  padding:16px;
+  gap:10px;
+  border:0;
+  border-radius:12px;
+  background:var(--av3-muted);
+  color:var(--av3-ink-2);
+  font-size:12.5px;
+  line-height:1.6;
+}
+.app.login.auth-v3 .signup-consent input{width:18px;height:18px;margin-top:2px;accent-color:var(--av3-accent)}
+.app.login.auth-v3 .signup-consent strong{color:var(--av3-ink);font-weight:700}
+.app.login.auth-v3 .signup-consent .legal-inline-link{color:var(--av3-brand)}
+
+/* 가입 카드 하단 안내 · 상태 문구 */
+.app.login.auth-v3 .signup-note,
+.app.login.auth-v3 .signup-legal{
+  margin:0;
+  padding:0;
+  border:0;
+  background:transparent;
+  color:var(--av3-sub);
+  font-size:12.5px;
+  line-height:1.5;
+  text-align:center;
+}
+.app.login.auth-v3 .signup-card>h2{color:var(--av3-ink);font-size:1.15rem;font-weight:700}
+.app.login.auth-v3 .signup-card>.sub{color:var(--av3-sub);line-height:1.7}
+.app.login.auth-v3 .signup-card>.sub strong{color:var(--av3-ink)}
+.app.login.auth-v3 .signup-success-icon{background:var(--av3-field);color:var(--av3-ink)}
+
+@media (max-width:520px){
+  .app.login.auth-v3.account-center{padding:28px 16px}
+  .app.login.auth-v3 .signup-page{padding:28px 16px 48px}
+  .app.login.auth-v3 .login-form{padding:24px 20px;border-radius:18px}
+  .app.login.auth-v3 .auth-header{margin-bottom:20px}
+  .app.login.auth-v3 .auth-title{font-size:22px}
+  .app.login.auth-v3 .signup-form-grid{grid-template-columns:1fr;gap:14px}
+  .app.login.auth-v3 .signup-section-title{margin-top:4px}
+}
+
+/* 다크 모드: 대비가 무너지지 않도록 면·글자·버튼을 함께 뒤집습니다. */
+@media (prefers-color-scheme: dark){
+  .app.login.auth-v3{
+    --av3-bg:#101318;
+    --av3-card:#1a1f27;
+    --av3-field:#242a34;
+    --av3-muted:#1e242d;
+    --av3-ink:#f2f4f7;
+    --av3-ink-2:#c9d0da;
+    --av3-sub:#9aa4b2;
+    --av3-placeholder:#7c8798;
+    --av3-line:#2a313c;
+    --av3-line-soft:#262d36;
+    --av3-accent:#edeff3;
+    --av3-accent-hover:#ffffff;
+    --av3-accent-active:#dfe3ea;
+    --av3-accent-ink:#191f28;
+    --av3-disabled:#2f3742;
+    --av3-disabled-ink:#8a94a6;
+    --av3-brand:#8ab4ff;
+    --av3-ring:rgba(255,255,255,.12);
+    --av3-shadow:0 4px 24px rgba(0,0,0,.4);
+  }
+  .app.login.auth-v3 :is(input:not([type="checkbox"]):focus,
+  input:not([type="checkbox"]):focus-visible,
+  select:focus,
+  select:focus-visible,
+  textarea:focus,
+  textarea:focus-visible){
+    box-shadow:0 0 0 3px var(--av3-ring) !important;
+  }
+  .app.login.auth-v3 .login-form .pw-toggle[aria-pressed="true"]{color:var(--av3-ink)}
+  .app.login.auth-v3 .visit-toast{background:#2b3340;color:#f2f4f7}
+}

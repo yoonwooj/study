@@ -17,6 +17,22 @@ function saveSignupDraft(draft) {
   try { window.localStorage.setItem(SIGNUP_DRAFT_KEY, JSON.stringify(draft)) } catch {}
 }
 
+function AuthBrandHeader({ title, sub = '' }) {
+  return (
+    <header className="auth-header auth-header-signup">
+      <div className="auth-brand-row">
+        <picture className="auth-logo">
+          <source srcSet="/daily20-logo-dark.png" media="(prefers-color-scheme: dark)" />
+          <img src="/daily20-logo.png" alt="Step20" width="481" height="140" />
+        </picture>
+        <span className="auth-brand-divider" aria-hidden="true" />
+        <h1 className="auth-title">{title}</h1>
+      </div>
+      {sub && <p className="auth-sub">{sub}</p>}
+    </header>
+  )
+}
+
 export default function SignupPage({ onLogin }) {
   const [email, setEmail] = useState(() => readSignupDraft().email || '')
   const [loginId, setLoginId] = useState(() => readSignupDraft().loginId || '')
@@ -102,13 +118,9 @@ export default function SignupPage({ onLogin }) {
 
   if (emailConfirmation) {
     return (
-      <div className="app login" data-subject="kor">
+      <div className="app login auth-v3" data-subject="kor">
         <main className="page signup-page">
-          <section className="hero signup-hero">
-            <small>WELCOME</small>
-            <b>이메일을 확인해 주세요</b>
-            <p>보호자 계정 등록이 접수되었습니다.</p>
-          </section>
+          <AuthBrandHeader title="이메일을 확인해 주세요" sub="보호자 계정 등록이 접수되었습니다." />
           <section className="card login-form signup-card signup-confirm-card">
             <div className="signup-success-icon" aria-hidden="true">✉</div>
             <h2>인증 메일을 보냈어요</h2>
@@ -122,14 +134,14 @@ export default function SignupPage({ onLogin }) {
   }
 
   return (
-    <div className="app login" data-subject="kor">
+    <div className="app login auth-v3" data-subject="kor">
       <main className="page signup-page">
-        <section className="hero signup-hero">
-          <b>보호자 회원가입</b>
-          <p>보호자와 자녀 정보를 한 번에 입력하고 계정을 만들어 주세요.</p>
-        </section>
+        <AuthBrandHeader
+          title="보호자 회원가입"
+          sub="보호자와 자녀 정보를 한 번에 입력하고 계정을 만들어 주세요."
+        />
 
-        <form className="card login-form signup-card" onSubmit={submit}>
+        <form className="card login-form signup-card auth-card" onSubmit={submit}>
           <KakaoLoginButton intent="signup" label="카카오로 가입하기" hint="카카오 계정으로 가입하면 자녀 정보는 다음 화면에서 한 번만 입력해요." />
           <div className="oauth-divider signup-grid-full" role="separator" aria-label="이메일로 가입"><span>또는 이메일로 직접 입력</span></div>
           <div className="signup-section-title signup-grid-full">
