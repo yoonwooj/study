@@ -1539,6 +1539,10 @@ textarea:focus-visible){
 /* 비밀번호 안경 토글은 기존 그대로 가운데 정렬만 맞춥니다. */
 .app.login.auth-v3 .login-form .pw-toggle{right:8px;color:var(--av3-sub)}
 .app.login.auth-v3 .login-form .pw-toggle[aria-pressed="true"]{color:var(--av3-ink)}
+.app.login.auth-v3 .login-form .pw-toggle:focus-visible{outline:3px solid var(--av3-accent);outline-offset:1px}
+@media (hover:hover) and (pointer:fine){
+  .app.login.auth-v3 .login-form .pw-toggle:hover{background:rgba(25,31,40,.06)}
+}
 
 /* 아이디 기억하기 · 안내 문구 */
 .app.login.auth-v3 .login-form .login-utility-row{margin-top:-2px}
@@ -1778,5 +1782,6 @@ textarea:focus-visible){
     box-shadow:0 0 0 3px var(--av3-ring) !important;
   }
   .app.login.auth-v3 .login-form .pw-toggle[aria-pressed="true"]{color:var(--av3-ink)}
+  .app.login.auth-v3 .login-form .pw-toggle:hover{background:rgba(255,255,255,.08)}
   .app.login.auth-v3 .visit-toast{background:#2b3340;color:#f2f4f7}
 }
