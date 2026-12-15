@@ -8,7 +8,12 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": true
   },
-  "triggers": {
-    "crons": ["0 19 * * *"]
-  }
+  // 2026-12-16: 매일 04:00 KST 자동 문제 생성 Cron Trigger를 잠시 꺼 두었습니다.
+  // OpenAI 크레딧 소진(429 credit_balance_exhausted)으로 12-11~12-16 6일 연속 0/20 실패해서,
+  // 실패 기록만 쌓이지 않게 scheduled() 호출 자체를 멈춘 상태입니다.
+  // 크레딧을 다시 충전한 뒤 아래 triggers 블록의 주석을 풀고 배포하면 그대로 다시 켜집니다.
+  // (매일 03:30 KST Supabase 백업은 .github/workflows/daily-backup.yml 의 GitHub Actions 예약이라 별개입니다.)
+  // "triggers": {
+  //   "crons": ["0 19 * * *"]
+  // }
 }

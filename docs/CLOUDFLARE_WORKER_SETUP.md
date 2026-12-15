@@ -9,7 +9,7 @@
 - Build command: `npm run build`
 - Deploy command: `npx wrangler deploy`
 - Worker entrypoint: `worker/index.js`
-- Cron: `0 19 * * *` (UTC, 한국 시간 매일 오전 4시)
+- Cron: `0 19 * * *` (UTC, 한국 시간 매일 오전 4시) — **2026-12-16부터 꺼 둠** (아래 "매일 문제 생성" 참고)
 
 Cloudflare Workers & Pages에서 Worker `study`를 열고 **Settings → Variables and Secrets**에 다음 값을 Secret으로 등록하세요.
 
@@ -33,6 +33,8 @@ Cloudflare Workers & Pages에서 Worker `study`를 열고 **Settings → Variabl
 로컬 Worker에도 위 환경변수가 필요합니다. `.dev.vars` 파일을 로컬에 만들되 Git에 올리지 마세요.
 
 ## 매일 문제 생성
+
+> **2026-12-16 현재 Cron Trigger는 꺼 두었습니다.** OpenAI 크레딧 소진(429 `credit_balance_exhausted`)으로 12-11~12-16 6일 연속 0/20 실패해서 `wrangler.jsonc`의 `triggers` 블록을 주석 처리했습니다. OpenAI 크레딧을 충전한 뒤 그 주석을 풀고 `main`에 커밋·푸시하면 Workers Builds가 배포하며 Cron이 다시 켜집니다. `/api/generation-status` 조회, `/api/admin/test-generate-one` 수동 생성 같은 API는 그대로 동작합니다.
 
 Cloudflare Cron Trigger가 한국 시간 오전 4시에 실행됩니다. 활성화된 `unit_daily_targets`의 실제 단원을 기준으로 단원당 20문제를 OpenAI로 생성하고 Supabase `questions`에 저장합니다. 학생에게는 정답/해설을 제외한 문제만 전달하며, 제출 후 서버가 채점 결과와 해설을 돌려줍니다.
 

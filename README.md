@@ -71,7 +71,7 @@ VITE_SUPABASE_ANON_KEY=sb_publishable_...
 - 한 번에 최대 3개 단원 선택
 
 ### 3. 매일 문제 생성
-Supabase Cron이 매일 한국 시간 오전 4시에 `generate-daily-questions` Edge Function을 호출합니다. 활성 단원별로 OpenAI가 20문제씩 생성하고 `questions`에 저장합니다.
+Cloudflare Cron Trigger(저장소 루트 `wrangler.jsonc`)가 매일 한국 시간 오전 4시에 Worker의 `scheduled()`를 실행합니다. 활성 단원별로 OpenAI가 20문제씩 생성하고 `questions`에 저장합니다. **2026-12-16부터 이 Cron은 꺼 두었습니다** (OpenAI 크레딧 소진으로 매일 실패). 다시 켜는 방법은 `docs/CLOUDFLARE_WORKER_SETUP.md`의 "매일 문제 생성"을 보세요.
 
 Supabase Dashboard → Edge Functions → Secrets에서 아래 값을 등록해야 합니다.
 
