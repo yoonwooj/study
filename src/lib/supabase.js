@@ -142,6 +142,20 @@ export async function submitQuestionReport(accessToken, { questionId, reason, st
 }
 
 // 회원탈퇴: 서버가 보호자 이메일/아이디와 확인 문구를 다시 검증한 뒤 계정을 삭제합니다.
+// 회원 접속 현황: 로그인한 앱이 1분에 한 번 조용히 알려 줍니다.
+// 서버가 60초 안의 중복 알림을 걸러 내므로 DB 쓰기는 1분에 한 번입니다.
+// 실패해도 학습에는 아무 영향이 없도록 결과를 쓰지 않습니다.
+export async function pingMemberAccess(accessToken) {
+  if (!accessToken) return
+  try {
+    await fetch('/api/presence', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      keepalive: true,
+    })
+  } catch { /* 네트워크 오류는 무시 */ }
+}
+
 export async function withdrawAccount(accessToken, { identifier, confirmPhrase }) {
   config()
   const response = await fetch('/api/account/withdraw', {

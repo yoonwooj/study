@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { checkStudentSession, refreshSessionIfNeeded, releaseStudentSession, refreshGuardianProfiles, isKakaoCallbackUrl } from './lib/auth.js'
 import { CORE_N, shuffle, prep, isRight } from './lib/quiz.js'
 import { KEYS, load, save, loadUser, saveUser, migrateLegacyUserData } from './lib/storage.js'
-import { startStudentDailyQuiz, submitStudentDailyAnswer, discardStudentDailyQuizSession, fetchStudentWrongNotes, saveStudentWrongNotes, deleteStudentWrongNote, withdrawAccount, fetchNotices, submitQuestionReport } from './lib/supabase.js'
+import { startStudentDailyQuiz, submitStudentDailyAnswer, discardStudentDailyQuizSession, fetchStudentWrongNotes, saveStudentWrongNotes, deleteStudentWrongNote, withdrawAccount, fetchNotices, submitQuestionReport, pingMemberAccess } from './lib/supabase.js'
 import { ymd, streakFrom } from './lib/date.js'
 import { editionsOf } from './curriculum.js'
 import { SUBJECT_THEME } from './lib/theme.js'
@@ -555,6 +555,18 @@ export default function App() {
     const timer = window.setInterval(validateSession, 12000)
     window.addEventListener('focus', validateSession)
     return () => { alive = false; window.clearInterval(timer); window.removeEventListener('focus', validateSession) }
+  }, [auth?.access_token])
+
+  // 어드민 「접속 현황」용 접속 알림: 로그인 직후·1분마다·다시 화면으로 돌아올 때 조용히 보냅니다.
+  useEffect(() => {
+    if (!auth?.access_token) return undefined
+    let alive = true
+    const ping = () => { if (alive) pingMemberAccess(auth.access_token) }
+    ping()
+    const timer = window.setInterval(ping, 60 * 1000)
+    const onVisible = () => { if (document.visibilityState === 'visible') ping() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => { alive = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', onVisible) }
   }, [auth?.access_token])
 
   const goMenu = (k) => {

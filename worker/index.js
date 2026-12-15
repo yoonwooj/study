@@ -1242,6 +1242,24 @@ async function isAdminAccount(user, env) {
   const rows = await supabase(env, `admin_users?select=user_id&user_id=eq.${user.id}&limit=1`);
   return Array.isArray(rows) && rows.length > 0;
 }
+async function listAuthUsers(env) {
+  // 어드민 회원 목록과 접속 현황이 같은 이름·이메일을 쓰도록 Auth 사용자를 페이지로 읽어 옵니다.
+  const users = [];
+  for (let page = 1; page <= 10; page += 1) {
+    const response = await fetch(`${supabaseUrl(env)}/auth/v1/admin/users?page=${page}&per_page=1000`, {
+      headers: {
+        apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+        authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+      },
+    });
+    if (!response.ok) break;
+    const data = await response.json().catch(() => null);
+    const batch = Array.isArray(data?.users) ? data.users : [];
+    users.push(...batch);
+    if (batch.length < 1000) break;
+  }
+  return users;
+}
 async function deleteAuthUser(userId, env) {
   const response = await fetch(`${supabaseUrl(env)}/auth/v1/admin/users/${encodeURIComponent(userId)}`, {
     method: "DELETE",
@@ -2116,6 +2134,127 @@ async function handleAdminQuestionReports(request, env) {
   }
 }
 
+// ── 회원 접속 현황 ───────────────────────────────────────
+// 앱은 로그인 상태에서 1분에 한 번 /api/presence를 조용히 호출합니다.
+// DB 함수(touch_member_access)가 60초 안의 중복 알림을 UPDATE 조건으로 걸러 내므로
+// 12초 세션 확인마다 찍히는 것과 같은 부담이 되지 않습니다.
+const PRESENCE_WINDOW_MINUTES = 5;
+function kstMonthRange(month) {
+  const [year, mon] = String(month).split("-").map(Number);
+  const pad = (value) => String(value).padStart(2, "0");
+  const nextYear = mon === 12 ? year + 1 : year;
+  const nextMon = mon === 12 ? 1 : mon + 1;
+  return { start: `${month}-01`, end: `${nextYear}-${pad(nextMon)}-01` };
+}
+function accessMemberInfo(userId, { profileMap, userMap }) {
+  const profile = profileMap.get(userId);
+  const account = userMap.get(userId);
+  return {
+    user_id: userId,
+    name: profile?.display_name || "",
+    email: account?.email || null,
+    login_id: account?.user_metadata?.login_id || null,
+    grade: profile?.grade ?? null,
+    is_test: profile?.is_test === true || account?.app_metadata?.kidsquiz_test_account === true,
+  };
+}
+async function handlePresence(request, env) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
+  if (request.method !== "POST") return json({ error: "POST 요청만 허용됩니다." }, 405);
+  try { envCheck(env); } catch (error) { return json({ ok: false, error: error.message }, 500); }
+  let user = null;
+  try { user = await authenticate(request, env); } catch { user = null; }
+  if (!user?.id) return json({ ok: false }, 401);
+  try {
+    await supabase(env, "rpc/touch_member_access", {
+      method: "POST",
+      body: JSON.stringify({ p_user_id: user.id }),
+    });
+  } catch (error) {
+    // 접속 기록 실패가 학습을 막지 않도록 200으로 답하고 앱은 결과를 쓰지 않습니다.
+    console.error("Presence touch failed:", error);
+    return json({ ok: false });
+  }
+  return json({ ok: true });
+}
+async function handleAdminAccess(request, env) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
+  if (request.method !== "GET") return json({ error: "GET 요청만 허용됩니다." }, 405);
+  try { envCheck(env); } catch (error) { return json({ error: error.message }, 500); }
+  const auth = await requireAdmin(request, env);
+  if (auth.error) return auth.error;
+  const url = new URL(request.url);
+  const today = seoulDate();
+  const requestedMonth = String(url.searchParams.get("month") || "").trim();
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth) ? requestedMonth : today.slice(0, 7);
+  const { start, end } = kstMonthRange(month);
+  const activeSince = new Date(Date.now() - PRESENCE_WINDOW_MINUTES * 60 * 1000).toISOString();
+  try {
+    const [rows, activeRows, profiles, users] = await Promise.all([
+      supabaseAll(env, `member_access_logs?select=user_id,access_date,first_seen_at,last_seen_at,visit_count&access_date=gte.${start}&access_date=lt.${end}&order=access_date.asc`, { maxRows: 40000 }),
+      supabase(env, `member_access_logs?select=user_id,first_seen_at,last_seen_at&access_date=eq.${today}&last_seen_at=gte.${encodeURIComponent(activeSince)}&order=last_seen_at.desc&limit=500`),
+      supabaseAll(env, "member_profiles?select=user_id,display_name,grade,is_test"),
+      listAuthUsers(env),
+    ]);
+    const profileMap = new Map((Array.isArray(profiles) ? profiles : []).map((row) => [row.user_id, row]));
+    const userMap = new Map((Array.isArray(users) ? users : []).map((row) => [row.id, row]));
+    const lookup = { profileMap, userMap };
+
+    // 회원별 이번 달 접속: 접속 일수·방문 횟수·날짜별 상세.
+    const byUser = new Map();
+    for (const row of Array.isArray(rows) ? rows : []) {
+      let entry = byUser.get(row.user_id);
+      if (!entry) {
+        entry = { user_id: row.user_id, days: 0, visits: 0, first_seen_at: row.first_seen_at, last_seen_at: row.last_seen_at, dates: [] };
+        byUser.set(row.user_id, entry);
+      }
+      const visits = Number(row.visit_count) || 1;
+      entry.days += 1;
+      entry.visits += visits;
+      if (row.first_seen_at < entry.first_seen_at) entry.first_seen_at = row.first_seen_at;
+      if (row.last_seen_at > entry.last_seen_at) entry.last_seen_at = row.last_seen_at;
+      entry.dates.push({ date: row.access_date, first_seen_at: row.first_seen_at, last_seen_at: row.last_seen_at, visits });
+    }
+    const members = [...byUser.values()]
+      .map((entry) => ({
+        ...accessMemberInfo(entry.user_id, lookup),
+        days: entry.days,
+        visits: entry.visits,
+        first_seen_at: entry.first_seen_at,
+        last_seen_at: entry.last_seen_at,
+        dates: entry.dates.sort((a, b) => (a.date < b.date ? 1 : -1)),
+      }))
+      .sort((a, b) => (b.days - a.days) || (a.last_seen_at < b.last_seen_at ? 1 : -1));
+
+    // 현재 접속 중: 최근 5분 안에 접속 알림이 온 회원.
+    const active = (Array.isArray(activeRows) ? activeRows : []).map((row) => ({
+      ...accessMemberInfo(row.user_id, lookup),
+      first_seen_at: row.first_seen_at,
+      last_seen_at: row.last_seen_at,
+      minutes_ago: Math.max(0, Math.round((Date.now() - new Date(row.last_seen_at).getTime()) / 60000)),
+    }));
+
+    return json({
+      month,
+      today,
+      server_time: new Date().toISOString(),
+      active_window_minutes: PRESENCE_WINDOW_MINUTES,
+      active_count: active.length,
+      active,
+      members,
+      summary: {
+        access_members: members.length,
+        today_members: members.filter((member) => member.dates.some((day) => day.date === today)).length,
+        total_days: members.reduce((total, member) => total + member.days, 0),
+        total_visits: members.reduce((total, member) => total + member.visits, 0),
+      },
+    });
+  } catch (error) {
+    console.error("Admin access request failed:", error);
+    return json({ error: "접속 현황을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요." }, 500);
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -2129,6 +2268,8 @@ export default {
     if (url.pathname === "/api/trial") return handleTrial(request, env);
     if (url.pathname === "/api/question-reports") return handleQuestionReportSubmit(request, env);
     if (url.pathname === "/api/admin/question-reports" || url.pathname.startsWith("/api/admin/question-reports/")) return handleAdminQuestionReports(request, env);
+    if (url.pathname === "/api/presence") return handlePresence(request, env);
+    if (url.pathname === "/api/admin/access") return handleAdminAccess(request, env);
     if (url.pathname === "/api/inquiries") return handleInquirySubmit(request, env);
     if (url.pathname === "/api/admin/inquiries" || url.pathname.startsWith("/api/admin/inquiries/")) return handleAdminInquiries(request, env);
     if (url.pathname === "/api/notices") return handlePublicNotices(request, env);
@@ -2154,7 +2295,7 @@ export default {
       try { return json(await testQuestionStorage(env)); }
       catch (error) { return json({ status: "failed", error: error.message || String(error) }, 500); }
     }
-    if (url.pathname === "/api/health") return json({ status: "ok", service: "study-worker", build: "2026-12-13-monthly-report-v1" });
+    if (url.pathname === "/api/health") return json({ status: "ok", service: "study-worker", build: "2026-12-15-member-access-v1" });
     if (url.pathname === "/api/env-check" && request.method === "GET") {
       return json({
         worker: "study",
