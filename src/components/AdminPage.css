@@ -131,6 +131,7 @@
 .admin-report-meta{margin:0;color:#536174;font-size:12px;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 /* 신고 사유는 칩 + 직접 적은 메모가 합쳐져 길어질 수 있어 줄바꿈·자동 줄바꿈을 그대로 보여 줍니다. */
 .admin-report-meta .admin-report-reason-text{flex:0 1 auto;min-width:0;max-width:100%;color:#182230;white-space:pre-line;overflow-wrap:anywhere;word-break:break-word;line-height:1.55}
+.admin-report-meta .admin-report-reason-text::after{content:' ·';color:#8a94a6}
 .admin-table-wrap td.admin-report-reason{white-space:pre-line;overflow-wrap:anywhere;word-break:break-word;min-width:200px;max-width:340px;line-height:1.55;color:#3b4759}
 .admin-report-question{background:#f9fafc;border:1px solid #e8edf3;border-radius:9px;padding:14px;display:flex;flex-direction:column;gap:8px;max-height:320px;overflow:auto}
 .admin-report-question>b{font-size:11px;letter-spacing:.3px;color:#748094}
