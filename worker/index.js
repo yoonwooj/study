@@ -95,17 +95,58 @@ async function supabaseAll(env, path, { pageSize = 1000, maxRows = 60000 } = {})
   return out;
 }
 
+// 토큰 확인 결과를 짧게 기억하는 자리(Worker 인스턴스 안에서만 유지).
+const AUTH_CACHE_TTL_MS = 60 * 1000;
+const AUTH_CACHE_MAX = 500;
+const authCache = new Map();
 async function authenticate(request, env) {
   if (!env.SUPABASE_ANON_KEY) {
     throw new Error("Cloudflare Worker Secret SUPABASE_ANON_KEY가 등록되지 않았습니다.");
   }
   const token = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
   if (!token) return null;
+  const now = Date.now();
+  const cached = authCache.get(token);
+  if (cached && cached.until > now) return cached.user;
+  if (cached) authCache.delete(token);
   const response = await fetch(`${supabaseUrl(env)}/auth/v1/user`, {
     headers: { apikey: env.SUPABASE_ANON_KEY, authorization: `Bearer ${token}` },
   });
   if (!response.ok) return null;
-  return response.json();
+  const user = await response.json();
+  // 앱은 문제를 푸는 동안 같은 토큰으로 채점·오답노트 요청을 연달아 보냅니다.
+  // 1분 안의 같은 요청은 방금 확인한 사용자 정보를 그대로 써서 Auth 왕복을 한 번 줄입니다.
+  // (토큰 원문을 키로 쓰고, 토큰 만료 시각을 넘기지 않습니다)
+  if (user?.id) {
+    if (authCache.size >= AUTH_CACHE_MAX) pruneAuthCache(now);
+    const expMs = tokenExpiryMs(token);
+    const until = expMs ? Math.min(now + AUTH_CACHE_TTL_MS, expMs) : now + AUTH_CACHE_TTL_MS;
+    if (until > now) authCache.set(token, { user, until });
+  }
+  return user;
+}
+function pruneAuthCache(now) {
+  for (const [key, value] of authCache) {
+    if (value.until <= now) authCache.delete(key);
+  }
+  // 만료된 것이 없는데도 가득 찼다면 오래된 것부터 버려 메모리를 지킵니다.
+  for (const key of authCache.keys()) {
+    if (authCache.size < AUTH_CACHE_MAX * 0.8) break;
+    authCache.delete(key);
+  }
+}
+// JWT의 exp(초)를 서명 확인 없이 읽습니다. 캐시 수명을 줄이는 데만 씁니다.
+function tokenExpiryMs(token) {
+  try {
+    const payload = token.split(".")[1];
+    if (!payload) return 0;
+    const base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
+    const claims = JSON.parse(atob(padded));
+    return Number(claims?.exp) > 0 ? Number(claims.exp) * 1000 : 0;
+  } catch {
+    return 0;
+  }
 }
 async function getOwnedStudent(body, user, env) {
   const studentId = String(body.student_id || "");
@@ -692,25 +733,27 @@ async function submitAnswer(body, user, env, executionCtx) {
   }
 
   const q = result.question;
-  // 세션에 저장된 문제의 _ctx(과목·학년·학기)로 오답노트를 서버에서 자동 동기화합니다.
-  // _ctx가 없는 예전 세션은 세션 행에서 과목 정보를 보완합니다.
-  try {
-    let questionContext = q?._ctx || null;
-    if (!questionContext?.subj) {
-      const sessionRows = await supabase(env,
-        `student_quiz_sessions?select=subject,grade,semester&id=eq.${sessionId}&user_id=eq.${user.id}&student_id=eq.${body.student_id}&limit=1`);
-      const sessionRow = sessionRows?.[0];
-      if (sessionRow) {
-        const subj = ({ "국어": "kor", "수학": "math", "통합": "mor", "도덕": "mor", "사회": "soc", "과학": "sci" })[sessionRow.subject] || "kor";
-        questionContext = { subj, g: sessionRow.grade, s: sessionRow.semester };
+  // 오답노트 동기화는 채점 응답을 기다리게 하지 않도록 백그라운드(waitUntil)에서 처리합니다.
+  // _ctx가 없는 예전 세션의 세션 조회까지 함께 넘겨, 응답 경로에서 왕복이 늘지 않게 합니다.
+  const syncWrongNotes = async () => {
+    try {
+      let questionContext = q?._ctx || null;
+      if (!questionContext?.subj) {
+        const sessionRows = await supabase(env,
+          `student_quiz_sessions?select=subject,grade,semester&id=eq.${sessionId}&user_id=eq.${user.id}&student_id=eq.${body.student_id}&limit=1`);
+        const sessionRow = sessionRows?.[0];
+        if (sessionRow) {
+          const subj = ({ "국어": "kor", "수학": "math", "통합": "mor", "도덕": "mor", "사회": "soc", "과학": "sci" })[sessionRow.subject] || "kor";
+          questionContext = { subj, g: sessionRow.grade, s: sessionRow.semester };
+        }
       }
+      await syncWrongNoteFromAnswer(env, user.id, body.student_id, questionContext, q, Boolean(result.is_correct));
+    } catch (error) {
+      console.error("Wrong-note sync failed:", error);
     }
-    const syncTask = syncWrongNoteFromAnswer(env, user.id, body.student_id, questionContext, q, Boolean(result.is_correct));
-    if (executionCtx?.waitUntil) executionCtx.waitUntil(syncTask);
-    else await syncTask;
-  } catch (error) {
-    console.error("Wrong-note sync failed:", error);
-  }
+  };
+  if (executionCtx?.waitUntil) executionCtx.waitUntil(syncWrongNotes());
+  else await syncWrongNotes();
   return json({
     is_correct: Boolean(result.is_correct),
     correct_answer_value: q.a,
