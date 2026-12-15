@@ -75,8 +75,10 @@ h1,h2,h3,p{margin:0}
 .tabbar button[aria-current=true] span{filter:none;opacity:1}
 
 /* 문제 풀이 */
-/* 하단 여백은 정답 시트가 뜬 상태에서도 마지막 보기가 가려지지 않을 만큼만 두고, 내용이 짧은 문제에서 불필요한 스크롤이 생기지 않게 합니다. */
+/* 내용이 짧은 문제에서 불필요한 스크롤이 생기지 않도록 하단 여백을 100px로 둡니다. */
 .quiz{padding-bottom:calc(100px + env(safe-area-inset-bottom,0px))}
+/* 정답 시트가 떠 있을 때는 시트 높이만큼 여유를 두어 마지막 보기가 가려지지 않게 합니다. */
+.quiz:has(.sheet){padding-bottom:calc(260px + env(safe-area-inset-bottom,0px))}
 .qbar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:calc(12px + env(safe-area-inset-top,0px)) 16px 10px;background:var(--bg)}
 .icon{width:36px;height:36px;border-radius:50%;background:var(--card);font-size:1rem}
 .progress{flex:1;height:8px;background:var(--line);border-radius:4px;overflow:hidden}
