@@ -218,6 +218,8 @@ export default function RecordsPage({
         </section>
       )}
 
+      {/* [2026-12-16 주석 처리] 월간 학습결과표 — 화면에 나오지 않게 잠시 감춥니다. 다시 켜려면 이 주석을 풀면 됩니다.
+
       {canCreateReport && (
         <section className="card report-create">
           <h2>월간 학습결과표</h2>
@@ -242,6 +244,7 @@ export default function RecordsPage({
           )}
         </section>
       )}
+      */}
     </main>
   )
 }
