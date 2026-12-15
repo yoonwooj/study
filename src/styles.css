@@ -85,6 +85,8 @@ h1,h2,h3,p{margin:0}
 .progress span{display:block;height:100%;background:var(--pri);border-radius:4px;transition:width .3s}
 .count{font-size:.85rem;color:var(--sub);min-width:42px;text-align:right}
 .qbody{padding:12px 20px}
+/* 채점 중·오류 안내는 본문(.qbody) 안에서 같은 좌우 여백으로 나옵니다 */
+.qbody>.qnote{margin-top:10px}
 .tags{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
 .tags span{padding:3px 10px;border-radius:999px;background:var(--soft);color:var(--pri);font-size:.78rem;font-weight:500}
 .qtext{font-size:1.3rem;font-weight:700;line-height:1.5;margin-bottom:22px;white-space:pre-line}

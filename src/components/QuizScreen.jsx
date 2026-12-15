@@ -189,10 +189,10 @@ export default function QuizScreen({ run, subj, text, onText, onSubmit, onNext, 
             <button className="btn" type="submit" disabled={answered || submitting || !text.trim()}>확인</button>
           </form>
         )}
+        {submitting && <p className="sub qnote" role="status">정답을 확인하고 있어요…</p>}
+        {submitError && <p className="err qnote" role="alert">{submitError}</p>}
       </main>
-      {submitError && <p className="err" role="alert">{submitError}</p>}
       {reportToast && <p className="qreport-toast" role="status">{reportToast}</p>}
-      {submitting && <p className="sub" role="status">정답을 확인하고 있어요…</p>}
       {answered && (
         <div className={'sheet ' + (run.ok ? 'ok' : 'no')} role="status" style={keyboardInset ? { '--sheet-inset': `${keyboardInset}px` } : undefined}>
           <div className="sheet-in">
