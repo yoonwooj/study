@@ -93,10 +93,15 @@ h1,h2,h3,p{margin:0}
 .opts{display:grid;gap:10px}
 .opt{display:flex;align-items:center;gap:12px;padding:15px;text-align:left;background:var(--card);border:2px solid transparent;border-radius:14px;font-size:1rem}
 .opt i{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--bg);font-style:normal;font-size:.82rem;font-weight:700;flex:0 0 auto}
+/* hover 보더는 마우스 환경에서만: iOS/모바일 터치·스크롤 후 hover가 남는 현상 방지 */
+@media (hover:hover) and (pointer:fine){
 .opt:hover:not(:disabled){border-color:var(--pri)}
+}
 .ox{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .ox-b{padding:28px 0;border-radius:18px;background:var(--card);border:2px solid transparent;font-size:2.6rem;font-weight:700}
+@media (hover:hover) and (pointer:fine){
 .ox-b:hover:not(:disabled){border-color:var(--pri)}
+}
 .opt.right,.ox-b.right{border-color:var(--ok);background:var(--okbg)}
 .opt.wrong,.ox-b.wrong{border-color:var(--no);background:var(--nobg)}
 .short{display:flex;gap:8px}
@@ -376,7 +381,9 @@ h1,h2,h3,p{margin:0}
 
 /* 카드 안의 O/X 버튼(과학상식 등)은 연한 보더로 구분 */
 .card .ox-b:not(.right):not(.wrong){border-color:var(--line)}
+@media (hover:hover) and (pointer:fine){
 .card .ox-b:not(.right):not(.wrong):hover:not(:disabled){border-color:var(--pri)}
+}
 
 /* ── 로그인 ── */
 .login-form{gap:12px}
