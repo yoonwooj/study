@@ -17,6 +17,13 @@ const kstMonthOf = (value = new Date()) => new Intl.DateTimeFormat('en-CA', { ti
 const kstDateTime = (v) => v ? new Date(v).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '—'
 const kstClock = (v) => v ? new Date(v).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hour12: false }) : '—'
 const monthLabel = (month) => `${Number(String(month).slice(0, 4))}년 ${Number(String(month).slice(5, 7))}월`
+// 어드민에서 볼 수 있는 달 목록(이번 달부터 지난 11개월).
+const monthChoices = (count = 12) => {
+  const base = new Date()
+  const list = []
+  for (let i = 0; i < count; i += 1) list.push(kstMonthOf(new Date(base.getFullYear(), base.getMonth() - i, 1)))
+  return list
+}
 const dayLabel = (value) => `${Number(String(value).slice(5, 7))}/${Number(String(value).slice(8, 10))}`
 const minutesAgo = (minutes) => (Number(minutes) <= 0 ? '방금' : `${Number(minutes)}분 전`)
 const ADMIN_SUBJECTS_BY_GRADE = (grade) => (Number(grade) <= 2 ? ['국어', '수학', '통합'] : ['국어', '사회', '과학'])
@@ -750,7 +757,7 @@ export default function AdminPage() {
           <article><span>이번 달 접속 일수 합계</span><strong>{(access?.summary?.total_days ?? 0).toLocaleString()}일</strong></article>
           <article><span>이번 달 방문 합계</span><strong>{(access?.summary?.total_visits ?? 0).toLocaleString()}회</strong></article>
         </div>
-        <div className="admin-toolbar"><input type="month" value={accessMonth} max={kstMonthOf()} onChange={(e) => { const value = e.target.value || kstMonthOf(); setAccessMonth(value); loadAccess({ month: value }) }} aria-label="접속 기록을 볼 달" /><input value={accessSearch} onChange={(e) => setAccessSearch(e.target.value)} placeholder="이름·아이디·이메일 검색" /><span>{visibleAccessMembers.length}명</span></div>
+        <div className="admin-toolbar"><select value={accessMonth} onChange={(e) => { setAccessMonth(e.target.value); loadAccess({ month: e.target.value }) }} aria-label="접속 기록을 볼 달">{monthChoices().map((month) => <option key={month} value={month}>{monthLabel(month)}</option>)}</select><input value={accessSearch} onChange={(e) => setAccessSearch(e.target.value)} placeholder="이름·아이디·이메일 검색" /><span>{visibleAccessMembers.length}명</span></div>
         {error && <div className="admin-error wide">{error}</div>}
         <div className="admin-table-wrap"><table><thead><tr><th>회원</th><th>학년</th><th>접속 일수</th><th>방문</th><th>최근 접속</th><th>접속 날짜</th><th>관리</th></tr></thead><tbody>{visibleAccessMembers.map((m) => <tr key={m.user_id}><td className="admin-member-cell"><b>{m.name || '이름 미등록'}{m.is_test && <em className="test-tag">테스트</em>}</b><small>{m.login_id ? `아이디: ${m.login_id}` : (m.email || m.user_id)}</small></td><td>{m.grade ? `${m.grade}학년` : '—'}</td><td><b className="admin-access-days">{m.days}일</b></td><td>{m.visits}회</td><td>{kstDateTime(m.last_seen_at)}</td><td className="admin-access-days-cell">{m.dates.slice(0, 12).map((day) => <i key={day.date}>{dayLabel(day.date)}</i>)}{m.dates.length > 12 && <i className="more">+{m.dates.length - 12}</i>}</td><td><button className="small" onClick={() => setSelectedAccess(m)}>날짜별 보기</button></td></tr>)}{!visibleAccessMembers.length && <tr><td colSpan="7" className="empty">{accessLoading ? '불러오는 중…' : access?.members?.length ? '조건에 맞는 회원이 없습니다.' : `${monthLabel(accessMonth)}에는 아직 접속 기록이 없습니다.`}</td></tr>}</tbody></table></div>
         <p className="admin-footnote">접속 일수는 앱을 켜 둔 날 수, 방문은 30분 이상 끊겼다가 다시 들어온 횟수입니다. 날짜별 보기에서 그날 처음·마지막 접속 시각을 확인할 수 있습니다.</p>
