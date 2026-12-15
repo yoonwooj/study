@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { readLoginIdFromMagicLink, requestIdLookupLink } from '../lib/auth.js'
+import AuthBrandHeader from './AuthBrandHeader.jsx'
 
 export default function FindIdPage() {
   const [email, setEmail] = useState('')
@@ -36,12 +37,9 @@ export default function FindIdPage() {
   }
 
   return (
-    <div className="app login account-center" data-subject="kor">
+    <div className="app login account-center auth-v3" data-subject="kor">
       <main className="page account-page">
-        <section className="hero">
-          <small>ACCOUNT HELP</small>
-          <b>아이디 찾기</b>
-        </section>
+        <AuthBrandHeader title="아이디 찾기" />
         <section className="card login-form account-card">
           {loginId ? (
             <>

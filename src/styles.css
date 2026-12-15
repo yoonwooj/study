@@ -1591,6 +1591,39 @@ textarea:focus-visible){
 .app.login.auth-v3 .login-help-links a:hover{color:var(--av3-ink);text-decoration:underline}
 .app.login.auth-v3 .login-help-links a:focus-visible{outline:2px solid var(--av3-accent);outline-offset:3px;border-radius:4px}
 
+/* 아이디 찾기 · 비밀번호 찾기 (같은 흰 카드 · 차콜 톤) */
+.app.login.auth-v3 .account-card{padding:32px 28px;gap:16px}
+.app.login.auth-v3 .account-card>.sub{margin:0;font-size:14px;line-height:1.65;letter-spacing:-.01em;color:var(--av3-sub)}
+.app.login.auth-v3 .account-recovery-form{display:grid;gap:14px;margin-top:2px}
+.app.login.auth-v3 .account-recovery-form .btn{margin-top:0}
+.app.login.auth-v3 .account-found-id{
+  margin:0;
+  padding:18px 16px;
+  border-radius:12px;
+  background:var(--av3-field);
+  color:var(--av3-ink);
+  text-align:center;
+  font-size:1.2rem;
+  font-weight:700;
+  letter-spacing:.01em;
+  overflow-wrap:anywhere;
+}
+.app.login.auth-v3 .account-message{margin:0;line-height:1.7}
+.app.login.auth-v3 .account-back-link{
+  display:block;
+  margin-top:2px;
+  padding:10px 0;
+  border-radius:6px;
+  text-align:center;
+  color:var(--av3-sub);
+  font-size:.9rem;
+  font-weight:500;
+  letter-spacing:-.01em;
+  text-decoration:none;
+}
+.app.login.auth-v3 .account-back-link:hover{color:var(--av3-ink);text-decoration:underline}
+.app.login.auth-v3 .account-back-link:focus-visible{outline:2px solid var(--av3-accent);outline-offset:2px}
+
 /* 첫 방문 토스트도 같은 차콜 톤으로 */
 .app.login.auth-v3 .visit-toast{background:var(--av3-accent);color:var(--av3-accent-ink);box-shadow:0 10px 28px rgba(17,24,39,.18)}
 
