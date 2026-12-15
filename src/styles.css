@@ -1399,10 +1399,18 @@ textarea:focus-visible){
 .qreport-pop{margin:-4px 0 14px;padding:12px 14px;border-radius:14px;border:1px solid var(--line,#E5E7EB);background:var(--card);box-shadow:0 10px 24px rgba(16,24,40,.08)}
 .qreport-pop>p{margin:0 0 9px;font-size:.82rem;font-weight:700;color:var(--sub,#7A8699)}
 .qreport-reasons{display:flex;flex-wrap:wrap;gap:8px}
-.qreport-reasons button{padding:9px 13px;border-radius:999px;border:1px solid var(--line,#E5E7EB);background:var(--bg);color:inherit;font-size:.85rem;font-weight:600;cursor:pointer}
+.qreport-reasons button{padding:9px 13px;border-radius:999px;border:1px solid var(--line,#E5E7EB);background:var(--bg);color:inherit;font-size:.85rem;font-weight:600;cursor:pointer;box-sizing:border-box;transition:background .15s ease,border-color .15s ease,color .15s ease}
 .qreport-reasons button:hover:not(:disabled){border-color:var(--pri)}
+.qreport-reasons button[aria-pressed="true"]{background:var(--pri);border-color:var(--pri);color:var(--pri-ink);font-weight:700}
 .qreport-reasons button:disabled{opacity:.6}
-.qreport-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:11px}
+.qreport-memo{box-sizing:border-box;width:100%;max-width:100%;margin-top:10px;padding:11px 12px;border:1px solid var(--line,#E5E7EB);border-radius:11px;background:var(--bg);color:var(--ink);font:inherit;font-size:1rem;line-height:1.45}
+.qreport-memo::placeholder{color:var(--sub,#7A8699);font-size:.86rem}
+.qreport-memo:disabled{opacity:.6}
+.qreport-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:11px}
 .qreport-foot button{border:0;background:none;font-size:.78rem;font-weight:700;color:var(--sub,#7A8699);cursor:pointer;padding:4px 0}
-.qreport-foot .qreport-quick{color:var(--pri-text,#0A5CE0);text-decoration:underline;text-underline-offset:3px}
+.qreport-foot .qreport-send{flex:1 1 auto;min-width:0;padding:11px 16px;border-radius:11px;background:var(--pri);color:var(--pri-ink);font-size:.9rem;font-weight:800;cursor:pointer}
+.qreport-foot .qreport-send:disabled{opacity:.65;cursor:default}
+.qreport-foot .qreport-cancel{flex:0 0 auto;padding:11px 10px;color:var(--sub,#7A8699)}
 .qreport-toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:60;margin:0;padding:11px 16px;border-radius:999px;background:#182230;color:#fff;font-size:.84rem;font-weight:600;box-shadow:0 10px 26px rgba(16,24,40,.28);max-width:calc(100% - 32px);text-align:center}
+/* 좁은 휴대폰(375~414px)에서는 사유 칩이 두 줄로 접히고 입력칸·버튼이 화면 폭을 넘지 않게 합니다. */
+@media (max-width:414px){.qreport-pop{padding:12px}.qreport-pop>p{margin-bottom:8px}.qreport-reasons{gap:7px}.qreport-reasons button{padding:8px 11px;font-size:.82rem}.qreport-memo{margin-top:9px;padding:10px 11px}.qreport-foot{gap:8px}.qreport-foot .qreport-send{padding:11px 12px;font-size:.88rem}}

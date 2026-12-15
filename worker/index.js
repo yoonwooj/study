@@ -1926,8 +1926,8 @@ async function handleQuestionReportSubmit(request, env) {
   try { body = await request.json(); } catch { return json({ error: "요청 형식이 올바르지 않습니다." }, 400); }
   const questionId = Number(body.question_id);
   if (!Number.isInteger(questionId) || questionId <= 0) return json({ error: "신고할 문제를 찾지 못했습니다." }, 400);
-  const requested = String(body.reason || "").trim().slice(0, 40);
-  // 사유를 고르지 않고 바로 신고해도 접수되도록 기본 사유를 둡니다.
+  // 사유 칩 + 직접 적은 메모를 합친 문자열(최대 300자)을 그대로 저장합니다. 고르지 않고 바로 신고해도 기본 사유를 둡니다.
+  const requested = String(body.reason || "").trim().slice(0, 300);
   const reason = QUESTION_REPORT_REASONS.includes(requested) ? requested : (requested || "오류 신고");
   try {
     // 같은 문제를 이미 신고해 두었다면 새 행을 만들지 않고 그 신고를 그대로 돌려 줍니다.
