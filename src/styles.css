@@ -394,6 +394,14 @@ h1,h2,h3,p{margin:0}
 
 /* ── 로그인 ── */
 .login-form{gap:12px}
+/* 비밀번호 표시/숨기기 토글 */
+.field span.pw-field{position:relative;display:block;min-width:0}
+.field span.pw-field>input{padding-right:52px}
+.pw-toggle{position:absolute;top:50%;right:6px;transform:translateY(-50%);display:flex;align-items:center;justify-content:center;width:40px;height:36px;padding:0;border:0;border-radius:9px;background:transparent;color:var(--sub);cursor:pointer}
+.pw-toggle svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.pw-toggle[aria-pressed="true"]{color:#13a66b}
+@media (hover:hover) and (pointer:fine){.pw-toggle:hover{color:#13a66b;background:rgba(19,166,107,.1)}}
+.pw-toggle:focus-visible{outline:3px solid rgba(19,166,107,.45);outline-offset:1px}
 .remember-id{display:flex;align-items:center;gap:8px;align-self:flex-start;color:var(--sub);font-size:.85rem;font-weight:600;cursor:pointer;user-select:none}
 .remember-id input{width:17px;height:17px;margin:0;accent-color:var(--pri)}
 .remember-id span{line-height:1.4}
