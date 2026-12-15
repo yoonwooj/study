@@ -398,7 +398,7 @@ h1,h2,h3,p{margin:0}
 .field span.pw-field{position:relative;display:block;min-width:0}
 .field span.pw-field>input{padding-right:52px}
 .pw-toggle{position:absolute;top:50%;right:6px;transform:translateY(-50%);display:flex;align-items:center;justify-content:center;width:40px;height:36px;padding:0;border:0;border-radius:10px;background:transparent;color:#8a94a6;cursor:pointer}
-.pw-toggle svg{display:block;width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.pw-toggle svg{display:block;width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 .pw-toggle[aria-pressed="true"]{color:#12a56a}
 @media (hover:hover) and (pointer:fine){.pw-toggle:hover{color:#12a56a;background:rgba(18,165,106,.1)}}
 .pw-toggle:focus-visible{outline:3px solid rgba(18,165,106,.4);outline-offset:1px}

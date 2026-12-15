@@ -84,9 +84,9 @@ export default function LoginPage({ onLogin, notice = '' }) {
                 onClick={() => setShowPw((shown) => !shown)}
               >
                 {showPw ? (
-                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12C4.67 7.67 8.11 5.56 12 5.56c3.89 0 7.33 2.11 10 6.44-2.67 4.33-6.11 6.44-10 6.44S4.67 16.33 2 12Z" /><circle cx="12" cy="12" r="3.1" /><path d="M3.78 3 20.22 21" /></svg>
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="6.6" cy="12" r="3.9" /><circle cx="17.4" cy="12" r="3.9" /><path d="M10.75 11.35c.35-1.35 2.15-1.35 2.5 0" /><path d="M3.4 9.9 1.9 8.8" /><path d="M20.6 9.9 22.1 8.8" /><circle cx="6.6" cy="12" r="1.35" fill="currentColor" stroke="none" /><circle cx="17.4" cy="12" r="1.35" fill="currentColor" stroke="none" /></svg>
                 ) : (
-                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12C4.67 7.67 8.11 5.56 12 5.56c3.89 0 7.33 2.11 10 6.44-2.67 4.33-6.11 6.44-10 6.44S4.67 16.33 2 12Z" /><circle cx="12" cy="12" r="3.1" /></svg>
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="6.6" cy="12" r="3.9" /><circle cx="17.4" cy="12" r="3.9" /><path d="M10.75 11.35c.35-1.35 2.15-1.35 2.5 0" /><path d="M3.4 9.9 1.9 8.8" /><path d="M20.6 9.9 22.1 8.8" /></svg>
                 )}
               </button>
             </span>
