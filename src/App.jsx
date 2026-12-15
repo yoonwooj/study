@@ -1115,9 +1115,12 @@ export default function App() {
     )
   }
 
-  const special = { note: '오답노트', rec: '과목별 학습 기록', hanja: '📜 하루한자', wisdom: Number(auth.settings?.grade || dailyGrade) <= 2 ? '💬 하루속담' : '💬 영어명언', notices: '📢 공지사항' }
+  const special = { note: '오답노트', rec: '과목별 학습 기록', week: '이번주 학습 전체보기', hanja: '📜 하루한자', wisdom: Number(auth.settings?.grade || dailyGrade) <= 2 ? '💬 하루속담' : '💬 영어명언', notices: '📢 공지사항' }
+  // v3: 학습·오답노트·기록 탭은 화면 안에 제목이 있으므로 상단에는 로고만 두고,
+  // 하루한자·명언·공지처럼 메뉴에서 들어오는 화면은 기존처럼 제목을 보여 줍니다.
+  const showBrandLogo = ['learn', 'daily', 'note', 'rec'].includes(tab)
   const theme =
-    special[tab] && tab !== 'rec'
+    special[tab] && tab !== 'rec' && tab !== 'week'
       ? tab
       : SUBJECT_THEME[dailySubject] || SUBJECT_THEME[catSubject] || subj
   const lockedGrade = auth.settings?.grade != null ? Number(auth.settings.grade) : undefined
@@ -1134,7 +1137,7 @@ export default function App() {
   }
 
   return (
-    <div className="app" data-subject={theme}>
+    <div className="app v3" data-subject={theme}>
       <AppBar
         subj={subj}
         onSubj={pickSubj}
@@ -1142,6 +1145,7 @@ export default function App() {
         onName={() => setMenuOpen(true)}
         onMenu={() => setMenuOpen(true)}
         hideSubj
+        brand={showBrandLogo}
         title={special[tab] || '오늘의 학습'}
         unreadNoticeCount={unreadNoticeCount}
       />

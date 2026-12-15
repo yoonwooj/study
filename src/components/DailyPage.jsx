@@ -312,7 +312,14 @@ export default function DailyPage({
         </section>
 
         <section className="card streak">
-          <div><b>🔥 {streak}일 연속</b><small>오늘 완료한 과목 {doneCount}/{gradeSubjects.length}</small></div>
+          <div className="streak-left">
+            <span className="streak-icon" aria-hidden="true">🔥</span>
+            <div className="streak-copy">
+              <b>{streak}일 연속</b>
+              <small>오늘 완료한 과목 {doneCount}/{gradeSubjects.length}</small>
+            </div>
+          </div>
+          <span className="streak-count">{doneCount} / {gradeSubjects.length}</span>
         </section>
 
         <section className="sel">

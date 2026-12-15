@@ -9,7 +9,7 @@
   --pri:#6c8cff;--pri-ink:#0b1020;--soft:#222c4a;--ok:#3ccf91;--okbg:#17352a;--no:#ff7a7f;--nobg:#3a1f22;color-scheme:dark}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font-family:"Noto Sans KR",sans-serif;font-synthesis:none;line-height:1.5}
+body{background:var(--bg);color:var(--ink);font-family:"Pretendard","Noto Sans KR",sans-serif;font-synthesis:none;line-height:1.5}
 input,select,textarea{font-family:inherit}
 button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 button:disabled{cursor:default}
@@ -1819,3 +1819,351 @@ textarea:focus-visible){
   .app.login.auth-v3 .login-form .pw-toggle:hover{background:rgba(255,255,255,.08)}
   .app.login.auth-v3 .visit-toast{background:#2b3340;color:#f2f4f7}
 }
+
+/* ══════════════════════════════════════════════════════════════════
+   학습 앱 v3 (`.app.v3` 스코프)
+   - 승인된 v3 시안(연회색 배경 #F6F7F9 + 흰 카드 + 정돈된 과목 색)을
+     학습·오늘의 학습·오답노트·기록·오늘의 명언·하루한자 화면에 적용합니다.
+   - 로그인·회원가입(`.auth-v3`), 문제 풀이(`.quiz`), 결과 화면은 이 스코프 밖이라 영향이 없습니다.
+   - 모든 선택자는 `.app.v3` 아래로만 걸리게 해 기존 기능·문구·로직은 그대로 둡니다.
+   ══════════════════════════════════════════════════════════════════ */
+
+/* ── 색 토큰 ── */
+.app.v3{
+  --bg:#F6F7F9;
+  --card:#FFFFFF;
+  --ink:#191F28;
+  --sub:#6B7280;
+  --line:#ECEEF2;
+  --soft:#F3F4F6;
+  --shadow:0 2px 10px rgba(17,24,39,.03);
+  --v3-line-soft:#F3F4F6;
+  --v3-emerald:#16A34A;
+  --v3-emerald-soft:#ECFDF5;
+  --v3-emerald-ink:#047857;
+  background:var(--bg);
+  color:var(--ink);
+}
+
+/* ── 과목별 색상 v3: 국어 로열 블루 · 수학 스카이 블루 · 통합 웜 탠저린 · 사회 앰버 · 과학 바이올렛 ── */
+.app.v3[data-subject=kor],
+.app.v3 .page[data-subject=kor],
+.app.v3 .cta[data-subject=kor]{--pri:#2563EB;--pri2:#60A5FA;--soft:#EFF6FF;--pri-text:#1D4ED8;--pri-ink:#fff}
+.app.v3[data-subject=math],
+.app.v3 .page[data-subject=math],
+.app.v3 .cta[data-subject=math]{--pri:#0284C7;--pri2:#38BDF8;--soft:#E0F2FE;--pri-text:#0369A1;--pri-ink:#fff}
+.app.v3[data-subject=int],
+.app.v3 .page[data-subject=int],
+.app.v3 .cta[data-subject=int]{--pri:#EA580C;--pri2:#FB923C;--soft:#FFF1E6;--pri-text:#C2410C;--pri-ink:#fff}
+.app.v3[data-subject=soc],
+.app.v3 .page[data-subject=soc],
+.app.v3 .cta[data-subject=soc]{--pri:#D97706;--pri2:#FBBF24;--soft:#FEF3C7;--pri-text:#B45309;--pri-ink:#fff}
+.app.v3[data-subject=sci],
+.app.v3 .page[data-subject=sci],
+.app.v3 .cta[data-subject=sci]{--pri:#7C3AED;--pri2:#A78BFA;--soft:#F3E8FF;--pri-text:#6D28D9;--pri-ink:#fff}
+.app.v3[data-subject=eth],
+.app.v3[data-subject=mor],
+.app.v3 .page[data-subject=eth],
+.app.v3 .page[data-subject=mor],
+.app.v3 .cta[data-subject=eth],
+.app.v3 .cta[data-subject=mor]{--pri:#059669;--pri2:#34D399;--soft:#ECFDF5;--pri-text:#047857;--pri-ink:#fff}
+.app.v3[data-subject=eng],
+.app.v3 .page[data-subject=eng],
+.app.v3 .cta[data-subject=eng]{--pri:#0891B2;--pri2:#22D3EE;--soft:#ECFEFF;--pri-text:#0E7490;--pri-ink:#fff}
+
+/* 하루한자 · 오늘의 명언: 흰 카드 + 에메랄드 포인트 */
+.app.v3[data-subject=hanja],
+.app.v3 .page[data-subject=hanja],
+.app.v3 .cta[data-subject=hanja],
+.app.v3[data-subject=wisdom]{--pri:#16A34A;--pri2:#4ADE80;--soft:#ECFDF5;--pri-text:#047857;--pri-ink:#fff}
+
+/* ── 상단바: 로고 / 제목 + 이름 · 메뉴 ── */
+.app.v3 .appbar{
+  align-items:center;
+  padding:calc(14px + env(safe-area-inset-top,0px)) 18px 12px;
+  background:#FFFFFF;
+  border-bottom:1px solid #EEF2F6;
+  box-shadow:none;
+}
+.app.v3 .ab-brand{margin:0;display:flex;align-items:center;line-height:0}
+.app.v3 .brand-logo{display:block;height:22px;width:auto}
+.app.v3 .ab-title{margin:0;font-size:1.02rem;font-weight:700;letter-spacing:-.02em;color:#191F28}
+.app.v3 .ab-right{gap:10px}
+.app.v3 .name{
+  max-width:124px;
+  padding:6px 11px;
+  border-radius:999px;
+  background:#FFFFFF;
+  border:1px solid #ECEEF2;
+  font-size:13px;
+  font-weight:600;
+  color:#191F28;
+}
+.app.v3 .burger{
+  width:36px;height:36px;
+  border-radius:10px;
+  background:#FFFFFF;
+  border:1px solid #ECEEF2;
+  color:#191F28 !important;
+}
+.app.v3 .burger-badge{box-shadow:0 0 0 2px #FFFFFF}
+
+/* ── 화면 본문 ── */
+.app.v3 .page{padding:14px 18px 0;gap:14px}
+.app.v3 .notes-page{padding-bottom:calc(150px + env(safe-area-inset-bottom,0px))}
+.app.v3 .sub{color:#6B7280}
+
+/* 히어로 배너 대신 왼쪽 정렬 제목 */
+.app.v3 .hero{
+  background:none !important;
+  box-shadow:none !important;
+  border:0;
+  border-radius:0;
+  padding:4px 2px 2px;
+  color:#191F28;
+  display:block;
+  overflow:visible;
+}
+.app.v3 .hero::after{display:none}
+.app.v3 .hero small{display:block;margin-bottom:4px;font-size:13px;font-weight:600;color:#6B7280;opacity:1}
+.app.v3 .hero b{display:block;font-size:1.42rem;font-weight:800;line-height:1.32;letter-spacing:-.03em;color:#191F28;word-break:keep-all}
+.app.v3 .hero p{margin-top:5px;font-size:.86rem;line-height:1.55;color:#6B7280;opacity:1}
+/* 오답노트·기록: 작은 제목은 과목 포인트 색 */
+.app.v3 main.page[data-subject] .hero small{color:var(--pri-text,var(--pri));font-weight:700}
+
+/* ── 카드 ── */
+.app.v3 .card,
+.app.v3 .sel{
+  background:#FFFFFF;
+  border:1px solid #ECEEF2;
+  border-radius:18px;
+  box-shadow:0 2px 10px rgba(17,24,39,.03);
+  padding:18px;
+  gap:12px;
+}
+.app.v3 .card h2{font-size:15.5px;font-weight:800;letter-spacing:-.02em;color:#191F28}
+.app.v3 .card>.sub,
+.app.v3 .card p.sub{font-size:12.8px;line-height:1.55;color:#6B7280}
+
+/* ── 오늘의 학습: 연속 학습 카드 ── */
+.app.v3 .streak{display:flex;align-items:center;justify-content:space-between;padding:16px 18px}
+.app.v3 .streak .streak-left{display:flex;align-items:center;justify-content:flex-start;gap:14px;min-width:0}
+.app.v3 .streak-icon{display:grid;place-items:center;width:44px;height:44px;flex:0 0 auto;border-radius:14px;background:#FFF7ED;font-size:20px}
+.app.v3 .streak .streak-copy{display:grid;justify-content:start;gap:2px;min-width:0}
+.app.v3 .streak-copy b{font-size:17px;font-weight:800;letter-spacing:-.02em;color:#191F28}
+.app.v3 .streak-copy small{font-size:13px;font-weight:500;color:#6B7280}
+.app.v3 .streak-count{flex:0 0 auto;padding:6px 11px;border-radius:999px;background:#F3F4F6;font-size:13px;font-weight:700;color:#4B5563}
+
+/* ── 과목 선택 ── */
+.app.v3 .sel{display:grid;gap:12px;padding:20px}
+.app.v3 .sel .lbl{display:block;margin:0;font-size:13.5px;font-weight:700;color:#4B5563;letter-spacing:-.01em}
+.app.v3 .sel .sel-row{display:block}
+@media (min-width:700px){
+  .app.v3 .page{padding:10px 28px 0;gap:16px}
+  .app.v3 .appbar{padding-left:28px;padding-right:28px}
+  .app.v3 .cta{padding:14px 28px}
+}
+.app.v3 .subject-pills{gap:8px;justify-content:stretch}
+.app.v3 .subject-pills button{
+  flex:1 1 0;
+  width:auto;
+  min-height:52px;
+  padding:8px 10px;
+  border-radius:14px;
+  border:1.5px solid #ECEEF2;
+  background:#FFFFFF;
+  color:#191F28;
+  font-size:15.5px;
+  font-weight:700;
+  letter-spacing:-.01em;
+  justify-content:center;
+}
+.app.v3 .subject-pills button::before{width:9px;height:9px}
+.app.v3 .subject-pills button[data-theme=kor]{--pc:#2563EB}
+.app.v3 .subject-pills button[data-theme=math]{--pc:#0284C7}
+.app.v3 .subject-pills button[data-theme=int]{--pc:#EA580C}
+.app.v3 .subject-pills button[data-theme=soc]{--pc:#D97706}
+.app.v3 .subject-pills button[data-theme=sci]{--pc:#7C3AED}
+.app.v3 .subject-pills button[data-theme=eth]{--pc:#059669}
+.app.v3 .subject-pills button[data-theme=eng]{--pc:#0891B2}
+.app.v3 .subject-pills button[aria-pressed=true]{
+  color:#FFFFFF;
+  box-shadow:0 6px 16px -8px color-mix(in srgb, var(--pc) 85%, transparent);
+}
+.app.v3 .subject-pills button[aria-pressed=true]::before{background:#FFFFFF}
+
+/* 학기 전환 */
+.app.v3 .seg{background:#F3F4F6;border-radius:12px;padding:3px;border:0}
+.app.v3 .seg button{height:36px;padding:0 4px;border-radius:10px;font-size:13.5px;font-weight:600;color:#6B7280}
+.app.v3 .seg button[aria-pressed=true]{background:#FFFFFF;color:#191F28;font-weight:700;box-shadow:0 1px 4px rgba(17,24,39,.08)}
+
+/* ── 하단 CTA · 탭바 ── */
+.app.v3 .cta{padding:12px 18px;background:linear-gradient(to top,var(--bg) 62%,rgba(246,247,249,0))}
+.app.v3 .cta .btn.block{min-height:52px;border-radius:14px;font-size:15.5px;font-weight:700;letter-spacing:-.01em}
+.app.v3 .btn{background:var(--pri);color:var(--pri-ink);border-radius:14px}
+.app.v3 .btn.ghost{min-height:44px;background:#FFFFFF;border:1px solid #ECEEF2;color:#4B5563;font-size:13px;font-weight:600;box-shadow:none}
+.app.v3 .btn:disabled{background:#E5E7EB;color:#9CA3AF;box-shadow:none}
+.app.v3 .tabbar{background:#FFFFFF;border-top:1px solid #EEF2F6;box-shadow:none;padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))}
+.app.v3 .tabbar button{padding:8px 0 6px;gap:3px;font-size:11.5px;font-weight:600;color:#6B7280}
+.app.v3 .tabbar button span{font-size:19px;line-height:1.1;filter:grayscale(1);opacity:.65}
+.app.v3 .tabbar button[aria-current=true]{color:var(--pri) !important;font-weight:700}
+.app.v3 .tabbar button[aria-current=true] span{color:var(--pri) !important;filter:none;opacity:1}
+
+/* ── 오답노트 ── */
+.app.v3 .note{background:#FFFFFF;border:1px solid #ECEEF2;border-left:0;border-radius:16px;padding:16px;gap:8px;box-shadow:0 2px 10px rgba(17,24,39,.03)}
+.app.v3 .note-top{gap:8px}
+.app.v3 .note .meta{padding:3px 9px;border-radius:999px;background:var(--soft,#F3F4F6);color:var(--pri-text,var(--pri));font-size:12px;font-weight:700}
+.app.v3 .note b{font-size:14.5px;font-weight:700;line-height:1.5;color:#191F28}
+.app.v3 .note p{margin:0;font-size:13px;line-height:1.5;color:#4B5563}
+.app.v3 .note .why{font-size:12.5px;color:#6B7280}
+.app.v3 .del{width:26px;height:26px;border-radius:8px;background:#F3F4F6;color:#6B7280;font-size:12px;line-height:1}
+.app.v3 .empty{padding:38px 16px;border-radius:18px;background:#FFFFFF;border:1px solid #ECEEF2;font-size:13.5px;color:#6B7280}
+.app.v3 .ebs-lecture{padding:16px;gap:10px}
+.app.v3 .ebs-lecture-head b{font-size:14px;font-weight:700;color:#191F28}
+.app.v3 .ebs-lecture-head small{font-size:11.5px;color:#6B7280}
+.app.v3 .ebs-lecture-row{padding:11px 13px;border:0;border-radius:12px;background:#F3F4F6}
+.app.v3 .ebs-lecture-unit{font-size:13px;font-weight:700}
+.app.v3 .ebs-lecture-meta{font-size:12px;color:#4B5563}
+.app.v3 .ebs-lecture-go{font-size:12px;color:var(--pri-text,var(--pri))}
+
+/* ── 기록 ── */
+.app.v3 .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.app.v3 .cell{padding:14px;border-radius:14px;background:#F3F4F6;text-align:left}
+.app.v3 .cell small{font-size:12px;font-weight:600;color:#6B7280}
+.app.v3 .cell b{display:block;margin-top:4px;font-size:20px;font-weight:800;color:#191F28}
+.app.v3 .hist{gap:8px}
+.app.v3 .hist li{padding:12px 14px;border-radius:12px;background:#F3F4F6}
+.app.v3 .hist b{font-size:14.5px;font-weight:700;color:#191F28}
+.app.v3 .hist small{font-size:12px;color:#6B7280}
+.app.v3 .hist strong{font-size:17px;font-weight:800;color:var(--pri-text,var(--pri))}
+
+/* ── 오늘의 명언 · 하루속담 ── */
+.app.v3 .daily-wisdom-page{gap:14px;padding-bottom:calc(28px + env(safe-area-inset-bottom,0px))}
+.app.v3 .daily-wisdom-card{min-height:0;display:grid;align-content:start;justify-items:stretch;gap:12px;text-align:left;padding:20px 18px}
+.app.v3 .daily-wisdom-day{padding:5px 10px;border-radius:999px;background:var(--v3-emerald-soft);color:#059669;font-size:.72rem;font-weight:800;letter-spacing:.03em}
+.app.v3 .daily-wisdom-favorite-row{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%}
+.app.v3 .quote-favorite{padding:6px 12px;border:1px solid #E2E8F0;border-radius:999px;background:#F8FAFC;color:#475569;font-size:.78rem;font-weight:700}
+.app.v3 .quote-favorite.active{background:#FEF9C3;border-color:#FDE047;color:#A16207}
+.app.v3 .daily-wisdom-title{font-size:1.3rem;font-weight:800;line-height:1.55;letter-spacing:-.02em;color:#191F28;text-align:left}
+.app.v3 .daily-wisdom-original{
+  padding:16px;
+  border:1px solid #F1F5F9;
+  border-radius:14px;
+  background:#F8FAFC;
+  color:#0F172A;
+  font-size:1.18rem;
+  font-weight:700;
+  line-height:1.65;
+  letter-spacing:0;
+  word-break:normal;
+}
+.app.v3 .daily-wisdom-original .quote-word{color:#0F172A;border-bottom:1px dashed #CBD5E1;border-radius:4px}
+.app.v3 .daily-wisdom-meaning{font-size:.96rem;font-weight:500;line-height:1.65;color:#334155;text-align:left;word-break:keep-all}
+.app.v3 .daily-wisdom-example{width:100%;padding:13px 14px;border-radius:12px;background:#F8FAFC;color:#4B5563;font-size:.86rem;line-height:1.65;text-align:left}
+.app.v3 .daily-wisdom-author{color:#6B7280;font-size:.8rem;font-weight:600;text-align:left}
+.app.v3 .quote-audio{padding:14px;border:1px solid #E2E8F0;border-radius:16px;background:#F8FAFC;gap:10px}
+.app.v3 .quote-audio-actions button{min-height:40px;border:1px solid #E2E8F0;border-radius:12px;background:#FFFFFF;color:#334155;font-size:.84rem;font-weight:600}
+.app.v3 .quote-audio-actions .quote-audio-play{background:var(--v3-emerald);border-color:var(--v3-emerald);color:#FFFFFF;font-weight:700}
+.app.v3 .quote-audio-actions .quote-audio-repeat.active{background:var(--v3-emerald-soft);border-color:var(--v3-emerald);color:var(--v3-emerald-ink)}
+.app.v3 .quote-audio-rate{color:#6B7280;font-size:.82rem}
+.app.v3 .quote-audio-rate select{height:44px;min-height:44px;border:1px solid #E2E8F0;border-radius:10px;background:#FFFFFF}
+.app.v3 .quote-audio-help{color:#6B7280;font-size:.76rem;line-height:1.5}
+.app.v3 .quote-recording{padding-top:12px;border-top:1px solid #E2E8F0}
+.app.v3 .quote-recording-title{color:#191F28;font-size:.88rem;font-weight:700}
+.app.v3 .quote-recording button{border:1px solid #E2E8F0;border-radius:12px;background:#FFFFFF;color:#334155;font-weight:600}
+.app.v3 .quote-section-heading>div>span{color:var(--v3-emerald);font-size:.68rem;font-weight:800;letter-spacing:.06em}
+.app.v3 .quote-section-heading h2{font-size:1.02rem;font-weight:800;color:#0F172A}
+.app.v3 .quote-section-heading>small{color:#6B7280}
+.app.v3 .quote-puzzle-reset{padding:7px 10px;border:1px solid #E2E8F0;border-radius:9px;background:#FFFFFF;font-size:.78rem;font-weight:700;color:#4B5563}
+.app.v3 .quote-puzzle-answer{border:1.5px dashed #CBD5E1;border-radius:14px;background:#F8FAFC}
+.app.v3 .quote-puzzle-answer>span{color:#9CA3AF}
+.app.v3 .quote-puzzle-answer button,
+.app.v3 .quote-puzzle-words button{padding:9px 12px;border:1px solid #E2E8F0;border-radius:10px;background:#FFFFFF;color:#0F172A;font-size:.9rem;font-weight:600;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+.app.v3 .quote-puzzle-answer.correct{border-color:#24A56A;background:#EFFAF4}
+.app.v3 .quote-puzzle-answer.incorrect{border-color:#E59A3C;background:#FFF8ED}
+.app.v3 .btn.quote-puzzle-check{background:#191F28;color:#FFFFFF;border-radius:14px;box-shadow:none}
+.app.v3 .quote-favorite-item{border:1px solid #E2E8F0;border-radius:14px;background:#F8FAFC}
+
+/* ── 하루한자 ── */
+.app.v3 .card.center{justify-items:stretch;align-items:start;text-align:left;padding:22px 18px;gap:8px}
+.app.v3 .hanja{
+  display:grid;place-items:center;
+  width:132px;height:132px;
+  margin:2px auto 6px;
+  border:1px solid #EEF2F6;
+  border-radius:20px;
+  background:#F8FAFC;
+  color:#191F28;
+  font-size:4.4rem;
+  line-height:1;
+}
+.app.v3 .hun{margin:0;font-size:1.35rem;font-weight:800;letter-spacing:-.02em;color:#191F28}
+.app.v3 .card.center>.sub{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:0;font-size:.82rem;color:#6B7280}
+/* 급수 배지: 대비가 선명한 에메랄드 잉크 */
+.app.v3 .lv,
+.app.v3 .page[data-subject=hanja] .lv{
+  display:inline-block;
+  padding:3px 9px;
+  border:1px solid #D1FAE5;
+  border-radius:999px;
+  background:var(--v3-emerald-soft);
+  color:var(--v3-emerald-ink) !important;
+  font-size:.76rem;
+  font-weight:800;
+}
+.app.v3 .words{justify-content:center;margin-top:10px;gap:8px}
+.app.v3 .words li{padding:7px 14px;border-radius:999px;background:#F1F5F9;color:#334155;font-size:.88rem;font-weight:600}
+.app.v3 .pad{border:1.5px solid #E2E8F0;border-radius:16px;background:#F8FAFC}
+.app.v3 .wbtns button{border:1px solid #E2E8F0;border-radius:999px;background:#FFFFFF;font-weight:600;color:#4B5563}
+.app.v3 .wbtns button[aria-pressed=true]{background:#191F28;border-color:#191F28;color:#FFFFFF}
+.app.v3 .ahn-note,
+.app.v3 .wnote{color:#6B7280}
+
+/* ── 오른쪽 메뉴(서랍) ── */
+.app.v3 .drawer{
+  width:min(84%,320px);
+  gap:0;
+  padding:calc(26px + env(safe-area-inset-top,0px)) 22px calc(20px + env(safe-area-inset-bottom,0px));
+  background:#FFFFFF;
+  box-shadow:-10px 0 34px rgba(15,23,42,.18);
+}
+.app.v3 .drawer-head{display:flex;align-items:center;justify-content:space-between}
+.app.v3 .drawer-head b{font-size:20px;font-weight:700;letter-spacing:-.02em;color:#191F28}
+.app.v3 .drawer-close{display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:8px;background:none;color:#8B95A1}
+@media (hover:hover) and (pointer:fine){.app.v3 .drawer-close:hover{background:#F3F4F6;color:#4B5563}}
+.app.v3 .drawer-sub{margin:6px 0 0;font-size:13px;letter-spacing:-.01em;color:#8B95A1}
+.app.v3 .drawer-groups{flex:1;display:flex;flex-direction:column;gap:24px;margin-top:26px;overflow-y:auto}
+.app.v3 .drawer-group-label{display:block;margin-bottom:4px;font-size:11.5px;font-weight:600;letter-spacing:-.01em;color:#9CA3AF}
+.app.v3 .drawer-items{display:block}
+.app.v3 .drawer-items button{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  width:100%;
+  padding:13px 2px;
+  border:0;
+  border-bottom:1px solid #F3F4F6;
+  border-radius:0;
+  background:none;
+  text-align:left;
+  font-size:15px;
+  font-weight:500;
+  letter-spacing:-.015em;
+  color:#191F28;
+}
+.app.v3 .drawer-items button:last-child{border-bottom:0}
+.app.v3 .drawer-items button:active{background:#F9FAFB}
+.app.v3 .drawer-ico{flex:0 0 auto;width:18px;height:18px;color:#6B7280}
+.app.v3 .drawer-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app.v3 .drawer-chevron{flex:0 0 auto;width:15px;height:15px;color:#C4C9D0}
+.app.v3 .drawer-badge{
+  display:inline-flex;align-items:center;justify-content:center;
+  min-width:18px;height:18px;padding:0 5px;
+  border-radius:999px;background:#EF4444;color:#FFFFFF;
+  font-size:11px;font-weight:700;line-height:18px;text-align:center;flex:0 0 auto;
+}
+.app.v3 .drawer-items button .drawer-badge + .drawer-chevron{margin-left:2px}
+.app.v3 .drawer-footer{display:flex;padding-top:14px;border-top:1px solid #F3F4F6}
+.app.v3 .drawer-logout{display:flex;align-items:center;gap:8px;margin:0;padding:6px 2px;border:0;border-radius:0;background:none;font-size:13.5px;font-weight:500;color:#8B95A1}
+.app.v3 .drawer-logout .drawer-ico{width:16px;height:16px;color:currentColor}
+@media (hover:hover) and (pointer:fine){.app.v3 .drawer-logout:hover{color:#4B5563}}

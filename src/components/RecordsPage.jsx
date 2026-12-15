@@ -69,43 +69,44 @@ export default function RecordsPage({
     return allowedSubjects.includes(normalized) ? normalized : allowedSubjects[0]
   })
 
-  // 월간 학습결과표: 한 달 기록을 서버에서 집계해 카톡·이메일로 보낼 수 있는 링크를 만듭니다.
-  const currentMonth = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' }).slice(0, 7)
-  const reportMonths = Array.from({ length: 12 }, (_, index) => {
-    const date = new Date()
-    date.setDate(1)
-    date.setMonth(date.getMonth() - index)
-    const value = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
-    return { value, label: `${date.getFullYear()}년 ${date.getMonth() + 1}월` }
-  })
-  const [reportMonth, setReportMonth] = useState(currentMonth)
-  const [reportState, setReportState] = useState({ loading: false, error: '', link: '', copied: false })
-  const canCreateReport = Boolean(accessToken && studentId)
-
-  const createReport = async () => {
-    if (!canCreateReport || reportState.loading) return
-    setReportState({ loading: true, error: '', link: '', copied: false })
-    try {
-      const response = await fetch('/api/report/create', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${accessToken}` },
-        body: JSON.stringify({ student_id: studentId, year_month: reportMonth }),
-      })
-      const data = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(data.error || '결과표 링크를 만들지 못했어요.')
-      setReportState({ loading: false, error: '', link: data.path || data.url || '', copied: false })
-    } catch (error) {
-      setReportState({ loading: false, error: error.message || '결과표 링크를 만들지 못했어요.', link: '', copied: false })
-    }
-  }
-  const copyReportLink = async () => {
-    if (!reportState.link) return
-    try {
-      const absolute = new URL(reportState.link, window.location.origin).href
-      await navigator.clipboard.writeText(absolute)
-      setReportState((prev) => ({ ...prev, copied: true }))
-    } catch { /* 클립보드를 쓸 수 없는 환경은 링크 열기로 안내 */ }
-  }
+  // [2026-12-16 주석 처리] 월간 학습결과표 — 화면에서 잠시 감춥니다. 다시 켜려면 아래 '// ' 를 지우면 됩니다.
+  //   // 월간 학습결과표: 한 달 기록을 서버에서 집계해 카톡·이메일로 보낼 수 있는 링크를 만듭니다.
+  //   const currentMonth = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' }).slice(0, 7)
+  //   const reportMonths = Array.from({ length: 12 }, (_, index) => {
+  //     const date = new Date()
+  //     date.setDate(1)
+  //     date.setMonth(date.getMonth() - index)
+  //     const value = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
+  //     return { value, label: `${date.getFullYear()}년 ${date.getMonth() + 1}월` }
+  //   })
+  //   const [reportMonth, setReportMonth] = useState(currentMonth)
+  //   const [reportState, setReportState] = useState({ loading: false, error: '', link: '', copied: false })
+  //   const canCreateReport = Boolean(accessToken && studentId)
+  //
+  //   const createReport = async () => {
+  //     if (!canCreateReport || reportState.loading) return
+  //     setReportState({ loading: true, error: '', link: '', copied: false })
+  //     try {
+  //       const response = await fetch('/api/report/create', {
+  //         method: 'POST',
+  //         headers: { 'content-type': 'application/json', authorization: `Bearer ${accessToken}` },
+  //         body: JSON.stringify({ student_id: studentId, year_month: reportMonth }),
+  //       })
+  //       const data = await response.json().catch(() => ({}))
+  //       if (!response.ok) throw new Error(data.error || '결과표 링크를 만들지 못했어요.')
+  //       setReportState({ loading: false, error: '', link: data.path || data.url || '', copied: false })
+  //     } catch (error) {
+  //       setReportState({ loading: false, error: error.message || '결과표 링크를 만들지 못했어요.', link: '', copied: false })
+  //     }
+  //   }
+  //   const copyReportLink = async () => {
+  //     if (!reportState.link) return
+  //     try {
+  //       const absolute = new URL(reportState.link, window.location.origin).href
+  //       await navigator.clipboard.writeText(absolute)
+  //       setReportState((prev) => ({ ...prev, copied: true }))
+  //     } catch { /* 클립보드를 쓸 수 없는 환경은 링크 열기로 안내 */ }
+  //   }
 
   useEffect(() => {
     const normalized = normalizeSubjCode(subj, activeGrade)
