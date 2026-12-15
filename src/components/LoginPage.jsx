@@ -84,9 +84,9 @@ export default function LoginPage({ onLogin, notice = '' }) {
                 onClick={() => setShowPw((shown) => !shown)}
               >
                 {showPw ? (
-                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 12C5.4 8.1 8.5 6.2 12 6.2s6.6 1.9 9 5.8c-2.4 3.9-5.5 5.8-9 5.8S5.4 15.9 3 12Z" /><circle cx="12" cy="12" r="2.8" /><path d="M4.6 3.9 19.4 20.1" /></svg>
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12C4.67 7.67 8.11 5.56 12 5.56c3.89 0 7.33 2.11 10 6.44-2.67 4.33-6.11 6.44-10 6.44S4.67 16.33 2 12Z" /><circle cx="12" cy="12" r="3.1" /><path d="M3.78 3 20.22 21" /></svg>
                 ) : (
-                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 12C5.4 8.1 8.5 6.2 12 6.2s6.6 1.9 9 5.8c-2.4 3.9-5.5 5.8-9 5.8S5.4 15.9 3 12Z" /><circle cx="12" cy="12" r="2.8" /></svg>
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12C4.67 7.67 8.11 5.56 12 5.56c3.89 0 7.33 2.11 10 6.44-2.67 4.33-6.11 6.44-10 6.44S4.67 16.33 2 12Z" /><circle cx="12" cy="12" r="3.1" /></svg>
                 )}
               </button>
             </span>
