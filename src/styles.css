@@ -1380,3 +1380,19 @@ textarea:focus-visible){
   .rp-card,.rp-greeting,.rp-encourage{box-shadow:none}
   .rp-btn{display:none}
 }
+
+/* ── 문제 풀이 화면: 문제 오류 신고 ── */
+.tags .qreport{margin-left:auto;padding:4px 10px;border-radius:999px;border:1px solid var(--line,#E5E7EB);background:var(--card);color:var(--sub,#7A8699);font-size:.74rem;font-weight:700;line-height:1.3;cursor:pointer}
+.tags .qreport:hover:not(:disabled){border-color:#F3B4B4;color:#C0362C}
+.tags .qreport:disabled{cursor:default;opacity:.75}
+.tags .qreport.sent{border-color:#C8EEDB;background:#EAF8F0;color:#08764D;opacity:1}
+.qreport-pop{margin:-4px 0 14px;padding:12px 14px;border-radius:14px;border:1px solid var(--line,#E5E7EB);background:var(--card);box-shadow:0 10px 24px rgba(16,24,40,.08)}
+.qreport-pop>p{margin:0 0 9px;font-size:.82rem;font-weight:700;color:var(--sub,#7A8699)}
+.qreport-reasons{display:flex;flex-wrap:wrap;gap:8px}
+.qreport-reasons button{padding:9px 13px;border-radius:999px;border:1px solid var(--line,#E5E7EB);background:var(--bg);color:inherit;font-size:.85rem;font-weight:600;cursor:pointer}
+.qreport-reasons button:hover:not(:disabled){border-color:var(--pri)}
+.qreport-reasons button:disabled{opacity:.6}
+.qreport-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:11px}
+.qreport-foot button{border:0;background:none;font-size:.78rem;font-weight:700;color:var(--sub,#7A8699);cursor:pointer;padding:4px 0}
+.qreport-foot .qreport-quick{color:var(--pri-text,#0A5CE0);text-decoration:underline;text-underline-offset:3px}
+.qreport-toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:60;margin:0;padding:11px 16px;border-radius:999px;background:#182230;color:#fff;font-size:.84rem;font-weight:600;box-shadow:0 10px 26px rgba(16,24,40,.28);max-width:calc(100% - 32px);text-align:center}

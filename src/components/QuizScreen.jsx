@@ -1,10 +1,20 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { TYPE, answerText } from '../lib/quiz.js'
 import { answerPlaceholder, chosungOf } from '../lib/hint.js'
 import { visualOf } from '../lib/visual.js'
 
-export default function QuizScreen({ run, subj, text, onText, onSubmit, onNext, onQuit, onQuitSave, submitting = false, submitError = '' }) {
+export default function QuizScreen({ run, subj, text, onText, onSubmit, onNext, onQuit, onQuitSave, onReport, submitting = false, submitError = '' }) {
   const [showQuitConfirm, setShowQuitConfirm] = useState(false)
+  // 문제 신고: 버튼 → 사유 선택(한 번 더 탭) 또는 바로 신고로 1~2탭에 접수되고, 학습은 그대로 이어집니다.
+  const [reportOpen, setReportOpen] = useState(false)
+  const [reportSent, setReportSent] = useState({})
+  const [reportBusy, setReportBusy] = useState(false)
+  const [reportToast, setReportToast] = useState('')
+  useEffect(() => {
+    if (!reportToast) return undefined
+    const timer = setTimeout(() => setReportToast(''), 2800)
+    return () => clearTimeout(timer)
+  }, [reportToast])
   const answeredCount = run.i + (run.ok !== null ? 1 : 0)
   const canSavePartial = answeredCount > 0 && !run.retry && run.kind !== 'note' && !run.previewOnly
   const q = run.qs[run.i]
@@ -17,6 +27,23 @@ export default function QuizScreen({ run, subj, text, onText, onSubmit, onNext, 
     ? (run.serverBacked ? (q.h || '') : chosungOf(Array.isArray(q.a) ? q.a[0] : q.a))
     : ''
   const mark = (right, picked) => (answered ? (right ? ' right' : picked ? ' wrong' : '') : '')
+  // 문제 ID가 있는 실제 출제 문제만 신고할 수 있습니다(미리보기·오답노트 복습 항목은 문제 ID가 없습니다).
+  const canReport = Boolean(onReport && q.id)
+  const reported = Boolean(q.id && reportSent[q.id])
+  const sendReport = async (reason) => {
+    if (!canReport || reportBusy) return
+    setReportBusy(true)
+    try {
+      const result = await onReport({ questionId: q.id, reason })
+      setReportSent((prev) => ({ ...prev, [q.id]: true }))
+      setReportOpen(false)
+      setReportToast(result?.duplicate ? '이미 신고한 문제예요' : '신고 접수 완료! 확인해서 고칠게요')
+    } catch (error) {
+      setReportToast(error?.message || '신고를 보내지 못했어요')
+    } finally {
+      setReportBusy(false)
+    }
+  }
   return (
     <div className="app quiz" data-subject={subj}>
       <header className="qbar">
@@ -25,7 +52,32 @@ export default function QuizScreen({ run, subj, text, onText, onSubmit, onNext, 
         <span className="count">{run.i + 1}/{run.qs.length}</span>
       </header>
       <main className="qbody">
-        <p className="tags"><span>{run.previewOnly ? q.unit : run.retry ? '다시 풀기' : q.unit}</span><span>{TYPE[q.t]}</span></p>
+        <p className="tags">
+          <span>{run.previewOnly ? q.unit : run.retry ? '다시 풀기' : q.unit}</span><span>{TYPE[q.t]}</span>
+          {canReport && (
+            <button
+              type="button"
+              className={'qreport' + (reported ? ' sent' : '')}
+              aria-expanded={reportOpen}
+              disabled={reported || reportBusy}
+              onClick={() => { if (!reported) setReportOpen((open) => !open) }}
+            >{reported ? '신고됨' : '🚨 오류 신고'}</button>
+          )}
+        </p>
+        {reportOpen && !reported && (
+          <div className="qreport-pop" role="group" aria-label="문제 신고 사유">
+            <p>어떤 점이 이상한가요?</p>
+            <div className="qreport-reasons">
+              {['정답 오류', '문장·문제 이상', '그림 이상', '기타'].map((reason) => (
+                <button key={reason} type="button" disabled={reportBusy} onClick={() => sendReport(reason)}>{reason}</button>
+              ))}
+            </div>
+            <div className="qreport-foot">
+              <button type="button" className="qreport-quick" disabled={reportBusy} onClick={() => sendReport('오류 신고')}>{reportBusy ? '보내는 중…' : '사유 없이 바로 신고'}</button>
+              <button type="button" className="qreport-cancel" onClick={() => setReportOpen(false)}>닫기</button>
+            </div>
+          </div>
+        )}
         <h2 className="qtext">{q.q}</h2>
         {visual && (
           <figure className="qvisual">
@@ -56,6 +108,7 @@ export default function QuizScreen({ run, subj, text, onText, onSubmit, onNext, 
         )}
       </main>
       {submitError && <p className="err" role="alert">{submitError}</p>}
+      {reportToast && <p className="qreport-toast" role="status">{reportToast}</p>}
       {submitting && <p className="sub" role="status">정답을 확인하고 있어요…</p>}
       {answered && (
         <div className={'sheet ' + (run.ok ? 'ok' : 'no')} role="status">

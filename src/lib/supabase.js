@@ -119,6 +119,28 @@ export async function deleteStudentWrongNote(accessToken, studentId, noteKey) {
   })
 }
 
+// 문제 신고: 풀이 중 이상한 문제를 찾으면 서버(question_reports)가 문제 원문과 함께 접수합니다.
+// 접수만 하고 화면 흐름은 그대로 이어집니다.
+export async function submitQuestionReport(accessToken, { questionId, reason, studentId }) {
+  config()
+  const response = await fetch('/api/question-reports', {
+    method: 'POST',
+    headers: {
+      apikey: SUPABASE_KEY,
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ question_id: questionId, reason, student_id: studentId || null }),
+  })
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    const error = new Error(data.error || '문제 신고를 보내지 못했습니다.')
+    error.status = response.status
+    throw error
+  }
+  return data
+}
+
 // 회원탈퇴: 서버가 보호자 이메일/아이디와 확인 문구를 다시 검증한 뒤 계정을 삭제합니다.
 export async function withdrawAccount(accessToken, { identifier, confirmPhrase }) {
   config()

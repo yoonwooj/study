@@ -123,3 +123,20 @@
   .admin-q-summary{flex-direction:column;align-items:stretch}
   .admin-q-summary button{width:100%}
 }
+
+/* 문제 신고 탭 */
+.admin-report-cell{min-width:320px}
+.admin-report-cell small{white-space:normal}
+.admin-report-modal{width:min(640px,100%)}
+.admin-report-meta{margin:0;color:#536174;font-size:12px;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.admin-report-question{background:#f9fafc;border:1px solid #e8edf3;border-radius:9px;padding:14px;display:flex;flex-direction:column;gap:8px;max-height:320px;overflow:auto}
+.admin-report-question>b{font-size:11px;letter-spacing:.3px;color:#748094}
+.admin-report-question p{margin:0;font-size:14px;line-height:1.65;white-space:pre-line;word-break:break-word;color:#182230}
+.admin-report-question ol{margin:0;padding-left:20px;font-size:13px;line-height:1.7;color:#3b4759}
+.admin-report-question small{color:#748094;font-size:11px}
+.admin-report-actions{display:flex;gap:8px;flex-wrap:wrap}
+.admin-report-actions button{border:0;border-radius:9px;padding:12px 15px;background:#245eea;color:#fff;font-weight:800;font-size:13px;cursor:pointer}
+.admin-report-actions button.danger{background:#b42318}
+.admin-report-actions button.light{background:#fff;border:1px solid #cdd8eb;color:#245eea}
+.admin-report-actions button:disabled{opacity:.55;cursor:not-allowed}
+.admin-report-hint{margin:0;color:#8a94a6;font-size:11px;line-height:1.6}

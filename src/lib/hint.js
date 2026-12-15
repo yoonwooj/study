@@ -26,9 +26,9 @@ export const chosungOf = (value) => {
 /** 힌트 문자열의 글자 수(공백 제외) — 본문 빈칸 길이와 같은 값입니다. */
 export const hintLength = (hint) => String(hint ?? '').replace(/\s/g, '').length
 
-/** 주관식 입력칸 placeholder. 힌트를 줄 수 없으면 기본 문구. */
+/** 주관식 입력칸 placeholder. 초성만 보여 주고, 힌트를 줄 수 없으면 기본 문구. */
 export const answerPlaceholder = (hint) => {
-  const text = String(hint ?? '')
+  const text = String(hint ?? '').trim()
   if (!text) return '정답을 입력하세요'
-  return `초성 힌트: ${text} (${hintLength(text)}글자)`
+  return text
 }

@@ -1898,6 +1898,181 @@ async function handleCreateReport(request, env) {
   }
 }
 
+// ── 문제 신고 ────────────────────────────────────────────────
+// 학생이 문제를 풀다가 이상한 점을 찾으면 풀이 화면의 「신고」 버튼으로 바로 접수합니다.
+// 서버가 문제 원문·보기·정답과 학년·과목·단원을 스냅샷으로 함께 저장하므로,
+// 나중에 문제가 지워지거나 고쳐져도 접수 당시 내용을 그대로 확인할 수 있습니다.
+// 접수만 하고 학습 흐름은 막지 않습니다(검토·격리는 어드민 탭에서).
+const QUESTION_REPORT_REASONS = ["정답 오류", "문장·문제 이상", "그림 이상", "기타", "오류 신고"];
+const QUESTION_REPORT_STATUSES = ["pending", "resolved", "quarantined"];
+// 신고받은 문제를 숨길 때 옮겨 두는 실행입니다(감사 · failed).
+// 앱 문제 출제 RPC는 완료(completed) 실행의 문제만 내려주므로 이 실행으로 옮기면 화면에서 사라집니다(삭제 없음).
+const QUESTION_REPORT_QUARANTINE_RUN = "bf513d04-f67f-46ef-af0f-491f7e1acb78";
+const QUESTION_REPORT_FIELDS = "id,question_id,student_id,user_id,grade,semester,subject,unit_id,unit_name,question_type,question_text,question_options,question_answer,reason,status,reviewed_at,quarantined_from_run_id,created_at";
+
+async function ownedStudentProfile(userId, studentId, env) {
+  if (!studentId) return null;
+  const rows = await supabase(env, `student_profiles?select=id&id=eq.${encodeURIComponent(studentId)}&guardian_user_id=eq.${encodeURIComponent(userId)}&limit=1`);
+  return Array.isArray(rows) && rows.length ? rows[0].id : null;
+}
+
+async function handleQuestionReportSubmit(request, env) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
+  if (request.method !== "POST") return json({ error: "POST 요청만 허용됩니다." }, 405);
+  try { envCheck(env); } catch (error) { return json({ error: error.message }, 500); }
+  const user = await authenticate(request, env);
+  if (!user?.id) return json({ error: "로그인이 필요합니다." }, 401);
+  let body = {};
+  try { body = await request.json(); } catch { return json({ error: "요청 형식이 올바르지 않습니다." }, 400); }
+  const questionId = Number(body.question_id);
+  if (!Number.isInteger(questionId) || questionId <= 0) return json({ error: "신고할 문제를 찾지 못했습니다." }, 400);
+  const requested = String(body.reason || "").trim().slice(0, 40);
+  // 사유를 고르지 않고 바로 신고해도 접수되도록 기본 사유를 둡니다.
+  const reason = QUESTION_REPORT_REASONS.includes(requested) ? requested : (requested || "오류 신고");
+  try {
+    // 같은 문제를 이미 신고해 두었다면 새 행을 만들지 않고 그 신고를 그대로 돌려 줍니다.
+    const existing = await supabase(env, `question_reports?user_id=eq.${user.id}&question_id=eq.${questionId}&status=eq.pending&select=id,status,reason,created_at&limit=1`);
+    if (Array.isArray(existing) && existing.length) return json({ ok: true, duplicate: true, report: existing[0] });
+
+    const questions = await supabase(env, `questions?select=id,unit_id,question,question_type,options,answer&id=eq.${questionId}&limit=1`);
+    if (!Array.isArray(questions) || !questions.length) return json({ error: "신고할 문제를 찾지 못했습니다." }, 404);
+    const question = questions[0];
+    let unit = null;
+    if (question.unit_id != null) {
+      const units = await supabase(env, `textbook_units?select=id,grade,semester,subject,unit_name&id=eq.${Number(question.unit_id)}&limit=1`).catch(() => null);
+      unit = Array.isArray(units) && units.length ? units[0] : null;
+    }
+    const studentId = await ownedStudentProfile(user.id, body.student_id, env);
+    const rows = await supabase(env, "question_reports?select=id,status,reason,created_at", {
+      method: "POST",
+      headers: { prefer: "return=representation" },
+      body: JSON.stringify({
+        question_id: question.id,
+        student_id: studentId,
+        user_id: user.id,
+        grade: unit?.grade ?? null,
+        semester: unit?.semester ?? null,
+        subject: unit?.subject ?? null,
+        unit_id: question.unit_id ?? null,
+        unit_name: unit?.unit_name ?? null,
+        question_type: question.question_type ?? null,
+        question_text: question.question ?? null,
+        question_options: Array.isArray(question.options) && question.options.length ? question.options : null,
+        question_answer: question.answer == null ? null : String(question.answer),
+        reason,
+      }),
+    });
+    return json({ ok: true, duplicate: false, report: Array.isArray(rows) ? rows[0] : null }, 201);
+  } catch (error) {
+    console.error("Question report insert failed:", error);
+    return json({ error: "신고를 접수하지 못했습니다. 잠시 후 다시 시도해 주세요." }, 500);
+  }
+}
+
+async function handleAdminQuestionReports(request, env) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
+  try { envCheck(env); } catch (error) { return json({ error: error.message }, 500); }
+  const auth = await requireAdmin(request, env);
+  if (auth.error) return auth.error;
+  const url = new URL(request.url);
+  const afterAdmin = url.pathname.replace(/^\/api\/admin\/question-reports/, "").replace(/^\//, "");
+  try {
+    // 목록: 신고 전체와 상태별 건수를 함께 돌려줘 탭 배지(미처리)를 바로 그립니다.
+    if (request.method === "GET" && !afterAdmin) {
+      const status = String(url.searchParams.get("status") || "all");
+      const filter = QUESTION_REPORT_STATUSES.includes(status) ? `&status=eq.${status}` : "";
+      const reports = await supabase(env, `question_reports?select=${QUESTION_REPORT_FIELDS}&order=created_at.desc&limit=300${filter}`);
+      const all = await supabase(env, `question_reports?select=status&limit=5000`);
+      const counts = { pending: 0, resolved: 0, quarantined: 0, total: 0 };
+      for (const row of Array.isArray(all) ? all : []) {
+        if (row.status in counts) counts[row.status] += 1;
+        counts.total += 1;
+      }
+      return json({ reports: Array.isArray(reports) ? reports : [], counts });
+    }
+    if (request.method === "PATCH" && afterAdmin) {
+      const id = decodeURIComponent(afterAdmin);
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+        return json({ error: "신고 번호가 올바르지 않습니다." }, 400);
+      }
+      let body = {};
+      try { body = await request.json(); } catch { return json({ error: "요청 형식이 올바르지 않습니다." }, 400); }
+      const rows = await supabase(env, `question_reports?id=eq.${id}&select=${QUESTION_REPORT_FIELDS}&limit=1`);
+      const report = Array.isArray(rows) && rows.length ? rows[0] : null;
+      if (!report) return json({ error: "해당 신고를 찾지 못했습니다." }, 404);
+      const now = new Date().toISOString();
+      const patch = {};
+
+      // 되돌리기: 격리했던 문제를 원래 실행으로 되돌려 다시 출제되게 합니다.
+      if (body.action === "restore") {
+        if (report.status !== "quarantined") return json({ error: "격리된 신고만 되돌릴 수 있습니다." }, 400);
+        if (report.question_id) {
+          const current = await supabase(env, `questions?select=id,generation_run_id&id=eq.${report.question_id}&limit=1`);
+          const question = Array.isArray(current) && current.length ? current[0] : null;
+          if (question && question.generation_run_id === QUESTION_REPORT_QUARANTINE_RUN) {
+            if (!report.quarantined_from_run_id) return json({ error: "되돌릴 원래 실행 정보가 없습니다. 문제 검수 탭에서 직접 확인해 주세요." }, 409);
+            await supabase(env, `questions?id=eq.${report.question_id}`, {
+              method: "PATCH",
+              headers: { prefer: "return=minimal" },
+              body: JSON.stringify({ generation_run_id: report.quarantined_from_run_id }),
+            });
+          }
+        }
+        patch.status = "resolved";
+        patch.reviewed_at = now;
+      } else if (body.status !== undefined) {
+        const status = String(body.status);
+        if (!QUESTION_REPORT_STATUSES.includes(status)) return json({ error: "신고 상태가 올바르지 않습니다." }, 400);
+        if (status === "quarantined") {
+          if (!report.question_id) return json({ error: "문제 원본을 찾지 못해 숨길 수 없습니다." }, 409);
+          const current = await supabase(env, `questions?select=id,generation_run_id&id=eq.${report.question_id}&limit=1`);
+          const question = Array.isArray(current) && current.length ? current[0] : null;
+          if (!question) return json({ error: "문제 원본을 찾지 못해 숨길 수 없습니다." }, 409);
+          if (question.generation_run_id !== QUESTION_REPORT_QUARANTINE_RUN) {
+            const run = await supabase(env, `generation_runs?select=id,status&id=eq.${QUESTION_REPORT_QUARANTINE_RUN}&limit=1`);
+            if (!Array.isArray(run) || !run.length || run[0].status !== "failed") {
+              return json({ error: "문제 숨김용 실행(감사)을 확인하지 못해 숨기지 못했습니다." }, 409);
+            }
+            await supabase(env, `questions?id=eq.${report.question_id}`, {
+              method: "PATCH",
+              headers: { prefer: "return=minimal" },
+              body: JSON.stringify({ generation_run_id: QUESTION_REPORT_QUARANTINE_RUN }),
+            });
+            patch.quarantined_from_run_id = question.generation_run_id;
+          } else if (!report.quarantined_from_run_id) {
+            // 이미 숨겨진 문제(다른 신고로 격리된 건)는 상태만 맞춥니다.
+            patch.quarantined_from_run_id = null;
+          }
+          // 같은 문제에 들어온 다른 미처리 신고도 함께 처리해 목록이 쌓이지 않게 합니다.
+          await supabase(env, `question_reports?question_id=eq.${report.question_id}&status=eq.pending&id=neq.${id}`, {
+            method: "PATCH",
+            headers: { prefer: "return=minimal" },
+            body: JSON.stringify({ status: "quarantined", reviewed_at: now }),
+          }).catch(() => null);
+        }
+        if (status === "pending" && report.status === "quarantined") {
+          return json({ error: "숨긴 문제는 먼저 되돌리기를 한 뒤 다시 처리해 주세요." }, 409);
+        }
+        patch.status = status;
+        patch.reviewed_at = status === "pending" ? null : now;
+      }
+      if (!Object.keys(patch).length) return json({ error: "변경할 내용이 없습니다." }, 400);
+
+      const updated = await supabase(env, `question_reports?id=eq.${id}&select=${QUESTION_REPORT_FIELDS}`, {
+        method: "PATCH",
+        headers: { prefer: "return=representation" },
+        body: JSON.stringify(patch),
+      });
+      if (!Array.isArray(updated) || !updated.length) return json({ error: "신고를 처리하지 못했습니다." }, 500);
+      return json({ report: updated[0] });
+    }
+    return json({ error: "지원하지 않는 요청입니다." }, 405);
+  } catch (error) {
+    console.error("Admin question report request failed:", error);
+    return json({ error: "신고를 처리하지 못했습니다. 잠시 후 다시 시도해 주세요." }, 500);
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -1909,6 +2084,8 @@ export default {
     if (url.pathname.startsWith("/api/report/")) return handlePublicReport(request, env);
     if (url.pathname === "/api/account/withdraw") return handleWithdraw(request, env);
     if (url.pathname === "/api/trial") return handleTrial(request, env);
+    if (url.pathname === "/api/question-reports") return handleQuestionReportSubmit(request, env);
+    if (url.pathname === "/api/admin/question-reports" || url.pathname.startsWith("/api/admin/question-reports/")) return handleAdminQuestionReports(request, env);
     if (url.pathname === "/api/inquiries") return handleInquirySubmit(request, env);
     if (url.pathname === "/api/admin/inquiries" || url.pathname.startsWith("/api/admin/inquiries/")) return handleAdminInquiries(request, env);
     if (url.pathname === "/api/notices") return handlePublicNotices(request, env);

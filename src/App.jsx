@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { checkStudentSession, refreshSessionIfNeeded, releaseStudentSession, refreshGuardianProfiles, isKakaoCallbackUrl } from './lib/auth.js'
 import { CORE_N, shuffle, prep, isRight } from './lib/quiz.js'
 import { KEYS, load, save, loadUser, saveUser, migrateLegacyUserData } from './lib/storage.js'
-import { startStudentDailyQuiz, submitStudentDailyAnswer, discardStudentDailyQuizSession, fetchStudentWrongNotes, saveStudentWrongNotes, deleteStudentWrongNote, withdrawAccount, fetchNotices } from './lib/supabase.js'
+import { startStudentDailyQuiz, submitStudentDailyAnswer, discardStudentDailyQuizSession, fetchStudentWrongNotes, saveStudentWrongNotes, deleteStudentWrongNote, withdrawAccount, fetchNotices, submitQuestionReport } from './lib/supabase.js'
 import { ymd, streakFrom } from './lib/date.js'
 import { editionsOf } from './curriculum.js'
 import { SUBJECT_THEME } from './lib/theme.js'
@@ -747,6 +747,12 @@ export default function App() {
     updateNotes((p) => p.filter((x) => x.key !== key))
     removeNoteFromServer(key)
   }
+  // 문제 신고: 풀이 화면의 「오류 신고」 버튼에서 바로 접수합니다.
+  // 서버가 문제 원문·학년·과목·단원 스냅샷을 함께 저장하므로 화면은 문제 ID와 사유만 보냅니다.
+  const reportQuestion = ({ questionId, reason }) => {
+    if (!auth?.access_token) throw new Error('로그인한 뒤에 신고할 수 있어요.')
+    return submitQuestionReport(auth.access_token, { questionId, reason, studentId: activeStudent?.id || null })
+  }
   const submit = async (v) => {
     const q = run.qs[run.i]
     if (run.serverBacked) {
@@ -1077,6 +1083,7 @@ export default function App() {
         onNext={next}
         onQuit={quit}
         onQuitSave={savePartialAndQuit}
+        onReport={reportQuestion}
         submitting={submitting}
         submitError={submitError}
       />
