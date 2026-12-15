@@ -397,11 +397,12 @@ h1,h2,h3,p{margin:0}
 /* 비밀번호 표시/숨기기 토글 */
 .field span.pw-field{position:relative;display:block;min-width:0}
 .field span.pw-field>input{padding-right:52px}
-.pw-toggle{position:absolute;top:50%;right:6px;transform:translateY(-50%);display:flex;align-items:center;justify-content:center;width:40px;height:36px;padding:0;border:0;border-radius:9px;background:transparent;color:var(--sub);cursor:pointer}
-.pw-toggle svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
-.pw-toggle[aria-pressed="true"]{color:#13a66b}
-@media (hover:hover) and (pointer:fine){.pw-toggle:hover{color:#13a66b;background:rgba(19,166,107,.1)}}
-.pw-toggle:focus-visible{outline:3px solid rgba(19,166,107,.45);outline-offset:1px}
+.pw-toggle{position:absolute;top:50%;right:6px;transform:translateY(-50%);display:flex;align-items:center;justify-content:center;width:40px;height:36px;padding:0;border:0;border-radius:10px;background:transparent;color:#8a94a6;cursor:pointer}
+.pw-toggle svg{display:block;width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.pw-toggle[aria-pressed="true"]{color:#12a56a}
+@media (hover:hover) and (pointer:fine){.pw-toggle:hover{color:#12a56a;background:rgba(18,165,106,.1)}}
+.pw-toggle:focus-visible{outline:3px solid rgba(18,165,106,.4);outline-offset:1px}
+@media (prefers-color-scheme:dark){.pw-toggle{color:#9aa4b2}.pw-toggle[aria-pressed="true"]{color:#3ccf91}@media (hover:hover) and (pointer:fine){.pw-toggle:hover{color:#3ccf91;background:rgba(60,207,145,.14)}}}
 .remember-id{display:flex;align-items:center;gap:8px;align-self:flex-start;color:var(--sub);font-size:.85rem;font-weight:600;cursor:pointer;user-select:none}
 .remember-id input{width:17px;height:17px;margin:0;accent-color:var(--pri)}
 .remember-id span{line-height:1.4}
