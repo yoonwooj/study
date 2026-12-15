@@ -148,12 +148,12 @@ export default function SignupPage({ onLogin }) {
             <span>01</span><div><strong>보호자 정보</strong><small>로그인 정보와 보호자 연락처를 입력해 주세요.</small></div>
           </div>
           <div className="signup-form-grid">
-            <div className="field">로그인 아이디
+            <div className="field signup-grid-full">로그인 아이디
               <div className="id-check-row"><input type="text" value={loginId} onChange={(e) => { setLoginId(e.target.value.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0,16)); setLoginIdChecked(false); setLoginIdMessage(''); setError('') }} autoComplete="username" placeholder="예: parent123" maxLength={16} required /><button type="button" className="id-check-button" onClick={verifyLoginId} disabled={checkingId || !loginId}>{checkingId ? '확인 중' : '중복 확인'}</button></div>
               {loginIdMessage && <small className={loginIdChecked ? 'id-check-ok' : 'id-check-message'} role="status">{loginIdMessage}</small>}
               <small className="id-help">영문 소문자로 시작하는 4~16자, 영문 소문자와 숫자만 사용</small>
             </div>
-            <label className="field">보호자 이메일
+            <label className="field signup-grid-full">보호자 이메일
               <input type="email" value={email} onChange={(e) => { setEmail(e.target.value); setError('') }} autoComplete="email" autoCapitalize="none" placeholder="parent@example.com" required />
             </label>
             <label className="field">비밀번호
@@ -162,7 +162,7 @@ export default function SignupPage({ onLogin }) {
             <label className="field">비밀번호 확인
               <input type="password" value={passwordConfirm} onChange={(e) => { setPasswordConfirm(e.target.value); setError('') }} autoComplete="new-password" minLength={8} placeholder="비밀번호를 한 번 더 입력" required />
             </label>
-            <label className="field">보호자 휴대폰 번호
+            <label className="field signup-grid-full">보호자 휴대폰 번호
               <input type="tel" inputMode="numeric" autoComplete="tel" value={phone} onChange={(e) => { setPhone(e.target.value.replace(/[^0-9-]/g, '').slice(0, 13)); setError('') }} placeholder="010-0000-0000" required />
             </label>
           </div>
