@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { TYPE, answerText } from '../lib/quiz.js'
 import { answerPlaceholder, chosungOf } from '../lib/hint.js'
 import { visualOf } from '../lib/visual.js'
@@ -17,6 +17,23 @@ export default function QuizScreen({ run, subj, text, onText, onSubmit, onNext, 
     const timer = setTimeout(() => setReportToast(''), 2800)
     return () => clearTimeout(timer)
   }, [reportToast])
+  // 주관식은 입력칸에 포커스가 남아 아이폰 키보드가 올라온 채로 정답 시트가 뜹니다.
+  // 그 상태에서는 하단 고정 시트의 그려진 위치와 탭이 닿는 위치가 어긋나 '다음 문제'가 눌리지 않습니다.
+  // ①「확인」을 누르는 순간 키보드를 내리고 ② 시트를 키보드 위(visual viewport)에 붙여 항상 누를 수 있게 합니다.
+  const inputRef = useRef(null)
+  const [keyboardInset, setKeyboardInset] = useState(0)
+  useEffect(() => {
+    const vvp = typeof window !== 'undefined' ? window.visualViewport : null
+    if (!vvp) return undefined
+    const update = () => {
+      const hidden = Math.round(window.innerHeight - vvp.height - vvp.offsetTop)
+      setKeyboardInset(hidden > 0 ? hidden : 0)
+    }
+    update()
+    vvp.addEventListener('resize', update)
+    vvp.addEventListener('scroll', update)
+    return () => { vvp.removeEventListener('resize', update); vvp.removeEventListener('scroll', update) }
+  }, [])
   const answeredCount = run.i + (run.ok !== null ? 1 : 0)
   const canSavePartial = answeredCount > 0 && !run.retry && run.kind !== 'note' && !run.previewOnly
   const q = run.qs[run.i]
@@ -29,6 +46,27 @@ export default function QuizScreen({ run, subj, text, onText, onSubmit, onNext, 
     ? (run.serverBacked ? (q.h || '') : chosungOf(Array.isArray(q.a) ? q.a[0] : q.a))
     : ''
   const mark = (right, picked) => (answered ? (right ? ' right' : picked ? ' wrong' : '') : '')
+  // 채점 요청 전에 키보드를 먼저 내립니다. iOS는 사용자 탭 안에서 호출한 blur()는 즉시 반영합니다.
+  const sendShortAnswer = () => {
+    try { inputRef.current?.blur() } catch { /* 포커스가 없으면 무시 */ }
+    onSubmit(text)
+  }
+  // 키보드가 막 닫히는 순간 아이폰이 첫 번째 탭의 click을 삼키는 경우가 있어,
+  // 시트의 '다음 문제'는 터치 좌표가 거의 움직이지 않은 pointerup에서도 한 번 받아 줍니다(중복 진행 방지 잠금 포함).
+  const nextTapRef = useRef({ at: 0, x: null, y: null })
+  const goNext = () => {
+    const now = Date.now()
+    if (now - nextTapRef.current.at < 400) return
+    nextTapRef.current = { at: now, x: null, y: null }
+    onNext()
+  }
+  const rememberNextTouch = (e) => { nextTapRef.current = { at: nextTapRef.current.at, x: e.clientX, y: e.clientY } }
+  const tapNext = (e) => {
+    const start = nextTapRef.current
+    if (start.x == null) return
+    if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 14) return
+    goNext()
+  }
   // 문제 ID가 있는 실제 출제 문제만 신고할 수 있습니다(미리보기·오답노트 복습 항목은 문제 ID가 없습니다).
   const canReport = Boolean(onReport && q.id)
   const reported = Boolean(q.id && reportSent[q.id])
@@ -134,8 +172,8 @@ export default function QuizScreen({ run, subj, text, onText, onSubmit, onNext, 
           </div>
         )}
         {q.t === 's' && (
-          <form className="short" onSubmit={(e) => { e.preventDefault(); if (!answered && text.trim()) onSubmit(text) }}>
-            <input value={text} onChange={(e) => onText(e.target.value)} disabled={answered || submitting} placeholder={answerPlaceholder(shortHint)} aria-label="정답 입력" autoFocus />
+          <form className="short" onSubmit={(e) => { e.preventDefault(); if (!answered && !submitting && text.trim()) sendShortAnswer() }}>
+            <input ref={inputRef} value={text} onChange={(e) => onText(e.target.value)} disabled={answered || submitting} placeholder={answerPlaceholder(shortHint)} aria-label="정답 입력" autoFocus enterKeyHint="done" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} />
             <button className="btn" type="submit" disabled={answered || submitting || !text.trim()}>확인</button>
           </form>
         )}
@@ -144,12 +182,17 @@ export default function QuizScreen({ run, subj, text, onText, onSubmit, onNext, 
       {reportToast && <p className="qreport-toast" role="status">{reportToast}</p>}
       {submitting && <p className="sub" role="status">정답을 확인하고 있어요…</p>}
       {answered && (
-        <div className={'sheet ' + (run.ok ? 'ok' : 'no')} role="status">
+        <div className={'sheet ' + (run.ok ? 'ok' : 'no')} role="status" style={keyboardInset ? { '--sheet-inset': `${keyboardInset}px` } : undefined}>
           <div className="sheet-in">
             <b>{run.ok ? '🎉 정답이에요!' : '😢 아쉬워요'}</b>
             {!run.ok && <p>정답: <strong>{run.serverBacked ? run.correctAnswerText : answerText(q)}</strong></p>}
             <p className="why">{run.serverBacked ? run.explanation : q.e}</p>
-            <button className="btn block" onClick={onNext}>{run.i + 1 >= run.qs.length ? '결과 보기' : '다음 문제'}</button>
+            <button
+              className="btn block"
+              onClick={goNext}
+              onPointerDown={rememberNextTouch}
+              onPointerUp={tapNext}
+            >{run.i + 1 >= run.qs.length ? '결과 보기' : '다음 문제'}</button>
           </div>
         </div>
       )}

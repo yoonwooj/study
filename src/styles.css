@@ -111,14 +111,16 @@ h1,h2,h3,p{margin:0}
 .short input{flex:1;min-width:0;font:inherit;font-size:1.05rem;padding:14px;border:2px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink)}
 /* 주관식 placeholder의 초성 힌트가 좁은 화면에서도 잘리지 않도록 조금 작게 보여 줍니다. */
 .short input::placeholder{font-size:.92rem;letter-spacing:.02em}
-.sheet{position:fixed;left:0;right:0;bottom:0;z-index:8;border-radius:22px 22px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.14);padding:18px 20px calc(18px + env(safe-area-inset-bottom,0px))}
+/* 정답 시트는 아이폰 키보드가 올라와 있어도 그 위에 붙습니다(--sheet-inset: JS가 visual viewport로 계산). */
+.sheet{position:fixed;left:0;right:0;bottom:var(--sheet-inset,0px);z-index:8;display:flex;flex-direction:column;max-height:calc(100vh - 56px);max-height:calc(100dvh - 56px);border-radius:22px 22px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.14);padding:18px 20px calc(18px + env(safe-area-inset-bottom,0px))}
 .sheet.ok{background:var(--okbg)}.sheet.no{background:var(--nobg)}
-.sheet-in{max-width:var(--maxw);margin:0 auto;display:grid;gap:6px}
+/* 해설이 길어도 '다음 문제'가 화면 밖으로 밀려나지 않도록 시트 안에서만 스크롤합니다. */
+.sheet-in{width:100%;max-width:var(--maxw);margin:0 auto;display:grid;gap:6px;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 .sheet b{font-size:1.1rem}
 .sheet.ok b{color:var(--ok)}.sheet.no b{color:var(--no)}
 .why{color:var(--sub);font-size:.92rem}
 .sheet .why{color:var(--ink)}
-.sheet .btn{margin-top:8px}
+.sheet .btn{margin-top:8px;position:sticky;bottom:0;z-index:1;min-height:52px;touch-action:manipulation}
 
 /* 결과 */
 .result{padding:calc(28px + env(safe-area-inset-top,0px)) 20px calc(72px + env(safe-area-inset-bottom,0px));text-align:center;display:grid;gap:10px;justify-items:center}
