@@ -101,6 +101,8 @@ h1,h2,h3,p{margin:0}
 .opt.wrong,.ox-b.wrong{border-color:var(--no);background:var(--nobg)}
 .short{display:flex;gap:8px}
 .short input{flex:1;min-width:0;font:inherit;font-size:1.05rem;padding:14px;border:2px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink)}
+/* 주관식 placeholder의 초성 힌트가 좁은 화면에서도 잘리지 않도록 조금 작게 보여 줍니다. */
+.short input::placeholder{font-size:.92rem;letter-spacing:.02em}
 .sheet{position:fixed;left:0;right:0;bottom:0;z-index:8;border-radius:22px 22px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.14);padding:18px 20px calc(18px + env(safe-area-inset-bottom,0px))}
 .sheet.ok{background:var(--okbg)}.sheet.no{background:var(--nobg)}
 .sheet-in{max-width:var(--maxw);margin:0 auto;display:grid;gap:6px}
@@ -121,6 +123,7 @@ h1,h2,h3,p{margin:0}
 .wrongs{width:100%;text-align:left;display:grid;gap:10px;margin-top:10px}
 .wrongs h3{font-size:1rem}
 .w{background:var(--card);border-radius:14px;padding:14px;display:grid;gap:4px;border-left:4px solid var(--no)}
+.w b{white-space:pre-line;line-height:1.5}
 
 /* 기록 */
 .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
