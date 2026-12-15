@@ -114,7 +114,7 @@ h1,h2,h3,p{margin:0}
 /* 주관식 placeholder의 초성 힌트가 좁은 화면에서도 잘리지 않도록 조금 작게 보여 줍니다. */
 .short input::placeholder{font-size:.92rem;letter-spacing:.02em}
 /* 정답 시트는 아이폰 키보드가 올라와 있어도 그 위에 붙습니다(--sheet-inset: JS가 visual viewport로 계산). */
-.sheet{position:fixed;left:0;right:0;bottom:var(--sheet-inset,0px);z-index:8;display:flex;flex-direction:column;max-height:calc(100vh - 56px);max-height:calc(100dvh - 56px);border-radius:22px 22px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.14);padding:18px 20px calc(18px + env(safe-area-inset-bottom,0px))}
+.sheet{position:fixed;left:0;right:0;bottom:var(--sheet-inset,0px);z-index:8;display:flex;flex-direction:column;max-height:calc(100vh - 56px);max-height:calc(100dvh - 56px);border-radius:22px 22px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.14);padding:18px 20px calc(18px + env(safe-area-inset-bottom,0px));transition:bottom .18s ease}
 .sheet.ok{background:var(--okbg)}.sheet.no{background:var(--nobg)}
 /* 해설이 길어도 '다음 문제'가 화면 밖으로 밀려나지 않도록 시트 안에서만 스크롤합니다. */
 .sheet-in{width:100%;max-width:var(--maxw);margin:0 auto;display:grid;gap:6px;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}

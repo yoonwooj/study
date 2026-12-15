@@ -23,18 +23,36 @@ export default function QuizScreen({ run, subj, text, onText, onSubmit, onNext, 
   const inputRef = useRef(null)
   const bodyRef = useRef(null)
   const [keyboardInset, setKeyboardInset] = useState(0)
+  // 시트를 키보드 위로 올리는 값은 '주관식 입력칸에 실제로 포커스가 있으며 소프트 키보드가 올라온' 경우에만 씁니다.
+  // iOS 사파리는 주소창·툴바·스크롤 때문에 window.innerHeight와 visual viewport가 늘 조금 어긋나므로,
+  // 그 작은 차이(주소창 높이 남짓)는 키보드로 보지 않고 140px 넘게 가려졌을 때만 키보드로 판단합니다.
+  // 그래서 O/X·5지선다에서는 --sheet-inset이 항상 0으로 남아 시트가 화면 바닥(bottom:0)에 붙습니다.
   useEffect(() => {
     const vvp = typeof window !== 'undefined' ? window.visualViewport : null
     if (!vvp) return undefined
     const update = () => {
+      const input = inputRef.current
+      const isShort = run?.qs?.[run.i]?.t === 's'
+      const focused = Boolean(input) && document.activeElement === input
+      if (!isShort || !focused) { setKeyboardInset(0); return }
       const hidden = Math.round(window.innerHeight - vvp.height - vvp.offsetTop)
-      setKeyboardInset(hidden > 0 ? hidden : 0)
+      setKeyboardInset(hidden > 140 ? hidden : 0)
     }
     update()
     vvp.addEventListener('resize', update)
     vvp.addEventListener('scroll', update)
-    return () => { vvp.removeEventListener('resize', update); vvp.removeEventListener('scroll', update) }
-  }, [])
+    // 포커스가 들어오고(키보드 올라옴) 빠질 때(키보드 내려감) 바로 다시 계산해 시트를 따라 내립니다.
+    // focusout은 아직 activeElement가 바뀌기 전에 오므로 한 틈 뒤에 한 번 더 계산합니다.
+    const onFocusOut = () => setTimeout(update, 0)
+    document.addEventListener('focusin', update)
+    document.addEventListener('focusout', onFocusOut)
+    return () => {
+      vvp.removeEventListener('resize', update)
+      vvp.removeEventListener('scroll', update)
+      document.removeEventListener('focusin', update)
+      document.removeEventListener('focusout', onFocusOut)
+    }
+  }, [run.i])
   // 다음 문제로 넘어가면(run.i 변경) 이전 문제에서 내렸던 스크롤이 그대로 남아 새 문제가 화면 중간부터 보입니다.
   // 문제마다 맨 위에서 시작하도록 창과 본문 스크롤을 함께 초기화합니다. (문제를 시작할 때도 같은 효과)
   useEffect(() => {
