@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { TYPE, answerText } from '../lib/quiz.js'
+import { answerPlaceholder, chosungOf } from '../lib/hint.js'
 import { visualOf } from '../lib/visual.js'
 
 export default function QuizScreen({ run, subj, text, onText, onSubmit, onNext, onQuit, onQuitSave, submitting = false, submitError = '' }) {
@@ -11,6 +12,10 @@ export default function QuizScreen({ run, subj, text, onText, onSubmit, onNext, 
   const correctIndex = run.serverBacked ? run.correctAnswerIndex : q.a
   const correctValue = run.serverBacked ? run.correctAnswerValue : q.a
   const visual = visualOf(q)
+  // 주관식은 정답 자체 대신 초성 힌트만 입력칸에 보여 줍니다(서버 세션은 h, 오답노트·미리보기는 정답으로 계산).
+  const shortHint = q.t === 's'
+    ? (run.serverBacked ? (q.h || '') : chosungOf(Array.isArray(q.a) ? q.a[0] : q.a))
+    : ''
   const mark = (right, picked) => (answered ? (right ? ' right' : picked ? ' wrong' : '') : '')
   return (
     <div className="app quiz" data-subject={subj}>
@@ -45,7 +50,7 @@ export default function QuizScreen({ run, subj, text, onText, onSubmit, onNext, 
         )}
         {q.t === 's' && (
           <form className="short" onSubmit={(e) => { e.preventDefault(); if (!answered && text.trim()) onSubmit(text) }}>
-            <input value={text} onChange={(e) => onText(e.target.value)} disabled={answered || submitting} placeholder="정답을 입력하세요" aria-label="정답 입력" autoFocus />
+            <input value={text} onChange={(e) => onText(e.target.value)} disabled={answered || submitting} placeholder={answerPlaceholder(shortHint)} aria-label="정답 입력" autoFocus />
             <button className="btn" type="submit" disabled={answered || submitting || !text.trim()}>확인</button>
           </form>
         )}

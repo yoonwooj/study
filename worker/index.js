@@ -1,6 +1,7 @@
 import {
   answerCandidates,
   buildQuestionPrompt,
+  chosungHint,
   modelForGrade,
   normalizeUnitName,
   questionJsonSchema,
@@ -473,7 +474,10 @@ async function startQuiz(body, user, env) {
       }
       return json({
         session_id: resume.id,
-        questions: resume.questions.map(({ a, e, _unit_id, ...question }) => question),
+        // 이 변경 전에 만들어진 세션에는 초성 힌트(h)가 없으므로 저장된 정답으로 다시 계산합니다.
+        questions: resume.questions.map(({ a, e, _unit_id, ...question }) => (
+          question.t === "s" && !question.h ? { ...question, h: chosungHint(Array.isArray(a) ? a[0] : a) } : question
+        )),
         current_index: actualIndex,
         correct_count: correctCount,
         resumed: true,
@@ -605,12 +609,15 @@ async function startQuiz(body, user, env) {
     const options = isChoice ? shuffle(row.options) : isOx ? ["O", "X"] : undefined;
     const extra = extrasById.get(String(row.id)) || {};
     const svg = extra.svg_markup ? sanitizeSvgMarkup(extra.svg_markup) : "";
+    // 주관식은 정답을 내려주지 않고 입력칸에 표시할 초성 힌트만 함께 보냅니다.
+    const hint = isChoice || isOx ? "" : chosungHint(row.answer);
     return {
       id: String(row.id),
       _unit_id: Number(row.unit_id),
       t: isChoice ? "c" : isOx ? "ox" : "s",
       q: row.question,
       ...(options ? { o: options } : {}),
+      ...(hint ? { h: hint } : {}),
       // 주관식은 정답 자체 + 허용 복수 정답을 함께 저장합니다(서버가 모두 정답으로 인정).
       a: isChoice ? options.indexOf(row.answer) : isOx ? row.answer === "O" : answerCandidates(row.answer, extra.acceptable_answers),
       e: row.explanation || "",

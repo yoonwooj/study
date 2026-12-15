@@ -56,6 +56,28 @@ export function topicTitles(unit) {
     .filter(Boolean);
 }
 
+// ── 주관식 입력칸 초성 힌트 ───────────────────────────────────────────
+// 정답 자체는 내려주지 않고, 입력칸 placeholder에 쓸 초성만 계산해 내려줍니다.
+// 예: '나침반' → 'ㄴㅊㅂ' / '문화 존중' → 'ㅁㅎ ㅈㅈ' / 숫자·영문 정답 → ''(힌트 없음)
+// src/lib/hint.js 의 chosungOf() 와 반드시 같은 규칙을 유지해야 합니다.
+const HINT_CHOSUNG = ["ㄱ", "ㄲ", "ㄴ", "ㄷ", "ㄸ", "ㄹ", "ㅁ", "ㅂ", "ㅃ", "ㅅ", "ㅆ", "ㅇ", "ㅈ", "ㅉ", "ㅊ", "ㅋ", "ㅌ", "ㅍ", "ㅎ"];
+
+export function chosungHint(answer) {
+  const text = String(answer ?? "").normalize("NFC").trim();
+  if (!text) return "";
+  let out = "";
+  let syllables = 0;
+  for (const ch of text) {
+    if (ch === " ") { out += " "; continue; }
+    const code = ch.charCodeAt(0) - 0xac00;
+    // 한글 음절(가~힣)이 아니면 정답이 그대로 드러날 수 있으므로 힌트를 주지 않습니다.
+    if (code < 0 || code > 11171) return "";
+    out += HINT_CHOSUNG[Math.floor(code / 588)];
+    syllables += 1;
+  }
+  return syllables ? out : "";
+}
+
 // ── 주관식 채점·검증 규칙 ─────────────────────────────────────────────
 // 서버(student_quiz 세션 채점 RPC)와 브라우저(lib/quiz.js)는 공백·기호를 무시하고 비교합니다.
 // 그래서 '빈칸에 들어갈 정답'이 글자 하나까지 같아야 하는데, 조사·관형사(~적, ~의)에 따라

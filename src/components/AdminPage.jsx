@@ -4,6 +4,7 @@ import { requestPasswordReset } from '../lib/auth.js'
 import { fetchAdminNotices, createAdminNotice, updateAdminNotice, deleteAdminNotice } from '../lib/supabase.js'
 import { visualOf } from '../lib/visual.js'
 import { TYPE, isRight, prep } from '../lib/quiz.js'
+import { answerPlaceholder, chosungOf } from '../lib/hint.js'
 
 const URL = import.meta.env.VITE_SUPABASE_URL
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -575,7 +576,7 @@ export default function AdminPage() {
                     : <figure className="admin-q-visual" role="img" aria-label={visual.alt} dangerouslySetInnerHTML={{ __html: visual.svg }} />)}
                   {q.t === 'c' && <div className="admin-solve-options">{(q.o || []).map((option, index) => <button key={index} type="button" className={`admin-solve-opt${solveAns && index === q.a ? ' right' : ''}${solveAns && solveAns.value === index && index !== q.a ? ' wrong' : ''}`} disabled={Boolean(solveAns)} onClick={() => submitSolve(index)}>{index + 1}. {option}</button>)}</div>}
                   {q.t === 'ox' && <div className="admin-solve-ox">{[true, false].map((value) => <button key={String(value)} type="button" className={`admin-solve-opt${solveAns && value === q.a ? ' right' : ''}${solveAns && solveAns.value === value && value !== q.a ? ' wrong' : ''}`} disabled={Boolean(solveAns)} onClick={() => submitSolve(value)}>{value ? 'O' : 'X'}</button>)}</div>}
-                  {q.t === 's' && <form className="admin-solve-short" onSubmit={(e) => { e.preventDefault(); if (!solveText.trim() || solveAns) return; submitSolve(solveText) }}><input value={solveText} onChange={(e) => setSolveText(e.target.value)} placeholder="정답을 입력하세요" aria-label="정답 입력" disabled={Boolean(solveAns)} /><button disabled={Boolean(solveAns) || !solveText.trim()}>확인</button></form>}
+                  {q.t === 's' && <form className="admin-solve-short" onSubmit={(e) => { e.preventDefault(); if (!solveText.trim() || solveAns) return; submitSolve(solveText) }}><input value={solveText} onChange={(e) => setSolveText(e.target.value)} placeholder={answerPlaceholder(chosungOf(Array.isArray(q.a) ? q.a[0] : q.a))} aria-label="정답 입력" disabled={Boolean(solveAns)} /><button disabled={Boolean(solveAns) || !solveText.trim()}>확인</button></form>}
                   {solveAns && (
                     <div className={`admin-solve-feedback ${solveAns.ok ? 'ok' : 'no'}`}>
                       <b>{solveAns.ok ? '정답입니다' : '틀렸습니다'}</b>
