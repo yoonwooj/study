@@ -1926,7 +1926,7 @@ textarea:focus-visible){
 }
 .app.v3 .hero::after{display:none}
 .app.v3 .hero small{display:block;margin-bottom:4px;font-size:13px;font-weight:600;color:#6B7280;opacity:1}
-.app.v3 .hero b{display:block;font-size:1.42rem;font-weight:800;line-height:1.32;letter-spacing:-.03em;color:#191F28;word-break:keep-all}
+.app.v3 .hero b{display:block;font-size:1.42rem;font-weight:700;line-height:1.32;letter-spacing:-.03em;color:#191F28;word-break:keep-all}
 .app.v3 .hero p{margin-top:5px;font-size:.86rem;line-height:1.55;color:#6B7280;opacity:1}
 /* 오답노트·기록: 작은 제목은 과목 포인트 색 */
 .app.v3 main.page[data-subject] .hero small{color:var(--pri-text,var(--pri));font-weight:700}
