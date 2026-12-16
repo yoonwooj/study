@@ -1473,7 +1473,7 @@ textarea:focus-visible){
 .app.login.auth-v3 .auth-logo{display:flex;align-items:center;flex:0 0 auto;margin:0}
 .app.login.auth-v3 .auth-logo img{display:block;height:28px;width:auto}
 .app.login.auth-v3 .auth-brand-divider{flex:0 0 auto;width:1px;height:18px;background:var(--av3-line)}
-.app.login.auth-v3 .auth-title{margin:0;font-size:24px;font-weight:600;letter-spacing:-.03em;line-height:1.25;color:var(--av3-ink)}
+.app.login.auth-v3 .auth-title{margin:0;font-size:24px;font-weight:700;letter-spacing:-.03em;line-height:1.25;color:var(--av3-ink)}
 .app.login.auth-v3 .auth-sub{margin:0;font-size:14px;letter-spacing:-.01em;color:var(--av3-sub)}
 
 /* 카드 */
