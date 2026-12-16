@@ -177,6 +177,28 @@ expectPass("인용문을 분석하라는 발문은 막지 않음(밑줄 친 문�
   options: ["나는 학교에 갔다. 그리고 밥을 먹었다.", "나는 학교에 가서 밥을 먹었다.", "나는 학교에 갔다. 밥을 먹었다.", "나는 학교에 간다. 밥은 먹었다.", "나는 학교에 갔다. 그러나 밥을 먹었다."],
   answer: "나는 학교에 가서 밥을 먹었다.",
 }), (result) => (result.fixes.length >= 0 ? true : "발문을 인용문 분석으로 오인해 막았습니다."));
+// ── 2026-12-16 추가: 발문이 SVG 표·그림 내용을 그대로 다시 적는 결함 ──────────
+expectBlock("㉜ 발문 불릿이 SVG 표 내용을 그대로 옮김(과학 지시약 문제)", choice({
+  question: "어떤 미지의 용액에 세 가지 지시약을 각각 떨어뜨렸더니 아래 그림과 같이 색이 변했습니다. 이 용액의 성질로 가장 알맞은 것은 무엇인가요?\n\n- 리트머스 종이: 파란색 → 빨간색\n- 페놀프탈레인 용액: 무색 그대로\n- BTB 용액: 노란색",
+  options: ["산성 용액일 가능성이 크다", "강한 염기성 용액일 가능성이 크다", "중성 용액일 가능성이 크다", "기체라서 성질을 알 수 없다", "온도만 높아진 물이라서 산성도와 관계없다"],
+  answer: "산성 용액일 가능성이 크다",
+  svg_markup: '<svg viewBox="0 0 320 140" xmlns="http://www.w3.org/2000/svg"><text x="20" y="30" font-size="12" fill="#1F2937">리트머스</text><text x="120" y="30" font-size="12" fill="#1F2937">파란색 → 빨간색</text><text x="20" y="60" font-size="12" fill="#1F2937">페놀프탈레인</text><text x="120" y="60" font-size="12" fill="#1F2937">무색 → 무색</text><text x="20" y="90" font-size="12" fill="#1F2937">BTB</text><text x="120" y="90" font-size="12" fill="#1F2937">파란색 → 노란색</text></svg>',
+}), "PROMPT_REPEATS_VISUAL");
+expectBlock("㉝ 발문에 '그림 설명:' 불릿으로 그림 내용을 다시 적음", choice({
+  question: "그림은 한 도시의 현재와 미래 모습을 나타낸 것입니다. 미래 사회의 변화로 알맞은 것은?\n\n그림 설명:\n- 현재: 매연이 많이 나오고 교통 정체가 심함.\n- 미래: 자율 주행 전기 버스가 달리고 태양 전지판이 설치됨.",
+  options: ["휘발유 자동차가 늘어난다", "자율 주행 전기 버스가 교통과 대기 오염을 줄인다", "도로가 더 붐빈다", "전기가 부족해진다", "차가 모두 느리게 달린다"],
+  answer: "자율 주행 전기 버스가 교통과 대기 오염을 줄인다",
+  svg_markup: '<svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg"><text x="20" y="30" font-size="12" fill="#1F2937">현재</text><text x="120" y="30" font-size="12" fill="#1F2937">미래</text><text x="20" y="60" font-size="12" fill="#1F2937">매연</text><text x="120" y="60" font-size="12" fill="#1F2937">자율주행전기버스</text><text x="120" y="90" font-size="12" fill="#1F2937">태양전지판</text></svg>',
+}), "PROMPT_REPEATS_VISUAL");
+expectBlock("㉞ 그림 속 긴 화살표 순서를 발문에 그대로 씀", short({
+  question: "그림은 기관계를 이어서 나타낸 것입니다. ①에 들어갈 기관계를 쓰세요.\n\n입→위→작은창자 → ① → 콩팥",
+  answer: "순환기관",
+  svg_markup: '<svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg"><text x="20" y="40" font-size="12" fill="#1F2937">소화기관</text><text x="120" y="40" font-size="12" fill="#1F2937">①</text><text x="220" y="40" font-size="12" fill="#1F2937">배설기관</text><text x="20" y="80" font-size="12" fill="#1F2937">입→위→작은창자 → ① → 콩팥</text></svg>',
+}), "PROMPT_REPEATS_VISUAL");
+expectPass("표의 항목 이름을 발문에서 자연스럽게 말하는 것은 통과", choice({
+  question: "다음 표는 같은 양의 공기를 넣은 풍선을 차가운 곳과 따뜻한 곳에 두었을 때 부피를 조사한 것입니다. 표를 보고 알 수 있는 사실로 옳은 것은?",
+  svg_markup: '<svg viewBox="0 0 320 140" xmlns="http://www.w3.org/2000/svg"><text x="20" y="30" font-size="12" fill="#1F2937">차가운 곳</text><text x="120" y="30" font-size="12" fill="#1F2937">따뜻한 곳</text><text x="20" y="60" font-size="12" fill="#1F2937">5℃</text><text x="120" y="60" font-size="12" fill="#1F2937">30℃</text></svg>',
+}));
 expectPass("빈칸을 가리키는 (_) 는 '빈칸'으로 자동 정리", short({
   question: "식물이 자라는 데 필요한 것이 빠진 빈칸(_)에 들어갑니다. 햇빛, 물, 그리고 _.",
   answer: "흙",

@@ -17,7 +17,7 @@ import {
   sanitizeSvgMarkup,
 } from "./question-rules.js";
 
-export const GATE_VERSION = "2026-12-16-gate-v4";
+export const GATE_VERSION = "2026-12-16-gate-v5";
 export const CHOICE_OPTION_COUNT = 5;
 
 // ── 지문 밑줄(<u>) 표시 ─────────────────────────────────────────────
@@ -352,6 +352,21 @@ function gateVisual(row, { reject, fixes, allowPendingImages }) {
   // ② 정답 스포일러: 빨간 글씨로 정답을 적어 둔 경우(모든 유형),
   //    주관식은 정답 글자가 그대로 보이는 경우. 단, 숫자 정답은 표·자·그래프의 눈금처럼 자료 자체에
   //    적혀 있는 것이 정상이므로 글자 정답만 봅니다.
+  // ②-1 발문이 SVG 표·그림 내용을 글이나 불릿으로 그대로 다시 적은 경우(2026-12-16 과학 신고: "보기 텍스트와 표가 똑같음")
+  //     - "그림 설명:" 블록을 본문에 붙인 경우
+  //     - 불릿 목록이 SVG 글자·값을 그대로 옮긴 경우
+  //     - 화살표로 이은 순서(입→위→작은창자→①→콩팥)처럼 긴 SVG 문구를 본문에 그대로 쓴 경우
+  const promptCompact = compact(question);
+  const svgTexts = texts.filter(Boolean);
+  const visualDescBlock = /(?:그림|표|자료)\s*설명\s*:/.test(question);
+  const bulletLines = String(question).split(/\n/).filter((line) => /^\s*[-•·]\s+/.test(line));
+  const svgTokens = [...new Set(svgTexts.flatMap((text) => text.match(/\d+(?:\.\d+)?|[가-힣A-Za-z]{2,}/g) || []))];
+  const bulletHits = svgTokens.filter((token) => compact(token) && promptCompact.includes(compact(token)));
+  const arrowEcho = svgTexts.find((text) => /→/.test(text) && compact(text).length >= 6 && promptCompact.includes(compact(text)));
+  if (visualDescBlock || arrowEcho || (bulletLines.length >= 2 && bulletHits.length >= 3)) {
+    reject("PROMPT_REPEATS_VISUAL", "발문이 그림·표(SVG)의 내용을 똑같이 다시 적음(불릿·그림 설명·화살표 순서)");
+    return;
+  }
   const redSpoiler = answer && textElements.some((item) => item.text && compact(item.text) === compact(answer) && SVG_RED_COLOR.test(item.attrs));
   if (redSpoiler) { reject("SVG_ANSWER_SPOILER", "SVG에 정답을 표시한 빨간 텍스트"); return; }
   if (row.question_type === "주관식" && answer && !/^[\d.,]+$/.test(answer)) {
