@@ -1,0 +1,23 @@
+/* 📚 문제 검수 탭 (학년·학기·과목·단원·장) */
+.admin-qi-id{font-size:11px;font-weight:800;color:#315d88;background:#eef3ff;border-radius:6px;padding:3px 7px;letter-spacing:.2px}
+.admin-qi-actions{display:flex;align-items:center;gap:8px;margin-left:auto}
+.admin-qi-reported{font-style:normal;font-size:10.5px;font-weight:800;color:#a15c0b;background:#fff4df;border-radius:999px;padding:5px 9px;white-space:nowrap}
+.admin-qi-report-btn{border:1px solid #f3b4b4;background:#fff7f6;color:#b42318;border-radius:8px;padding:7px 11px;font-size:11.5px;font-weight:800;cursor:pointer;white-space:nowrap}
+.admin-qi-report-btn:hover{background:#ffefed}
+.admin-qi-report-form{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#fff7f6;border:1px solid #ffd6d2;border-radius:10px;padding:10px;margin:0 0 12px}
+.admin-qi-report-form input{flex:1 1 260px;min-width:0;border:1px solid #f0c4bf;border-radius:8px;padding:10px 12px;font:inherit;font-size:12.5px;background:#fff;color:#182230;outline:none}
+.admin-qi-report-form input:focus{border-color:#e08b82}
+.admin-qi-report-form button{border:0;border-radius:8px;padding:10px 14px;background:#b42318;color:#fff;font-weight:800;font-size:12px;cursor:pointer;white-space:nowrap}
+.admin-qi-report-form button.light{background:#fff;border:1px solid #cdd8eb;color:#44546a}
+.admin-qi-report-form button:disabled{opacity:.6;cursor:wait}
+.admin-qi-message{background:#eafaf1;border:1px solid #c8eedb;color:#08764d;border-radius:9px;padding:11px 13px;font-size:12.5px;font-weight:700;margin:0 0 12px}
+.admin-qi-count{display:inline;font-size:11.5px;color:#245eea}
+/* 앱과 같은 비율: 그림은 카드 폭에 맞춰 줄이고, SVG는 앱과 같이 최대 340px */
+.admin-qi-visual svg{width:100%;max-width:340px;height:auto;display:block;overflow:visible}
+.admin-qi-visual img{max-width:100%;max-height:320px;height:auto}
+.admin-qi-no-why{color:#aab3c2}
+@media(max-width:760px){
+  .admin-qi-actions{margin-left:0;width:100%;justify-content:flex-end}
+  .admin-qi-report-form input{flex:1 1 100%}
+  .admin-qi-report-form button{flex:1 1 auto}
+}

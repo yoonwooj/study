@@ -2157,6 +2157,144 @@ async function handleAdminQuestions(request, env) {
   }
 }
 
+// ── 어드민 문제 검수(학년 → 학기 → 과목 → 단원 → 장) ─────────────────────
+// 「📚 문제 검수」 탭은 위에서부터 차례로 좁혀 고른 장(단원 안 소주제)에 실제로 출제되는
+// 활성 문제를 전부 한 화면에 늘어놓고, 정답·해설까지 바로 보며 신고하는 검수 화면입니다.
+// 활성 문제 = 앱과 같은 기준(완료된 생성 실행에 속한 문제). 신고로 격리된 실행은 완료가 아니라 자동으로 빠집니다.
+// 테스트 시드 단원(TEST-SEED·테스트용(임시))은 목록에서 뺍니다.
+const INSPECT_TEST_PUBLISHERS = ["TEST-SEED", "테스트용(임시)"];
+const INSPECT_QUESTION_FIELDS = "id,unit_id,question,question_type,options,answer,acceptable_answers,explanation,difficulty,topic_name,image_url,image_alt,svg_markup,set_no,generation_run_id";
+const INSPECT_MAX_QUESTIONS = 400;
+// 완료된 생성 실행 목록은 5분 동안 기억해 매 요청마다 DB를 다시 읽지 않습니다.
+let activeRunCache = { at: 0, ids: [] };
+async function activeGenerationRunIds(env) {
+  const now = Date.now();
+  if (activeRunCache.ids.length && now - activeRunCache.at < 5 * 60 * 1000) return activeRunCache.ids;
+  const rows = await supabase(env, "generation_runs?select=id&status=eq.completed&limit=500");
+  const ids = (Array.isArray(rows) ? rows : [])
+    .map((row) => row.id)
+    .filter((id) => id && id !== QUESTION_REPORT_QUARANTINE_RUN);
+  if (ids.length) activeRunCache = { at: now, ids };
+  return ids;
+}
+// 출판사만 다른 같은 단원들의 장(소주제) 목록을 교과서 순서(topic_order)로 합칩니다.
+function inspectTopicTitles(units) {
+  const seen = new Map();
+  for (const unit of units || []) {
+    for (const topic of Array.isArray(unit?.detailed_topics) ? unit.detailed_topics : []) {
+      const title = String(topic?.topic_title || "").trim();
+      if (!title || seen.has(title)) continue;
+      seen.set(title, Number(topic?.topic_order) || 0);
+    }
+  }
+  return [...seen.entries()].sort((a, b) => a[1] - b[1]).map(([title]) => title);
+}
+function inspectTopicBreakdown(units, rows) {
+  const titles = inspectTopicTitles(units);
+  const topics = titles.map((title) => ({
+    title,
+    count: rows.filter((row) => String(row.topic_name || "") === title).length,
+  }));
+  // 장이 비어 있는 문제(옛 세트)는 어느 장에도 안 들어가므로 따로 세어 둡니다.
+  const untopiced_count = rows.filter((row) => !titles.includes(String(row.topic_name || ""))).length;
+  return { topics, untopiced_count };
+}
+async function handleAdminQuestionInspect(request, env) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
+  if (request.method !== "GET") return json({ error: "GET 요청만 허용됩니다." }, 405);
+  try { envCheck(env); } catch (error) { return json({ error: error.message }, 500); }
+  const auth = await requireAdmin(request, env);
+  if (auth.error) return auth.error;
+  const url = new URL(request.url);
+  try {
+    const grade = Number(url.searchParams.get("grade"));
+    const semester = Number(url.searchParams.get("semester"));
+    const subject = String(url.searchParams.get("subject") || "").trim();
+    const unitId = Number(url.searchParams.get("unitId") || 0);
+    // topic이 비어 있으면 '장 전체', '__none'이면 장이 지정되지 않은 문제만 봅니다.
+    const topic = String(url.searchParams.get("topic") || "").trim();
+    if (![1, 2, 3, 4, 5, 6].includes(grade)) return json({ error: "학년을 1~6 중에서 선택해 주세요." }, 400);
+    if (![1, 2].includes(semester)) return json({ error: "학기를 선택해 주세요." }, 400);
+    if (!subject) return json({ error: "과목을 선택해 주세요." }, 400);
+    if (topic && topic !== "__none" && topic.length > 200) return json({ error: "장 이름이 올바르지 않습니다." }, 400);
+
+    const units = await supabase(env,
+      `textbook_units?select=id,grade,semester,subject,publisher,unit_number,unit_name,detailed_topics,verification_status&grade=eq.${grade}&semester=eq.${semester}&subject=eq.${encodeURIComponent(subject)}&order=unit_number.asc&limit=200`);
+    const usable = (units || []).filter((unit) => !INSPECT_TEST_PUBLISHERS.includes(unit.publisher));
+    if (!usable.length) return json({ units: [], total: 0, message: `${grade}학년 ${semester}학기 ${subject}에 등록된 단원이 없습니다.` });
+
+    const runIds = await activeGenerationRunIds(env);
+    if (!runIds.length) return json({ units: [], total: 0, message: "출제 가능한 문제(완료된 생성 실행)가 아직 없습니다." });
+
+    // 이 학년·학기·과목 단원에 속한 활성 문제의 단원·장 목록만 읽어 옵니다(문제 본문은 고른 뒤에 읽습니다).
+    const ids = usable.map((unit) => Number(unit.id));
+    const indexRows = await supabaseAll(env,
+      `questions?select=id,unit_id,topic_name&unit_id=in.(${ids.join(",")})&generation_run_id=in.(${runIds.join(",")})&order=id.asc`,
+      { maxRows: 30000 });
+    const countByUnit = new Map();
+    for (const row of indexRows || []) {
+      const key = Number(row.unit_id);
+      countByUnit.set(key, (countByUnit.get(key) || 0) + 1);
+    }
+    const unitGroups = groupAdminUnits(usable, countByUnit).map((group) => {
+      const memberIds = group.member_ids.map(Number);
+      const memberUnits = usable.filter((unit) => memberIds.includes(Number(unit.id)));
+      const groupRows = (indexRows || []).filter((row) => memberIds.includes(Number(row.unit_id)));
+      return { ...group, ...inspectTopicBreakdown(memberUnits, groupRows) };
+    });
+    const total = (indexRows || []).length;
+    if (!unitId) {
+      return json({ units: unitGroups, total, grade, semester, subject });
+    }
+
+    const group = unitGroups.find((item) => item.member_ids.map(Number).includes(unitId)) || null;
+    if (!group) return json({ error: "선택한 단원을 찾지 못했습니다.", units: unitGroups, total }, 404);
+    const filters = [
+      `unit_id=in.(${group.member_ids.join(",")})`,
+      `generation_run_id=in.(${runIds.join(",")})`,
+    ];
+    if (topic && topic !== "__none") filters.push(`topic_name=eq.${encodeURIComponent(topic)}`);
+    const fetched = await supabaseAll(env,
+      `questions?select=${INSPECT_QUESTION_FIELDS}&${filters.join("&")}&order=set_no.asc.nullsfirst,id.asc`,
+      { maxRows: 4000 });
+    // 장 이름에 쉼표·괄호가 들어가는 경우가 있어, '장 미지정'은 목록을 받은 뒤 코드에서 걸러 냅니다.
+    const questions = topic === "__none"
+      ? (fetched || []).filter((row) => {
+        const titles = group.topics.map((item) => String(item.title));
+        return !titles.includes(String(row.topic_name || ""));
+      })
+      : (fetched || []);
+    // 이미 접수된(미처리) 신고가 있는 문제는 카드에 '신고 접수됨' 배지를 답니다.
+    const pending = await supabase(env, "question_reports?select=question_id&status=eq.pending&limit=1000");
+    const reported = [...new Set((Array.isArray(pending) ? pending : [])
+      .map((row) => Number(row.question_id))
+      .filter((id) => Number.isInteger(id) && id > 0))];
+    return json({
+      units: unitGroups,
+      total,
+      unit: {
+        ...group,
+        grade,
+        semester,
+        subject,
+        publishers: group.publishers,
+      },
+      topic: topic || null,
+      question_total: (questions || []).length,
+      truncated: (questions || []).length > INSPECT_MAX_QUESTIONS,
+      questions: (questions || []).slice(0, INSPECT_MAX_QUESTIONS)
+        // 검수 화면도 학생 화면과 같은 밑줄 길이로 보여 줍니다.
+        .map((row) => (row?.question_type === "주관식"
+          ? { ...row, question: normalizeShortBlank(row.question, row.answer) }
+          : row)),
+      reported_question_ids: reported,
+    });
+  } catch (error) {
+    console.error("Admin question inspect failed:", error);
+    return json({ error: "문제를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요." }, 500);
+  }
+}
+
 // ── 공지사항 ─────────────────────────────────────────────
 // 학습 앱은 공개된 공지만(Worker의 GET /api/notices) 받아 보고,
 // 어드민 페이지는 관리자 인증을 거쳐 전체 공지를 조회·작성·수정·삭제합니다.
@@ -2593,6 +2731,46 @@ async function handleAdminQuestionReports(request, env) {
   const url = new URL(request.url);
   const afterAdmin = url.pathname.replace(/^\/api\/admin\/question-reports/, "").replace(/^\//, "");
   try {
+    // 어드민 검수 중 신고: 학생 신고와 같은 question_reports 테이블에 그대로 접수합니다.
+    // 사유를 적지 않고 눌러도 기본 사유('어드민 검수 중 신고')로 바로 접수됩니다.
+    if (request.method === "POST" && !afterAdmin) {
+      let body = {};
+      try { body = await request.json(); } catch { return json({ error: "요청 형식이 올바르지 않습니다." }, 400); }
+      const questionId = Number(body.question_id);
+      if (!Number.isInteger(questionId) || questionId <= 0) return json({ error: "신고할 문제를 찾지 못했습니다." }, 400);
+      const requested = String(body.reason || "").trim().slice(0, 300);
+      const reason = requested || "어드민 검수 중 신고";
+      const existing = await supabase(env, `question_reports?question_id=eq.${questionId}&status=eq.pending&select=id,status,reason,created_at&limit=1`);
+      if (Array.isArray(existing) && existing.length) return json({ ok: true, duplicate: true, report: existing[0] });
+      const questions = await supabase(env, `questions?select=id,unit_id,question,question_type,options,answer&id=eq.${questionId}&limit=1`);
+      if (!Array.isArray(questions) || !questions.length) return json({ error: "신고할 문제를 찾지 못했습니다." }, 404);
+      const question = questions[0];
+      let unit = null;
+      if (question.unit_id != null) {
+        const unitRows = await supabase(env, `textbook_units?select=id,grade,semester,subject,unit_name&id=eq.${Number(question.unit_id)}&limit=1`).catch(() => null);
+        unit = Array.isArray(unitRows) && unitRows.length ? unitRows[0] : null;
+      }
+      const inserted = await supabase(env, `question_reports?select=${QUESTION_REPORT_FIELDS}`, {
+        method: "POST",
+        headers: { prefer: "return=representation" },
+        body: JSON.stringify({
+          question_id: question.id,
+          student_id: null,
+          user_id: auth.user.id,
+          grade: unit?.grade ?? null,
+          semester: unit?.semester ?? null,
+          subject: unit?.subject ?? null,
+          unit_id: question.unit_id ?? null,
+          unit_name: unit?.unit_name ?? null,
+          question_type: question.question_type ?? null,
+          question_text: question.question ?? null,
+          question_options: Array.isArray(question.options) && question.options.length ? question.options : null,
+          question_answer: question.answer == null ? null : String(question.answer),
+          reason,
+        }),
+      });
+      return json({ ok: true, duplicate: false, report: Array.isArray(inserted) ? inserted[0] : null }, 201);
+    }
     // 목록: 신고 전체와 상태별 건수를 함께 돌려줘 탭 배지(미처리)를 바로 그립니다.
     if (request.method === "GET" && !afterAdmin) {
       const status = String(url.searchParams.get("status") || "all");
@@ -2830,6 +3008,7 @@ export default {
     if (url.pathname === "/api/notices") return handlePublicNotices(request, env);
     if (url.pathname === "/api/admin/notices" || url.pathname.startsWith("/api/admin/notices/")) return handleAdminNotices(request, env);
     if (url.pathname === "/api/admin/questions") return handleAdminQuestions(request, env);
+    if (url.pathname === "/api/admin/question-inspect") return handleAdminQuestionInspect(request, env);
     if (url.pathname === "/api/admin/quote-audio/generate") return handleGenerateQuoteAudio(request, env);
     if (url.pathname === "/api/admin/test-generate-one") {
       if (request.method !== "POST") return json({ error: "POST 요청만 허용됩니다." }, 405);

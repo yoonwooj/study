@@ -16,6 +16,7 @@
 | 메서드 | 경로 | 설명 |
 |---|---|---|
 | POST | `/api/question-reports` | 로그인 학생/보호자 신고 접수 (`question_id`, `reason` 최대 300자, `student_id` 선택) |
+| POST | `/api/admin/question-reports` | 어드민 검수 중 신고 접수 (`question_id`, `reason` 비우면 `어드민 검수 중 신고`, 관리자 계정을 신고자로 기록) |
 | GET | `/api/admin/question-reports?status=all` | 관리자 목록 + 상태별 건수(`counts.pending`이 탭 빨간 배지) |
 | PATCH | `/api/admin/question-reports/:id` | `{ "status": "resolved" }` · `{ "status": "quarantined" }` · `{ "action": "restore" }` |
 
