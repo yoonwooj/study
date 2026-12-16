@@ -100,6 +100,17 @@ expectPass("주관식 숫자 정답이 자·그래프 눈금에 적혀 있는 �
   short({ question: "그림의 색 테이프는 몇 cm인가요? 숫자만 쓰세요.", answer: "3", svg_markup: '<svg viewBox="0 0 320 120" xmlns="http://www.w3.org/2000/svg"><line x1="20" y1="60" x2="300" y2="60" stroke="#1F2937"/><text x="60" y="50" font-size="12" fill="#1F2937">1</text><text x="120" y="50" font-size="12" fill="#1F2937">2</text><text x="180" y="50" font-size="12" fill="#1F2937">3</text></svg>' }));
 ok("자동 보정 문항은 fixedCount로 집계", gateQuestions([short({ question: "과정을 ______이라고 한다." })]).fixedCount === 1);
 ok("정상 묶음은 전부 통과", gateQuestions([choice(), ox(), short()]).rejected.length === 0);
+// ── 지문 밑줄(<u>) 표시 ──
+expectPass("밑줄 친 대상을 <u>로 표시한 문항은 통과", choice({
+  question: "다음 글에서 밑줄 친 낱말의 쓰임을 설명한 것을 고르시오.\n\n‘나는 주인공이 어려운 이웃을 돕는 장면이 특히 <u>인상적이었다</u>. 나도 주변을 더 둘러보아야겠다고 다짐했다.’",
+  options: ["강하게 마음에 남았다", "아주 오래전 일이었다", "여러 번 반복되었다", "다른 사람과 비교했다", "우연히 알게 되었다"],
+  answer: "강하게 마음에 남았다",
+}));
+expectPass("밑줄을 말하지 않는 문항은 그대로 통과", short({ question: "식물이 햇빛을 이용해 양분을 만드는 과정을 무엇이라고 하는가?" }));
+ok("밑줄 태그가 붙은 본문은 자동 보정 후에도 태그가 남음", (() => {
+  const result = gateQuestion(short({ question: "‘가볍다’가 쓰인 곳을 찾아 <u>가볍다</u>를 설명하시오.", answer: "무게" }));
+  return !result.ok || result.row.question.includes("<u>가볍다</u>");
+})());
 
 // ══ ② 대표 불량 사례 차단 ═════════════════════════════════════════
 console.log("\n## 불량 사례(막아야 함)");
@@ -130,6 +141,25 @@ expectBlock("㉒ 정답 없음", ox({ answer: "" }), "ANSWER_MISSING");
 expectBlock("㉓ 해설 없음", ox({ explanation: " " }), "EXPLANATION_MISSING");
 expectBlock("㉔ 유형 값 오류", ox({ question_type: "단답형" }), "TYPE_INVALID");
 expectBlock("㉕ 발문이 빈칸·기호만", ox({ question: "____ ?" }), "BROKEN_TEMPLATE");
+expectBlock("㉖ '밑줄 친'을 가리키는데 <u> 표시가 없음", choice({
+  question: "다음 글에서 밑줄 친 낱말의 쓰임을 설명한 것을 고르시오.\n\n‘나는 주인공이 어려운 이웃을 돕는 장면이 특히 인상적이었다. 나도 주변을 더 둘러보아야겠다고 다짐했다.’",
+  options: ["강하게 마음에 남았다", "아주 오래전 일이었다", "여러 번 반복되었다", "다른 사람과 비교했다", "우연히 알게 되었다"],
+  answer: "강하게 마음에 남았다",
+}), "UNDERLINE_MARKUP_MISSING");
+expectBlock("㉗ 밑줄 태그 짝이 맞지 않음", choice({
+  question: "다음 글에서 밑줄 친 낱말의 뜻을 고르시오.\n\n‘마음이 아주 <u>가볍다.’",
+  options: ["무게가 적다", "기분이 좋다", "소리가 작다", "색이 옅다", "키가 작다"],
+  answer: "기분이 좋다",
+}), "UNDERLINE_TAGS_UNBALANCED");
+expectBlock("㉘ 밑줄이 빈칸만 가리킴", short({
+  question: "다음 글에서 밑줄 친 낱말을 쓰시오.\n\n‘나는 <u>____</u>을 읽었다.’",
+  answer: "책",
+}), "UNDERLINE_BLANK_TARGET");
+expectBlock("㉙ 허용하지 않는 태그", choice({
+  question: "다음 글에서 밑줄 친 낱말의 뜻을 고르시오.\n\n‘마음이 아주 <span>가볍다</span>.’",
+  options: ["무게가 적다", "기분이 좋다", "소리가 작다", "색이 옅다", "키가 작다"],
+  answer: "기분이 좋다",
+}), "MARKUP_NOT_ALLOWED");
 
 // 묶음 판정: 통과·차단이 섞여도 통과분만 남는지
 const mixed = gateQuestions([choice(), ox({ options: ["맞다", "틀리다"] }), short({ answer: "변한다" }), short()]);

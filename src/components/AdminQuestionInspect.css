@@ -21,3 +21,6 @@
   .admin-qi-report-form input{flex:1 1 100%}
   .admin-qi-report-form button{flex:1 1 auto}
 }
+
+/* 지문 속 밑줄(<u>) */
+.q-underline{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:2px;text-decoration-color:currentColor}

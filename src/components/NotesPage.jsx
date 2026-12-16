@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { SUBJECTS } from '../curriculum.js'
 import { CORE_N, answerText } from '../lib/quiz.js'
 import { loadEbsLectureLinks, findUnitLecture, lectureLabel } from '../lib/ebsLecture.js'
+import { richText } from '../lib/richText.jsx'
 
 const SUBJECT_NAMES = {
   kor: '국어',
@@ -170,9 +171,9 @@ export default function NotesPage({ subj, grade = 1, notes, onDelete, onStart, o
                     ✕
                   </button>
                 </div>
-                <b>{nt.q.q}</b>
+                <b>{richText(nt.q.q)}</b>
                 <p>정답: <strong>{answerText(nt.q)}</strong></p>
-                <p className="why">{nt.q.e}</p>
+                <p className="why">{richText(nt.q.e)}</p>
               </div>
             ))}
           </>

@@ -17,8 +17,34 @@ import {
   sanitizeSvgMarkup,
 } from "./question-rules.js";
 
-export const GATE_VERSION = "2026-12-16-gate-v2";
+export const GATE_VERSION = "2026-12-16-gate-v3";
 export const CHOICE_OPTION_COUNT = 5;
+
+// ── 지문 밑줄(<u>) 표시 ─────────────────────────────────────────────
+// 발문이 "밑줄 친 'OO'"처럼 지문 속 어구를 가리키면, 그 어구에 실제 <u>...</u>가 있어야 합니다.
+// 표시가 없으면 학생 화면에는 밑줄이 그려지지 않아 무엇을 물어보는지 알 수 없는 문제가 됩니다.
+// (2026-12-16 6학년 1학기 국어 검수 중 발견된 결함)
+const UNDERLINE_REF = /밑줄\s*(?:친|그은|그어\s*(?:놓은|둔|친)?|그인)|밑줄을\s*그(?:은|어|인)/;
+const ALLOWED_INLINE_TAGS = new Set(["u", "b", "strong", "i", "em", "br"]);
+const INLINE_TAG = /<\/?([a-zA-Z][a-zA-Z0-9]*)\b[^>]*>/g;
+
+function gateUnderlineMarkup(row, { reject }) {
+  const question = String(row.question ?? "");
+  const names = [...question.matchAll(INLINE_TAG)].map((m) => m[1].toLowerCase());
+  const notAllowed = [...new Set(names.filter((name) => !ALLOWED_INLINE_TAGS.has(name)))];
+  if (notAllowed.length) {
+    reject("MARKUP_NOT_ALLOWED", `문제 본문에 허용하지 않는 태그(${notAllowed.join(",")}) — <u>·<b>·<i>·<br>만 쓸 수 있습니다`);
+    return;
+  }
+  const opens = (question.match(/<u>/g) || []).length;
+  const closes = (question.match(/<\/u>/g) || []).length;
+  if (opens !== closes) { reject("UNDERLINE_TAGS_UNBALANCED", "밑줄 태그(<u>)의 여는 태그와 닫는 태그 수가 다름"); return; }
+  if (/<u>\s*<\/u>/.test(question)) { reject("UNDERLINE_EMPTY", "빈 밑줄 태그(<u></u>)"); return; }
+  if (/<u>\s*_+\s*<\/u>/.test(question)) { reject("UNDERLINE_BLANK_TARGET", "밑줄이 빈칸(_)만 가리킴"); return; }
+  if (UNDERLINE_REF.test(question) && opens === 0) {
+    reject("UNDERLINE_MARKUP_MISSING", "발문이 '밑줄 친'을 가리키는데 지문에 <u>...</u> 표시가 없음");
+  }
+}
 
 // ── 정규화 도우미 ────────────────────────────────────────────────────
 // 보기·정답 비교용: 공백과 문장부호만 다른 보기는 같은 보기로 봅니다.
@@ -138,6 +164,9 @@ export function gateQuestion(input, options = {}) {
   for (const template of BROKEN_TEMPLATES) {
     if (template.test.test(question)) { reject("BROKEN_TEMPLATE", template.reason); break; }
   }
+
+  // ── 2-1. 지문 밑줄 표시 ──
+  gateUnderlineMarkup(row, { reject });
 
   // ── 3. 유형별 규칙 ──
   if (row.question_type === "객관식") gateChoice(row, { reject, fixes });

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { TYPE, answerText } from '../lib/quiz.js'
 import { answerPlaceholder, chosungOf, hintLength, blankLengthOf, normalizeBlank } from '../lib/hint.js'
 import { visualOf } from '../lib/visual.js'
+import { richText } from '../lib/richText.jsx'
 
 export default function QuizScreen({ run, subj, theme, text, onText, onSubmit, onNext, onQuit, onQuitSave, onReport, submitting = false, submitError = '', badge = '' }) {
   const [showQuitConfirm, setShowQuitConfirm] = useState(false)
@@ -188,7 +189,7 @@ export default function QuizScreen({ run, subj, theme, text, onText, onSubmit, o
             </div>
           </form>
         )}
-        <h2 className="qtext">{questionText}</h2>
+        <h2 className="qtext">{richText(questionText)}</h2>
         {visual && (
           <figure className="qvisual">
             {visual.kind === 'image'
@@ -199,7 +200,7 @@ export default function QuizScreen({ run, subj, theme, text, onText, onSubmit, o
         {q.t === 'c' && (
           <div className="opts">
             {q.o.map((o, k) => (
-              <button key={k} className={'opt' + mark(k === correctIndex, k === run.ans)} disabled={answered || submitting} onClick={() => onSubmit(k)}><i>{k + 1}</i>{o}</button>
+              <button key={k} className={'opt' + mark(k === correctIndex, k === run.ans)} disabled={answered || submitting} onClick={() => onSubmit(k)}><i>{k + 1}</i>{richText(o)}</button>
             ))}
           </div>
         )}
@@ -225,7 +226,7 @@ export default function QuizScreen({ run, subj, theme, text, onText, onSubmit, o
           <div className="sheet-in">
             <b>{run.ok ? '🎉 정답이에요!' : '😢 아쉬워요'}</b>
             {!run.ok && <p>정답: <strong>{run.serverBacked ? run.correctAnswerText : answerText(q)}</strong></p>}
-            <p className="why">{run.serverBacked ? run.explanation : q.e}</p>
+            <p className="why">{richText(run.serverBacked ? run.explanation : q.e)}</p>
             <button
               className="btn block"
               onClick={goNext}

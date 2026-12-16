@@ -117,3 +117,23 @@ node scripts/validate-questions.mjs --db --unit=176 --ai
 - OX는 지시어(`다음/위/아래 그래프·표`)가 있을 때만 시각자료를 요구.
 - SVG 스포일러는 그 글자에 빨간 색이 직접 걸린 경우와, 숫자가 아닌 주관식 정답 글자가 그림 안에 보이는 경우만 차단.
   (자·표·그래프 눈금에 적힌 숫자는 정상 자료로 봅니다.)
+
+## 6. 지문 밑줄(<u>) 표시 규칙 (2026-12-16 추가)
+
+발문이 **"밑줄 친 'OO'"**처럼 지문 속 어구를 가리키면, 문제 본문의 그 글자에 실제 `<u>...</u>`가 있어야 합니다.
+표시가 없으면 학생 화면에는 밑줄이 그려지지 않아 무엇을 묻는 문제인지 알 수 없습니다.
+(2026-12-16 6학년 1학기 국어 검수 중 윤우님이 발견한 결함 — 활성 203문항 중 `<u>`가 있는 문항은 0건이었습니다.)
+
+| 코드 | 막는 경우 |
+| --- | --- |
+| `UNDERLINE_MARKUP_MISSING` | 발문에 `밑줄 친`·`밑줄 그은`이 있는데 본문에 `<u>`가 없음 |
+| `UNDERLINE_TAGS_UNBALANCED` | `<u>` 여는 태그와 닫는 태그 수가 다름 |
+| `UNDERLINE_EMPTY` | `<u></u>` 빈 태그 |
+| `UNDERLINE_BLANK_TARGET` | `<u>____</u>`처럼 밑줄이 빈칸만 가리킴 |
+| `MARKUP_NOT_ALLOWED` | `<u>`·`<b>`·`<i>`·`<br>` 밖의 태그(`<span>` 등) |
+
+- 생성 프롬프트(`worker/question-rules.js` `UNDERLINE_RULES`)도 같은 규칙을 모델에게 지시합니다.
+- 화면은 `src/lib/richText.jsx`의 `richText()`가 `<u>`만 실제 밑줄 요소(`.q-underline`)로 바꿔 그립니다
+  (`dangerouslySetInnerHTML` 없이 허용 태그만 요소로 만들어 XSS 위험이 없습니다).
+- `밑줄에 들어갈 말`처럼 빈칸(`____`)을 가리키는 표현은 이 규칙의 대상이 아닙니다.
+- 회귀 테스트는 `node scripts/question-gate-test.mjs` (밑줄 규칙 5건 포함 56건 통과).

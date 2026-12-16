@@ -124,3 +124,8 @@ SUPABASE_SERVICE_ROLE_KEY=... OPENAI_API_KEY=... npm run questions:images
 - `OPENAI_API_KEY`가 없어 실제 생성은 한 문제도 만들지 않았습니다. 키를 넣고 `npm run questions:plan` → `questions:generate` → `questions:images` 순서로 실행하면 됩니다.
 - 매일 새벽 크론(`generateDaily`)은 여전히 학년별 1단원 20문제만 만듭니다. 대량 생성과 같은 규칙 모듈을 쓰지만, SVG만 만들고 삽화(이미지)는 만들지 않습니다(비용 보호).
 - 오답노트에는 문제 본문·보기·정답만 저장하고 SVG/삽화는 저장하지 않습니다(localStorage 용량 보호). 복습 화면에서는 시각자료 없이 나옵니다.
+
+## 지문 밑줄 표시
+
+지문 속 어구를 가리키는 문제는 본문에 `<u>...</u>`를 넣습니다(예: `‘…장면이 특히 <u>인상적이었다</u>.’`).
+발문이 "밑줄 친"이라고 하는데 태그가 없으면 저장 게이트가 막습니다(`UNDERLINE_MARKUP_MISSING`). 자세한 규칙은 [question-gate.md](question-gate.md) 6절.

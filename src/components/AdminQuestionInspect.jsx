@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { visualOf } from '../lib/visual.js'
 import { blankLengthOf, normalizeBlank } from '../lib/hint.js'
+import { richText } from '../lib/richText.jsx'
 
 // 학년별 과목: 1~2학년은 국어·수학·통합, 3~6학년은 국어·사회·과학.
 const subjectsOf = (grade) => (Number(grade) <= 2 ? ['국어', '수학', '통합'] : ['국어', '사회', '과학'])
@@ -251,7 +252,7 @@ export default function AdminQuestionInspect({ workerRequest, onReported }) {
                     <button type="button" className="light" onClick={() => { setOpenReport(null); setReason('') }} disabled={saving}>취소</button>
                   </form>
                 )}
-                <p className="admin-q-text">{questionText}</p>
+                <p className="admin-q-text">{richText(questionText)}</p>
                 {visual && (visual.kind === 'image'
                   ? <figure className="admin-q-visual admin-qi-visual"><img src={visual.url} alt={visual.alt} loading="lazy" /></figure>
                   : <figure className="admin-q-visual admin-qi-visual" role="img" aria-label={visual.alt} dangerouslySetInnerHTML={{ __html: visual.svg }} />)}
@@ -259,7 +260,7 @@ export default function AdminQuestionInspect({ workerRequest, onReported }) {
                   <ol className="admin-q-options">
                     {(row.question_type === 'OX' ? ['O', 'X'] : row.options).map((option, k) => {
                       const isRight = row.question_type === 'OX' ? (String(row.answer).toUpperCase().startsWith('O') ? k === 0 : k === 1) : k === rightIndex
-                      return <li key={k} className={isRight ? 'right' : ''}>{k + 1}. {option}{isRight ? ' ✓' : ''}</li>
+                      return <li key={k} className={isRight ? 'right' : ''}>{k + 1}. {richText(option)}{isRight ? ' ✓' : ''}</li>
                     })}
                   </ol>
                 )}
@@ -268,7 +269,7 @@ export default function AdminQuestionInspect({ workerRequest, onReported }) {
                   {acceptable.length > 0 && <span className="admin-q-acceptable">허용 정답: {acceptable.join(', ')}</span>}
                 </div>
                 {row.explanation
-                  ? <p className="admin-q-why">해설 · {row.explanation}</p>
+                  ? <p className="admin-q-why">해설 · {richText(row.explanation)}</p>
                   : <p className="admin-q-why admin-qi-no-why">해설 없음</p>}
               </article>
             )
