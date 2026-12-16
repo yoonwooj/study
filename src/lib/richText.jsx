@@ -11,14 +11,39 @@ import { createElement } from 'react'
 const TAG_RE = /<(\/?)(u|b|strong|i|em|br)\s*\/?>/gi
 const ELEMENT_OF = { u: 'u', b: 'strong', strong: 'strong', i: 'em', em: 'em' }
 
-function toReact(nodes) {
+// ── 주관식 빈칸(밑줄)을 글자 수만큼 눈에 보이게 그리기 ─────────────────
+// 밑줄 문자(_)를 그대로 그리면 폰트에서 앞뒤 밑줄이 이어져 '__'(2자)도 '____'(4자)도
+// 똑같이 ‘긴 줄 하나’로 보입니다. 그래서 아이가 몇 글자를 써야 하는지 셀 수 없었습니다
+// (2026-12-16 “정답은 두 글자인데 밑줄은 하나” 신고의 원인).
+// 빈칸 한 글자를 span 한 칸으로 그려 칸마다 틈이 보이게 하고, 화면 낭독기에는
+// 빈칸 글자 수만 알려 줍니다.
+const BLANK_RUN_RE = /(_+)/
+function renderText(chunk, keyPrefix) {
+  if (!chunk.includes('_')) return chunk
+  return chunk.split(BLANK_RUN_RE).map((part, index) => {
+    if (!part) return null
+    if (!/^_+$/.test(part)) return part
+    return createElement(
+      'span',
+      {
+        key: `${keyPrefix}-blank-${index}`,
+        className: 'qblank',
+        role: 'img',
+        'aria-label': `빈칸 ${part.length}글자`,
+      },
+      Array.from(part, (_, i) => createElement('i', { key: `b-${i}`, 'aria-hidden': 'true' })),
+    )
+  })
+}
+
+function toReact(nodes, path = 'rt') {
   return nodes.map((node, index) => {
-    if (typeof node === 'string') return node
+    if (typeof node === 'string') return renderText(node, `${path}-${index}`)
     const tag = ELEMENT_OF[node.tag] || node.tag
     return createElement(
       tag,
-      { key: `rt-${index}-${node.key}`, className: tag === 'u' ? 'q-underline' : undefined },
-      toReact(node.children),
+      { key: `${path}-${index}-${node.key}`, className: tag === 'u' ? 'q-underline' : undefined },
+      toReact(node.children, `${path}-${index}`),
     )
   })
 }

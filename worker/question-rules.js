@@ -85,6 +85,7 @@ export function chosungHint(answer) {
 // '_'.repeat(정답 글자 수)로 맞춰, 빈칸 길이만 보고 몇 글자를 채울지 알 수 있게 합니다.
 // src/lib/hint.js 의 normalizeBlank()·blankLengthOf() 와 반드시 같은 규칙을 유지해야 합니다.
 const BLANK_RUN = /_+/g;
+const BLANK_FULLWIDTH = /＿/g; // 전각 밑줄도 같은 빈칸으로 봅니다.
 const BLANK_MAX_LENGTH = 20; // 주관식 정답 검증 상한(10자)을 넘는 예전 데이터까지만 맞추고, 말도 안 되게 긴 밑줄은 두지 않습니다.
 const BLANK_SHARED_HINT = /공통/; // '빈칸에 공통으로 들어갈 말'은 여러 밑줄이 같은 정답입니다.
 const BLANK_TAIL_BEFORE = /[?？.!。]\s*$/; // 물음표·마침표 뒤에 꼬리처럼 붙은 밑줄(':' 뒤는 초성·모음처럼 다른 빈칸일 수 있어 남깁니다)
@@ -96,7 +97,8 @@ export function blankLengthOf(answer) {
 
 // 문제 본문의 밑줄을 정답 글자 수에 맞춰 돌려줍니다. 손댈 필요가 없으면 원문 그대로 돌려줍니다.
 export function normalizeShortBlank(text, answer) {
-  const source = String(text ?? "");
+  // 전각 밑줄(＿)은 반각(_)으로 맞춘 뒤 같은 규칙으로 길이를 맞춥니다.
+  const source = String(text ?? "").replace(BLANK_FULLWIDTH, "_");
   const target = blankLengthOf(answer);
   if (!source || target < 1 || target > BLANK_MAX_LENGTH) return source;
   const runs = [...source.matchAll(new RegExp(BLANK_RUN.source, "g"))];

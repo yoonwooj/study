@@ -17,7 +17,7 @@ import {
   sanitizeSvgMarkup,
 } from "./question-rules.js";
 
-export const GATE_VERSION = "2026-12-16-gate-v3";
+export const GATE_VERSION = "2026-12-16-gate-v4";
 export const CHOICE_OPTION_COUNT = 5;
 
 // ── 지문 밑줄(<u>) 표시 ─────────────────────────────────────────────
@@ -165,6 +165,14 @@ export function gateQuestion(input, options = {}) {
     if (template.test.test(question)) { reject("BROKEN_TEMPLATE", template.reason); break; }
   }
 
+  // ── 2-0. 빈칸을 가리키는 괄호 표시 ──
+  // "빈칸(_)에 들어갑니다"처럼 빈칸을 가리키는 (_)는 정답 빈칸으로 오해되고,
+  // 밑줄 개수를 세는 감사에서도 엉뚱한 빈칸으로 잡힙니다. 글자로 풀어 씁니다.
+  if (/빈칸\s*\(\s*_+\s*\)/.test(row.question)) {
+    row.question = row.question.replace(/빈칸\s*\(\s*_+\s*\)/g, "빈칸");
+    fixes.push("빈칸을 가리키는 (_) 표시를 '빈칸'으로 정리");
+  }
+
   // ── 2-1. 지문 밑줄 표시 ──
   gateUnderlineMarkup(row, { reject });
 
@@ -233,6 +241,24 @@ function gateChoice(row, { reject, fixes }) {
   if (sameShape.length > 1) { reject("CHOICE_ANSWER_AMBIGUOUS", "같은 정답 보기가 2개 이상"); return; }
   if (row.answer !== sameShape[0]) row.answer = sameShape[0];
   row.options = options;
+
+  // ── 보기·정답이 발문에 그대로 있는지(2026-12-16 윤우님 지적) ──
+  // "문제 안에 있는 내용이 그대로 보기에 1번으로 있는 경우" — 아이가 발문만 읽고 답을 고를 수 있습니다.
+  const promptCompact = compact(row.question);
+  const echoed = options.filter((option) => compact(option).length >= 4 && promptCompact.includes(compact(option)));
+  if (echoed.length >= 3) {
+    reject("PROMPT_LISTS_OPTIONS", `발문에 보기 ${echoed.length}개가 그대로 나열됨(${echoed[0].slice(0, 20)}…)`);
+    return;
+  }
+  // 정답 보기가 발문에 통째로 들어 있으면 정답이 드러납니다.
+  // 단, 긴 지문·대화를 주고 그 안에서 고르라는 문제(인용이 3개 이상)는 정상입니다.
+  const quoted = [...String(row.question).matchAll(/[“”"「」‘’']([^”"」‘’']{2,300})[”"」‘’']/g)].map((m) => compact(m[1]));
+  const parens = [...String(row.question).matchAll(/\(([^()]{2,120})\)/g)].map((m) => compact(m[1]));
+  const blocks = [...quoted, ...parens].filter(Boolean);
+  if (compact(row.answer).length >= 10 && blocks.length >= 1 && blocks.length <= 2 && blocks.includes(compact(row.answer))) {
+    reject("ANSWER_COPIED_IN_PROMPT", `정답 보기(${row.answer.slice(0, 20)}…)가 발문에 그대로 인용되어 답이 드러남`);
+    return;
+  }
 
   // 발문 끝에 남은 무의미한 밑줄("...고르시오 ____")은 지웁니다.
   const trimmed = String(row.question)

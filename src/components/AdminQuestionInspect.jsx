@@ -214,11 +214,13 @@ export default function AdminQuestionInspect({ workerRequest, onReported }) {
             const acceptable = Array.isArray(row.acceptable_answers) ? row.acceptable_answers.filter(Boolean) : []
             const rightIndex = answerIndexOf(row)
             const isReported = reportedSet.has(Number(row.id))
+            // 검수에서 문구·보기·정답을 고친 문제(questions.edited_at)는 빨간 보더로 표시합니다.
+            const isEdited = Boolean(row.edited_at)
             const questionText = row.question_type === '주관식'
               ? normalizeBlank(row.question, blankLengthOf(row.answer))
               : row.question
             return (
-              <article className="admin-q-card" key={row.id}>
+              <article className={'admin-q-card' + (isEdited ? ' is-edited' : '')} key={row.id}>
                 <div className="admin-q-head">
                   <span className="admin-q-no">{index + 1}</span>
                   <span className="admin-qi-id">#{row.id}</span>
@@ -228,6 +230,7 @@ export default function AdminQuestionInspect({ workerRequest, onReported }) {
                     {row.set_no ? ` · ${row.set_no}세트` : ''}
                   </span>
                   <div className="admin-qi-actions">
+                    {isEdited && <em className="admin-qi-edited" title="검수에서 고친 문제">✏️ 수정한 문제</em>}
                     {isReported && <em className="admin-qi-reported">신고 접수됨</em>}
                     <button
                       type="button"
@@ -271,6 +274,9 @@ export default function AdminQuestionInspect({ workerRequest, onReported }) {
                 {row.explanation
                   ? <p className="admin-q-why">해설 · {richText(row.explanation)}</p>
                   : <p className="admin-q-why admin-qi-no-why">해설 없음</p>}
+                {isEdited && row.edit_note && (
+                  <p className="admin-qi-edit-note">수정 내용 · {row.edit_note}</p>
+                )}
               </article>
             )
           })}

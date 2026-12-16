@@ -30,6 +30,7 @@ export const hintLength = (hint) => String(hint ?? '').replace(/\s/g, '').length
 // worker/question-rules.js 의 blankLengthOf()·normalizeShortBlank() 와 반드시 같은 규칙이어야 합니다.
 // 서버가 밑줄을 맞춰 내려주지만, 브라우저에 남아 있는 예전 응답·오답노트도 한 번 더 맞춥니다.
 const BLANK_RUN = /_+/g
+const BLANK_FULLWIDTH = /＿/g
 const BLANK_MAX_LENGTH = 20
 const BLANK_SHARED_HINT = /공통/
 const BLANK_TAIL_BEFORE = /[?？.!。]\s*$/
@@ -40,7 +41,8 @@ export const blankLengthOf = (value) => String(value ?? '')
 
 /** 문제 본문의 밑줄을 정답 글자 수(count)에 맞춘다. */
 export const normalizeBlank = (text, count) => {
-  const source = String(text ?? '')
+  // 전각 밑줄(＿)도 같은 빈칸으로 보고 반각(_)으로 맞춥니다.
+  const source = String(text ?? '').replace(BLANK_FULLWIDTH, '_')
   const target = Number(count) || 0
   if (!source || target < 1 || target > BLANK_MAX_LENGTH) return source
   const runs = [...source.matchAll(new RegExp(BLANK_RUN.source, 'g'))]
