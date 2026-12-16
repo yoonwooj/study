@@ -7,6 +7,13 @@ import { richText } from '../lib/richText.jsx'
 const subjectsOf = (grade) => (Number(grade) <= 2 ? ['국어', '수학', '통합'] : ['국어', '사회', '과학'])
 const typeLabel = (type) => (type === 'OX' ? 'OX' : type === '주관식' ? '주관식' : '객관식')
 const typeClass = (type) => (type === 'OX' ? 'ox' : type === '주관식' ? 'short' : 'choice')
+// 최근 추가된 문제(48시간 이내 created_at)는 카드 상단에 빨간 N 배지를 달아 한눈에 구분합니다.
+// 72시간으로 넓히면 12월 14일 대량 생성분(14,060문제)까지 포함되므로, 신규 1,487문제(12월 16일)만 걸리는 48시간을 씁니다.
+const NEW_QUESTION_WINDOW_MS = 48 * 60 * 60 * 1000
+const isNewQuestion = (row) => {
+  const created = Date.parse(row?.created_at || '')
+  return Number.isFinite(created) && Date.now() - created <= NEW_QUESTION_WINDOW_MS
+}
 // 옛 문제는 정답을 보기 번호("1")로 저장해 둔 경우가 있어 보기 위치로 바꿔 줍니다.
 const answerIndexOf = (row) => {
   const options = Array.isArray(row.options) ? row.options : []
@@ -216,6 +223,7 @@ export default function AdminQuestionInspect({ workerRequest, onReported }) {
             const isReported = reportedSet.has(Number(row.id))
             // 검수에서 문구·보기·정답을 고친 문제(questions.edited_at)는 빨간 보더로 표시합니다.
             const isEdited = Boolean(row.edited_at)
+            const isNew = isNewQuestion(row)
             const questionText = row.question_type === '주관식'
               ? normalizeBlank(row.question, blankLengthOf(row.answer))
               : row.question
@@ -223,6 +231,7 @@ export default function AdminQuestionInspect({ workerRequest, onReported }) {
               <article className={'admin-q-card' + (isEdited ? ' is-edited' : '')} key={row.id}>
                 <div className="admin-q-head">
                   <span className="admin-q-no">{index + 1}</span>
+                  {isNew && <span className="admin-qi-new-badge" title="최근 48시간 이내 추가된 새 문제" aria-label="새로 추가된 문제">N</span>}
                   <span className="admin-qi-id">#{row.id}</span>
                   <i className={`admin-q-badge ${typeClass(row.question_type)}`}>{typeLabel(row.question_type)}</i>
                   <span className="admin-q-meta">

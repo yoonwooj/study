@@ -2412,7 +2412,7 @@ async function handleAdminQuestions(request, env) {
 // 활성 문제 = 앱과 같은 기준(완료된 생성 실행에 속한 문제). 신고로 격리된 실행은 완료가 아니라 자동으로 빠집니다.
 // 테스트 시드 단원(TEST-SEED·테스트용(임시))은 목록에서 뺍니다.
 const INSPECT_TEST_PUBLISHERS = ["TEST-SEED", "테스트용(임시)"];
-const INSPECT_QUESTION_FIELDS = "id,unit_id,question,question_type,options,answer,acceptable_answers,explanation,difficulty,topic_name,image_url,image_alt,svg_markup,set_no,generation_run_id,edited_at,edit_note";
+const INSPECT_QUESTION_FIELDS = "id,unit_id,question,question_type,options,answer,acceptable_answers,explanation,difficulty,topic_name,image_url,image_alt,svg_markup,set_no,generation_run_id,created_at,edited_at,edit_note";
 const INSPECT_MAX_QUESTIONS = 400;
 // 완료된 생성 실행 목록은 5분 동안 기억해 매 요청마다 DB를 다시 읽지 않습니다.
 let activeRunCache = { at: 0, ids: [] };

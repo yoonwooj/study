@@ -3,6 +3,8 @@
 .admin-q-card.is-edited{border:2px solid #dc2626;box-shadow:0 6px 18px rgba(220,38,38,.10)}
 .admin-qi-edited{font-style:normal;font-size:10.5px;font-weight:800;color:#b42318;background:#fee4e2;border:1px solid #fda29b;border-radius:999px;padding:5px 9px;white-space:nowrap}
 .admin-qi-edit-note{margin:10px 0 0;font-size:11.5px;font-weight:600;color:#b42318;background:#fff5f4;border-left:3px solid #dc2626;border-radius:0 8px 8px 0;padding:8px 10px;line-height:1.55}
+/* 새로 추가된 문제 표시: 공지·방학 N 배지와 같은 붉은 원형 배지 */
+.admin-qi-new-badge{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;flex:0 0 auto;border-radius:999px;background:#ef4444;color:#fff;font-size:11px;font-weight:800;line-height:1;box-shadow:0 1px 4px rgba(239,68,68,.35)}
 .admin-qi-id{font-size:11px;font-weight:800;color:#315d88;background:#eef3ff;border-radius:6px;padding:3px 7px;letter-spacing:.2px}
 .admin-qi-actions{display:flex;align-items:center;gap:8px;margin-left:auto}
 .admin-qi-reported{font-style:normal;font-size:10.5px;font-weight:800;color:#a15c0b;background:#fff4df;border-radius:999px;padding:5px 9px;white-space:nowrap}
