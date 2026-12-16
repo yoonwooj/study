@@ -119,7 +119,7 @@ function RankingTable({ participants }) {
   const medals = ['🥇', '🥈', '🥉']
   return (
     <div className="lg-rank-table" role="table" aria-label="최종 순위표">
-      <div className="lg-result-head" role="row">
+      <div className="lg-rank-head" role="row">
         <span role="columnheader">참가자</span>
         <span role="columnheader">땅 수</span>
         <span role="columnheader">연결 보너스</span>
