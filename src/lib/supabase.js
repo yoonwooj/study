@@ -59,6 +59,10 @@ export async function fetchStudentQuizPlan(accessToken, { grade, subject, semest
     action: 'plan', grade, subject, semester, student_id: studentId,
   })
 }
+// 기록 페이지: 현재 학년·학기에 쌓인 일반 학습·단원평가·방학 총복습 기록을 서버에서 모아 옵니다.
+export async function fetchStudentRecords(accessToken, studentId) {
+  return studentQuizRequest(accessToken, { action: 'records', student_id: studentId })
+}
 // 방학 현황: 한 학기가 끝난 과목이 있는지, 그 학기의 방학 기간이 저장되어 있는지.
 export async function fetchStudentVacationOverview(accessToken, { grade, studentId }) {
   return studentQuizRequest(accessToken, { action: 'vacation', grade, student_id: studentId })

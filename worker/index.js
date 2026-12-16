@@ -231,6 +231,95 @@ async function getStudentQuizPlan(body, user, env) {
   return json(plan);
 }
 
+// ── 기록 페이지: 현재 학년·학기의 일반 학습·단원평가·방학 총복습 기록 ──────────
+// 학기 탭은 학생이 학습 범위에서 처음 고른 학기 하나만 보여 주고, 기록은 기기에 저장된
+// 값이 아니라 서버 세션(student_quiz_sessions)과 단원 진도(student_unit_progress)에서
+// 현재 학년·학기 기준으로 모아 줍니다. 방학이 끝나면 학습 범위가 다음 학기로 옮겨지므로
+// 학기도 함께 새 학기로 따라갑니다.
+async function getStudentRecords(body, user, env) {
+  const student = await getOwnedStudent(body, user, env);
+  if (!student) return json({ error: "학습할 자녀를 선택해 주세요." }, 403);
+  const grade = Number(student.grade);
+  if (![1, 2, 3, 4, 5, 6].includes(grade)) return json({ error: "학년 정보를 확인할 수 없습니다." }, 400);
+
+  let rangeRows = [];
+  let sessionRows = [];
+  let progressRows = [];
+  try {
+    [rangeRows, sessionRows, progressRows] = await Promise.all([
+      supabase(env, `student_learning_ranges?select=grade,semester,subject,updated_at&user_id=eq.${user.id}&student_id=eq.${student.id}&order=updated_at.desc`),
+      supabase(env, `student_quiz_sessions?select=id,grade,semester,subject,kind,topic_name,unit_key,unit_name,correct_count,current_index,created_at&user_id=eq.${user.id}&student_id=eq.${student.id}&grade=eq.${grade}&current_index=eq.20&order=created_at.asc&limit=1000`),
+      supabase(env, `student_unit_progress?select=unit_key,unit_name,subject,semester,sets_done,sets_required,review_started_at,review_expires_at,review_done_at,review_missed_at,review_score,review_total&student_id=eq.${student.id}&grade=eq.${grade}&order=semester.asc,unit_key.asc`).catch(() => []),
+    ]);
+  } catch (error) {
+    console.error("Student records lookup failed:", error);
+    return json({ error: "학습 기록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요." }, 500);
+  }
+
+  // 과목별 현재 학기: 학생이 학습 범위에서 고른 학기(방학이 끝나면 다음 학기로 옮겨집니다).
+  // 범위가 없는 과목은 가장 최근에 고른 범위의 학기 → 3~8월 1학기 / 그 밖 2학기 순으로 정합니다.
+  const semesters = {};
+  let primarySemester = null;
+  for (const row of rangeRows || []) {
+    const semester = Number(row.semester);
+    if (![1, 2].includes(semester)) continue;
+    const subject = String(row.subject || "").trim();
+    if (!subject || semesters[subject]) continue;
+    semesters[subject] = semester;
+    if (primarySemester === null) primarySemester = semester;
+  }
+  if (primarySemester === null) {
+    const month = Number(seoulParts().month);
+    primarySemester = month >= 3 && month <= 8 ? 1 : 2;
+  }
+
+  const records = (sessionRows || []).map((row) => {
+    const kind = row.kind === "unit_review" || row.kind === "vacation_review" ? row.kind : "daily";
+    const subject = String(row.subject || "").trim();
+    const semester = Number(row.semester) || 1;
+    const unitName = String(row.unit_name || "").trim();
+    const topicName = String(row.topic_name || "").trim();
+    const season = semester === 1 ? "여름방학 총복습" : "겨울방학 총복습";
+    const label = kind === "unit_review"
+      ? `${unitName || "단원"} 단원평가`
+      : kind === "vacation_review"
+        ? season
+        : [subject, unitName, topicName].filter(Boolean).join(" · ") || "오늘의 학습";
+    return {
+      sessionId: row.id,
+      subj: SUBJECT_CODE_BY_NAME[subject] || "kor",
+      subject,
+      g: grade,
+      s: semester,
+      kind,
+      unitKey: row.unit_key == null ? null : String(row.unit_key),
+      unitName: unitName || null,
+      topicName: topicName || null,
+      label,
+      score: Number(row.correct_count) || 0,
+      total: 20,
+      at: new Date(row.created_at).getTime() || 0,
+      createdAt: row.created_at || null,
+    };
+  });
+
+  const progress = (progressRows || []).map((row) => ({
+    unitKey: row.unit_key == null ? null : String(row.unit_key),
+    unitName: row.unit_name || "",
+    subject: row.subject || "",
+    subj: SUBJECT_CODE_BY_NAME[row.subject] || "kor",
+    semester: Number(row.semester) || 1,
+    setsDone: Number(row.sets_done) || 0,
+    setsRequired: Number(row.sets_required) || 5,
+    reviewStatus: row.review_done_at ? "done" : row.review_missed_at ? "missed" : row.review_started_at ? "open" : "none",
+    reviewDoneAt: row.review_done_at || null,
+    reviewScore: row.review_score == null ? null : Number(row.review_score),
+    reviewTotal: row.review_total == null ? null : Number(row.review_total),
+  }));
+
+  return json({ ok: true, grade, semester: primarySemester, semesters, records, progress });
+}
+
 // ── 방학 기간 ────────────────────────────────────────────────────────────
 // 메뉴의 「방학」 배지와 달력이 쓰는 현황입니다. 한 학기가 끝난 과목이 있는지와,
 // 그 학기의 방학 기간이 저장되어 있는지를 함께 돌려줍니다.
@@ -1533,6 +1622,7 @@ async function handleApi(request, env, ctx) {
     if (body.action === "plan") return await getStudentQuizPlan(body, user, env);
     if (body.action === "vacation") return await getStudentVacation(body, user, env);
     if (body.action === "save_vacation") return await saveStudentVacation(body, user, env);
+    if (body.action === "records") return await getStudentRecords(body, user, env);
     if (body.action === "get_ranges") return await getStudentLearningRanges(body, user, env);
     if (body.action === "save_range") return await saveStudentLearningRange(body, user, env);
     if (body.action === "start") return await startQuiz(body, user, env);

@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { SUBJECTS } from '../curriculum.js'
 import { fmt } from '../lib/quiz.js'
+import { fetchStudentRecords } from '../lib/supabase.js'
 
 const SUBJECT_NAMES = {
   kor: '국어',
@@ -22,6 +23,12 @@ const GRADE_SUBJECT_CODES = {
   6: ['kor', 'soc', 'sci'],
 }
 
+const KIND_LABELS = {
+  daily: '일반 학습',
+  unit_review: '단원평가',
+  vacation_review: '방학 총복습',
+}
+
 const normalizeSubjCode = (code, grade) => {
   if (!code) return 'kor'
   if (code === 'mor' || code === 'eth') return Number(grade) <= 2 ? 'int' : 'eth'
@@ -40,6 +47,42 @@ const labelOfSubject = (code, grade) => {
   return SUBJECTS[code] || SUBJECT_NAMES[code] || code || '과목'
 }
 
+// 예전 기기 기록에는 단원평가·방학 총복습도 kind:'daily'로 저장돼 있어 이름표로 종류를 되살립니다.
+const inferKind = (record) => {
+  if (record.kind === 'unit_review' || record.kind === 'vacation_review') return record.kind
+  const label = String(record.label || '')
+  if (label.includes('단원평가')) return 'unit_review'
+  if (label.includes('방학 총복습')) return 'vacation_review'
+  return 'daily'
+}
+
+const normalizeRecord = (record, index) => {
+  const createdAt = record.createdAt ? new Date(record.createdAt).getTime() : 0
+  return {
+    sessionId: record.sessionId || record.id || null,
+    subj: record.subj || 'kor',
+    g: Number(record.g),
+    s: Number(record.s) || 1,
+    kind: inferKind(record),
+    unitKey: record.unitKey == null ? null : String(record.unitKey),
+    unitName: record.unitName || null,
+    label: record.label || '',
+    score: Number(record.score) || 0,
+    total: Number(record.total) || 0,
+    at: Number(record.at) || createdAt || 0,
+    partial: record.partial === true,
+    localKey: `${record.sessionId || record.id || 'local'}-${index}`,
+  }
+}
+
+const recordTitle = (record) => {
+  if (record.kind === 'vacation_review') return record.s === 1 ? '여름방학 총복습' : '겨울방학 총복습'
+  if (record.kind === 'unit_review') {
+    return record.unitName ? `${record.unitName} 단원평가` : (record.label || '단원평가')
+  }
+  return record.label || '오늘의 학습'
+}
+
 export default function RecordsPage({
   subj,
   initialGrade = 1,
@@ -50,18 +93,12 @@ export default function RecordsPage({
   onClear,
   onSubjectChange,
 }) {
-  const activeGrade = Number(initialGrade) || 1
+  // 서버(현재 학년·학기의 일반 학습·단원평가·방학 총복습 기록). 받아 오기 전에는 기기 기록을 씁니다.
+  const [server, setServer] = useState(null)
+  const [serverLoading, setServerLoading] = useState(false)
+  const [serverError, setServerError] = useState('')
 
-  // 학습 중인 학기를 기본으로 보여 주되, 기록 탭에서는 1·2학기를 직접 전환해 볼 수 있습니다.
-  const recordsSemesters = () => [1, 2].filter((s) => records.some((r) => Number(r.g) === activeGrade && Number(r.s) === s))
-  const [viewSemester, setViewSemester] = useState(() => {
-    const locked = Number(initialSemester)
-    const filled = recordsSemesters()
-    if ([1, 2].includes(locked) && filled.includes(locked)) return locked
-    if (filled.length) return Math.max(...filled)
-    return [1, 2].includes(locked) ? locked : 1
-  })
-  const activeSemester = viewSemester
+  const activeGrade = Number(server?.grade) || Number(initialGrade) || 1
   const allowedSubjects = GRADE_SUBJECT_CODES[activeGrade] || GRADE_SUBJECT_CODES[1]
 
   const [selectedSubj, setSelectedSubj] = useState(() => {
@@ -117,22 +154,111 @@ export default function RecordsPage({
     }
   }, [subj, activeGrade])
 
+  // 기록은 기기 저장소가 아니라 서버 세션(일반 학습·단원평가·방학 총복습)에서 받아
+  // 다른 기기에서 푼 기록까지 빠짐없이 합칩니다. 실패하면 기기에 남은 기록을 그대로 보여 줍니다.
+  useEffect(() => {
+    if (!accessToken || !studentId) {
+      setServer(null)
+      setServerError('')
+      setServerLoading(false)
+      return undefined
+    }
+    let alive = true
+    setServerLoading(true)
+    setServerError('')
+    fetchStudentRecords(accessToken, studentId)
+      .then((data) => { if (alive && data?.ok !== false) setServer(data) })
+      .catch((error) => {
+        if (!alive) return
+        setServer(null)
+        setServerError(error.message || '학습 기록을 불러오지 못했습니다.')
+      })
+      .finally(() => { if (alive) setServerLoading(false) })
+    return () => { alive = false }
+  }, [accessToken, studentId])
+
   const handleSelectSubj = (code) => {
     setSelectedSubj(code)
     if (onSubjectChange) onSubjectChange(code)
   }
 
-  const semesterRecords = records.filter(
-    (r) => Number(r.g) === activeGrade && Number(r.s) === activeSemester
+  // 학기 탭은 학생이 학습 범위에서 처음 고른(현재 진행 중인) 학기 하나만 보여 줍니다.
+  // 방학이 끝나 다음 학기로 넘어가면 서버의 학습 범위도 새 학기로 옮겨져 탭이 함께 바뀝니다.
+  const subjectName = labelOfSubject(selectedSubj, activeGrade)
+  const serverSemester = Number(server?.semesters?.[subjectName]) || Number(server?.semester) || 0
+  const activeSemester = [1, 2].includes(serverSemester)
+    ? serverSemester
+    : ([1, 2].includes(Number(initialSemester)) ? Number(initialSemester) : 1)
+
+  const mergedRecords = useMemo(() => {
+    const items = []
+    const byKey = new Map()
+    const localList = Array.isArray(records) ? records : []
+    localList.forEach((record, index) => {
+      const item = normalizeRecord(record, index)
+      const key = item.sessionId ? `s:${item.sessionId}` : `l:${item.localKey}`
+      byKey.set(key, item)
+      items.push(key)
+    })
+    // 서버에서 받은 완료 세션을 합칩니다. 같은 세션은 서버의 점수·종류를 우선합니다.
+    ;(server?.records || []).forEach((record, index) => {
+      const item = normalizeRecord(record, `server-${index}`)
+      const key = item.sessionId ? `s:${item.sessionId}` : `sv:${index}`
+      if (byKey.has(key)) {
+        byKey.set(key, item)
+        return
+      }
+      byKey.set(key, item)
+      items.push(key)
+    })
+    // 단원평가 완료 기록이 student_unit_progress에만 있고 세션이 없으면(누락) 함께 보여 줍니다.
+    ;(server?.progress || []).forEach((progress, index) => {
+      if (progress.reviewStatus !== 'done' || progress.reviewScore == null) return
+      const sameUnit = (item) => item.kind === 'unit_review'
+        && item.g === activeGrade
+        && item.s === progress.semester
+        && normalizeSubjCode(item.subj, activeGrade) === normalizeSubjCode(progress.subj, activeGrade)
+        && ((item.unitKey && progress.unitKey && item.unitKey === progress.unitKey)
+          || (progress.unitName && item.unitName === progress.unitName)
+          || (!item.unitKey && !progress.unitKey && item.label && progress.unitName && item.label.includes(progress.unitName)))
+      if ([...byKey.values()].some(sameUnit)) return
+      const key = `p:${progress.semester}:${progress.subject}:${progress.unitKey || index}`
+      byKey.set(key, {
+        sessionId: null,
+        subj: progress.subj || 'kor',
+        g: activeGrade,
+        s: Number(progress.semester) || 1,
+        kind: 'unit_review',
+        unitKey: progress.unitKey || null,
+        unitName: progress.unitName || null,
+        label: `${progress.unitName || '단원'} 단원평가`,
+        score: Number(progress.reviewScore) || 0,
+        total: Number(progress.reviewTotal) || 20,
+        at: progress.reviewDoneAt ? new Date(progress.reviewDoneAt).getTime() || 0 : 0,
+        partial: false,
+        localKey: key,
+      })
+      items.push(key)
+    })
+    return items.map((key) => byKey.get(key))
+  }, [records, server, activeGrade])
+
+  const semesterRecords = mergedRecords.filter(
+    (record) => record.g === activeGrade && record.s === activeSemester
   )
-  const subjectRecords = semesterRecords.filter(
-    (r) => matchesSubj(r.subj, selectedSubj, activeGrade)
-  )
-  const totalQuestions = subjectRecords.reduce((sum, r) => sum + (Number(r.total) || 0), 0)
-  const totalCorrect = subjectRecords.reduce((sum, r) => sum + (Number(r.score) || 0), 0)
+  const subjectRecords = semesterRecords
+    .filter((record) => matchesSubj(record.subj, selectedSubj, activeGrade))
+    .sort((a, b) => b.at - a.at)
+  const totalQuestions = subjectRecords.reduce((sum, record) => sum + (Number(record.total) || 0), 0)
+  const totalCorrect = subjectRecords.reduce((sum, record) => sum + (Number(record.score) || 0), 0)
   const averageAccuracy = totalQuestions > 0
     ? Math.round((totalCorrect / totalQuestions) * 100)
     : null
+  const kindCounts = subjectRecords.reduce((acc, record) => {
+    acc[record.kind] = (acc[record.kind] || 0) + 1
+    return acc
+  }, { daily: 0, unit_review: 0, vacation_review: 0 })
+  const canUseLocalOnly = !server && !serverLoading
 
   return (
     <main className="page" data-subject={selectedSubj}>
@@ -144,17 +270,8 @@ export default function RecordsPage({
       <section className="sel">
         <div className="sel-row">
           <span className="lbl">학기</span>
-          <div className="seg" role="group" aria-label="학기 선택">
-            {[1, 2].map((semester) => (
-              <button
-                type="button"
-                key={semester}
-                aria-pressed={activeSemester === semester}
-                onClick={() => setViewSemester(semester)}
-              >
-                {semester}학기
-              </button>
-            ))}
+          <div className="seg single" role="group" aria-label="현재 학기">
+            <button type="button" aria-pressed="true">{activeSemester}학기</button>
           </div>
         </div>
         <div className="sel-row">
@@ -174,6 +291,8 @@ export default function RecordsPage({
         </div>
       </section>
 
+      {serverError && <p className="err" role="alert">{serverError}</p>}
+
       {subjectRecords.length > 0 ? (
         <>
           <section className="card">
@@ -188,6 +307,9 @@ export default function RecordsPage({
                 <b>{averageAccuracy === null ? '-' : `${averageAccuracy}%`}</b>
               </div>
             </div>
+            <p className="sub">
+              일반 학습 {kindCounts.daily}회 · 단원평가 {kindCounts.unit_review}회 · 방학 총복습 {kindCounts.vacation_review}회
+            </p>
           </section>
 
           <section className="card">
@@ -196,23 +318,48 @@ export default function RecordsPage({
               <li>
                 <div>
                   <b>{labelOfSubject(selectedSubj, activeGrade)}</b>
-                  <small>학습 {subjectRecords.length}회</small>
+                  <small>학습 {subjectRecords.length}회 · 단원평가 {kindCounts.unit_review}회 · 방학 총복습 {kindCounts.vacation_review}회</small>
                 </div>
                 <strong>{averageAccuracy === null ? '-' : `${averageAccuracy}%`}</strong>
               </li>
             </ul>
-            <button type="button" className="btn ghost block" onClick={onClear}>
-              기록 지우기
-            </button>
+            {canUseLocalOnly && (
+              <button type="button" className="btn ghost block" onClick={onClear}>
+                기록 지우기
+              </button>
+            )}
+          </section>
+
+          <section className="card">
+            <h2>최근 학습 기록</h2>
+            <ul className="hist record-list">
+              {subjectRecords.map((record) => (
+                <li key={record.sessionId || record.localKey}>
+                  <div>
+                    <b>{recordTitle(record)}</b>
+                    <small>
+                      {KIND_LABELS[record.kind] || '일반 학습'}
+                      {record.at ? ` · ${fmt(record.at)}` : ''}
+                      {record.partial ? ' · 중간 종료' : ''}
+                    </small>
+                  </div>
+                  <strong>{record.score}/{record.total}</strong>
+                </li>
+              ))}
+            </ul>
           </section>
         </>
       ) : (
         <section className="card">
           <h2>최근 학습 기록</h2>
-          <p className="sub">아직 {labelOfSubject(selectedSubj, activeGrade)} {activeSemester}학기 학습 기록이 없어요.</p>
-          {recordsSemesters().filter((semester) => semester !== activeSemester).length > 0 && (
-            <button type="button" className="btn ghost block" onClick={() => setViewSemester(activeSemester === 1 ? 2 : 1)}>
-              {activeSemester === 1 ? '2학기' : '1학기'} 기록 보기
+          <p className="sub">
+            {serverLoading && !server
+              ? '학습 기록을 불러오는 중…'
+              : `아직 ${labelOfSubject(selectedSubj, activeGrade)} ${activeSemester}학기 학습 기록이 없어요.`}
+          </p>
+          {canUseLocalOnly && onClear && (
+            <button type="button" className="btn ghost block" onClick={onClear}>
+              기록 지우기
             </button>
           )}
         </section>

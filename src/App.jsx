@@ -988,6 +988,11 @@ export default function App() {
     if (!run.retry && run.kind !== 'note') {
       const isDaily = run.kind === 'daily'
       const activeSem = isDaily ? (run.dsem ?? 0) : sem
+      // 단원평가·방학 총복습도 서버 세션 kind와 같은 종류로 남겨 기록 페이지에서 종류별로 셉니다.
+      const recordKind = isDaily && (run.lessonMode === 'unit_review' || run.lessonMode === 'vacation_review')
+        ? run.lessonMode
+        : run.kind
+      const recordSubject = isDaily ? (SUBJECT_CODE_BY_NAME[run.dsubject] || subj) : subj
       const previousRecords = run.serverSessionId
         ? records.filter((record) => record.sessionId !== run.serverSessionId)
         : records
@@ -995,11 +1000,11 @@ export default function App() {
         ...previousRecords,
         {
           ...(run.serverSessionId ? { sessionId: run.serverSessionId } : {}),
-          subj,
+          subj: recordSubject,
           g: isDaily ? run.dgrade : grade,
           s: activeSem,
           ed,
-          kind: run.kind,
+          kind: recordKind,
           label: run.label,
           score: run.score,
           total: run.qs.length,
@@ -1071,6 +1076,9 @@ export default function App() {
       const recordSubject = isDaily
         ? (SUBJECT_CODE_BY_NAME[run.dsubject] || subj)
         : subj
+      const recordKind = isDaily && (run.lessonMode === 'unit_review' || run.lessonMode === 'vacation_review')
+        ? run.lessonMode
+        : run.kind
       const resultRecords = [
         ...records,
         {
@@ -1078,7 +1086,7 @@ export default function App() {
           g: isDaily ? run.dgrade : grade,
           s: activeSem,
           ed,
-          kind: run.kind,
+          kind: recordKind,
           label: run.label,
           ...(run.serverSessionId ? { sessionId: run.serverSessionId, partial: true } : {}),
           score: run.score,
