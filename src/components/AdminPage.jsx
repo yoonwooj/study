@@ -183,6 +183,7 @@ export default function AdminPage() {
     try { sessionStorage.removeItem('quiz_admin_session') } catch {}
     tokenRef.current = null
     setSession(null); setMembers([]); setDeletedMembers([]); setInquiries([]); setSelectedInquiry(null); setNotices([])
+    setPassword('')
     setSessionNotice(message)
   }
   const refreshAdminSession = async () => {
@@ -384,7 +385,7 @@ export default function AdminPage() {
       const regRes = await fetch('/api/admin/sessions/register', { method: 'POST', headers: { Authorization: `Bearer ${data.access_token}` } })
       const regData = await regRes.json().catch(() => ({}))
       if (!regRes.ok) throw new Error(regData.error || '관리자 세션을 등록하지 못했습니다. 잠시 후 다시 시도해 주세요.')
-      sessionStorage.setItem('quiz_admin_session', JSON.stringify(next)); setSessionNotice(''); setError(''); setSession(next)
+      sessionStorage.setItem('quiz_admin_session', JSON.stringify(next)); setSessionNotice(''); setError(''); setPassword(''); setSession(next)
     } catch (e) { setError(e.message) }
     finally { setLoading(false) }
   }
@@ -393,7 +394,7 @@ export default function AdminPage() {
     try {
       if (tokenRef.current) await fetch('/api/admin/sessions/release', { method: 'POST', headers: { Authorization: `Bearer ${tokenRef.current}` } })
     } catch {}
-    sessionStorage.removeItem('quiz_admin_session'); tokenRef.current = null; setSession(null); setMembers([]); setInquiries([]); setSessionNotice('')
+    sessionStorage.removeItem('quiz_admin_session'); tokenRef.current = null; setPassword(''); setSession(null); setMembers([]); setInquiries([]); setSessionNotice('')
   }
   const openPasswordModal = () => {
     setNewPassword(''); setConfirmPassword(''); setPasswordError(''); setPasswordMessage(''); setPasswordModalOpen(true)
