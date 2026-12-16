@@ -137,13 +137,14 @@ export default function DailyPage({
   // 같은 전환을 두 번 알리지 않도록 한 번만 부릅니다.
   const promotedRef = useRef('')
   useEffect(() => {
-    const promotion = plan?.promotion
-    if (!promotion?.ok || typeof onPromoted !== 'function') return
-    const key = `${promotion.from_grade}-${promotion.from_semester}-${promotion.to_grade}-${promotion.to_semester}`
+    // 방금 넘어갔으면 promotion, 다른 기기에서 이미 넘어간 학년으로 요청했으면 grade_changed가 옵니다.
+    const change = plan?.promotion?.ok ? plan.promotion : plan?.grade_changed
+    if (!change || typeof onPromoted !== 'function') return
+    const key = `${change.from_grade}-${change.from_semester}-${change.to_grade}-${change.to_semester}`
     if (promotedRef.current === key) return
     promotedRef.current = key
-    onPromoted(promotion)
-  }, [plan?.promotion, onPromoted])
+    onPromoted(change)
+  }, [plan?.promotion, plan?.grade_changed, onPromoted])
 
   // 단원평가·방학 총복습 기간에는 학습 범위 선택 창을 강제로 열지 않습니다.
   useEffect(() => {

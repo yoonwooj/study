@@ -211,8 +211,9 @@ async function syncWrongNoteFromAnswer(env, userId, studentId, ctx, question, is
 async function getStudentQuizPlan(body, user, env) {
   const student = await getOwnedStudent(body, user, env);
   if (!student) return json({ error: "학습할 자녀를 선택해 주세요." }, 403);
-  const grade = Number(body.grade);
-  if (grade !== Number(student.grade)) return json({ error: "선택한 자녀의 학년 정보와 일치하지 않습니다." }, 403);
+  // 기기에 남아 있는 학년이 서버 자녀 정보와 다를 수 있습니다(방학이 끝나 학년이 올라간 경우).
+  // 계획은 언제나 자녀의 실제 학년으로 계산하고, 달라졌으면 plan이 grade_changed로 알려 줍니다.
+  const grade = Number(student.grade);
   if (![1, 2, 3, 4, 5, 6].includes(grade)) return json({ error: "학년 값이 올바르지 않습니다." }, 400);
   const subject = String(body.subject || "").trim();
   if (!subject) return json({ error: "과목을 선택해 주세요." }, 400);
@@ -236,8 +237,7 @@ async function getStudentQuizPlan(body, user, env) {
 async function getStudentVacation(body, user, env) {
   const student = await getOwnedStudent(body, user, env);
   if (!student) return json({ error: "학습할 자녀를 선택해 주세요." }, 403);
-  const grade = Number(body.grade);
-  if (grade !== Number(student.grade)) return json({ error: "선택한 자녀의 학년 정보와 일치하지 않습니다." }, 403);
+  const grade = Number(student.grade);
   if (![1, 2, 3, 4, 5, 6].includes(grade)) return json({ error: "학년 값이 올바르지 않습니다." }, 400);
   const overview = await supabase(env, "rpc/get_student_vacation_overview", {
     method: "POST",
@@ -257,8 +257,7 @@ const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 async function saveStudentVacation(body, user, env) {
   const student = await getOwnedStudent(body, user, env);
   if (!student) return json({ error: "학습할 자녀를 선택해 주세요." }, 403);
-  const grade = Number(body.grade);
-  if (grade !== Number(student.grade)) return json({ error: "선택한 자녀의 학년 정보와 일치하지 않습니다." }, 403);
+  const grade = Number(student.grade);
   const semester = Number(body.semester);
   if (![1, 2].includes(semester)) return json({ error: "학기 값이 올바르지 않습니다." }, 400);
   const startDate = String(body.start_date || "").trim();
@@ -295,8 +294,8 @@ async function saveStudentVacation(body, user, env) {
 async function getStudentCatalog(body, user, env) {
   const student = await getOwnedStudent(body, user, env);
   if (!student) return json({ error: "학습할 자녀를 선택해 주세요." }, 403);
-  const grade = Number(body.grade);
-  if (grade !== Number(student.grade)) return json({ error: "선택한 자녀의 학년 정보와 일치하지 않습니다." }, 403);
+  // 학년은 자녀 정보를 따릅니다(기기에 남은 예전 학년으로 단원 목록이 비지 않게).
+  const grade = Number(student.grade);
   const semester = body.semester == null || body.semester === "" ? null : Number(body.semester);
   const subject = String(body.subject || "").trim();
   if (![1, 2, 3, 4, 5, 6].includes(grade)) return json({ error: "학년 값이 올바르지 않습니다." }, 400);
