@@ -1121,7 +1121,9 @@ textarea:focus-visible){
   .learning-range-mobile-break{display:block}
 }
 
-.learning-range-notice{display:table;width:fit-content;max-width:100%;margin:0;padding:11px 12px;border-radius:10px;background:var(--soft);color:var(--pri-text,var(--pri));font-size:.84rem;line-height:1.55;font-weight:650}
+/* 한글은 글자 아래(디센더) 공간이 비어 있어 줄 상자만 가운데 맞추면 하단 여백이 넓어 보입니다.
+   실제 글자 잉크 기준 상하 여백이 같아지도록 위쪽에 2px만 보정합니다. */
+.learning-range-notice{display:inline-flex;align-items:center;width:fit-content;max-width:100%;min-height:38px;margin:0;padding:2px 12px 0;border-radius:10px;background:var(--soft);color:var(--pri-text,var(--pri));font-size:.84rem;line-height:1.45;font-weight:650}
 .learning-range-subjects{justify-content:flex-start;gap:8px}
 .learning-range-subjects button{flex:1 1 0;width:auto;min-width:0}
 
