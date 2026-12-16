@@ -2243,18 +2243,18 @@ textarea:focus-visible){
   width:32px;height:32px;border-radius:10px;background:var(--soft);color:var(--ink);
   font-size:1.05rem;font-weight:800;line-height:1;
 }
-.vacation-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.vacation-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;width:100%}
 .vacation-week span{
   display:grid;place-items:center;height:22px;font-size:.72rem;font-weight:700;color:var(--sub);
 }
 .vacation-week .sun{color:#EF4444}
 .vacation-week .sat{color:#3B82F6}
+.vacation-blank{display:block;height:38px;min-width:0}
 .vacation-day{
-  display:grid;place-items:center;height:38px;border-radius:10px;
+  display:grid;place-items:center;height:38px;min-width:0;padding:0;border:0;border-radius:10px;
   background:transparent;color:var(--ink);font-size:.86rem;font-weight:600;
   transition:background .12s,color .12s;
 }
-.vacation-day.empty{pointer-events:none}
 .vacation-day.today{box-shadow:inset 0 0 0 1.5px var(--line)}
 .vacation-day.in-range{background:var(--soft);border-radius:0}
 .vacation-day.edge{background:var(--pri);color:var(--pri-ink);font-weight:800}
@@ -2262,7 +2262,7 @@ textarea:focus-visible){
 .vacation-day.edge.end{border-radius:0 10px 10px 0}
 .vacation-day.edge.start.end{border-radius:10px}
 @media (hover:hover) and (pointer:fine){
-  .vacation-day:not(.empty):not(.edge):hover{background:var(--soft)}
+  .vacation-day:not(.edge):hover{background:var(--soft)}
 }
 .vacation-summary{
   display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0;

@@ -139,7 +139,7 @@ export default function VacationCalendar({
         </div>
         <div className="vacation-grid" role="grid" aria-label="방학 기간 달력">
           {cells.map((day, index) => {
-            if (!day) return <span key={`empty-${index}`} className="vacation-day empty" aria-hidden="true" />
+            if (!day) return <span key={`blank-${index}`} className="vacation-blank" aria-hidden="true" />
             const inRange = Boolean(start && end && day >= start && day <= end)
             const isStart = day === start
             const isEnd = day === end
