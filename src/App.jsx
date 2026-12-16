@@ -666,12 +666,15 @@ export default function App() {
     if (!nextGrade || !nextSemester) return
     setGrade(nextGrade)
     setDailyGrade(nextGrade)
-    setSem(nextSemester)
-    setDailySem(nextSemester)
+    // 학년만 맞추는 경우(기기에 남은 학년 교정)에는 학기는 저장된 학습 범위를 그대로 따릅니다.
+    if (info?.source !== 'sync') {
+      setSem(nextSemester)
+      setDailySem(nextSemester)
+    }
     setActiveStudent((prev) => (prev ? { ...prev, grade: nextGrade } : prev))
     setAuth((prev) => {
       if (!prev) return prev
-      const settings = { ...(prev.settings || {}), grade: nextGrade, semester: nextSemester }
+      const settings = { ...(prev.settings || {}), grade: nextGrade, ...(info?.source === 'sync' ? {} : { semester: nextSemester }) }
       const nextStudent = prev.activeStudent ? { ...prev.activeStudent, grade: nextGrade } : prev.activeStudent
       const updated = { ...prev, settings, activeStudent: nextStudent }
       save(KEYS.auth, updated)
