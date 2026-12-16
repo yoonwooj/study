@@ -519,7 +519,7 @@ export default function LandGrabPage({ accessToken, studentId, userId }) {
         <div className="lg-board-head">
           <div className="lg-board-title">이번 주 지식 지도 <small>25칸</small></div>
           <div className="lg-legend">
-            {(board.participants || []).map((p) => (
+            {[...(board.participants || [])].sort((a, b) => a.slot - b.slot).map((p) => (
               <span key={p.slot} className="lg-lg"><i className={`lg-dot slot${p.slot}`} />{p.is_me ? '나' : p.name}</span>
             ))}
           </div>
@@ -651,7 +651,7 @@ export default function LandGrabPage({ accessToken, studentId, userId }) {
                   if (i === answerResult.correct_index) cls += ' right'
                   else if (i === picked) cls += ' wrong'
                 } else if (picked === i) {
-                  cls += ' sel'
+                  cls += ' chosen'
                 }
                 return (
                   <button
