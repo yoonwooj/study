@@ -3415,6 +3415,7 @@ async function lgCreateBoard(env, user, student, weekStart) {
 
 // 깃발: 이번 주(월~오늘) 학습 세션을 20문제까지 마친 날마다 1개씩 지급합니다.
 // 오늘 이미 1과목 이상 끝낸 학생도 페이지에 들어오는 순간 오늘 치 깃발을 받습니다.
+// 테스트 계정(test0101~test0602)은 학습과 무관하게 매일 오늘 몫 15개만 새로 채웁니다.
 const LG_TEST_DAILY_FLAGS = 15;
 async function lgSyncFlags(env, user, student, weekStart, today, isTestAccount = false) {
   const startIso = encodeURIComponent(`${weekStart}T00:00:00+09:00`);
@@ -3433,19 +3434,15 @@ async function lgSyncFlags(env, user, student, weekStart, today, isTestAccount =
   }
   const existing = await supabase(env,
     `land_grab_flags?select=flag_date,flag_seq&student_id=eq.${student.id}&flag_date=gte.${weekStart}&flag_date=lte.${today}`);
-  const haveDays = new Set((existing || []).map((row) => row.flag_date));
-  const missing = [...dates].filter((day) => !haveDays.has(day));
-  if (missing.length) {
-    await supabase(env, "land_grab_flags?on_conflict=student_id,flag_date,flag_seq", {
-      method: "POST",
-      headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
-      body: JSON.stringify(missing.map((day) => ({ student_id: student.id, flag_date: day, flag_seq: 1, source: "daily_study" }))),
-    });
-  }
-  // 테스트 계정(test0101~test0602)은 학습 완료 여부와 상관없이 오늘 몫을 15개까지 자동으로 채웁니다.
-  // 오늘 이미 발급된 깃발(사용한 것 포함)이 15개가 될 때까지 부족한 순번(flag_seq)만 발급하고,
-  // 15개를 다 쓴 뒤에는 다시 채우지 않습니다. 다음 날이 되면 새 날짜로 15개가 다시 채워집니다.
   if (isTestAccount) {
+    // 테스트 계정(test0101~test0602)은 매일 정확히 15개로 새로 시작합니다.
+    // 학습 기록으로 다른 날 깃발을 따로 쌓지 않고, 지난 날 남아 있던 깃발은 지워서
+    // 언제 들어와도 오늘 몫 15개(사용한 것은 남은 수에서 빠짐)만 셉니다.
+    if ((existing || []).some((row) => row.flag_date < today)) {
+      await supabase(env, `land_grab_flags?student_id=eq.${student.id}&flag_date=lt.${today}`, {
+        method: "DELETE", headers: { Prefer: "return=minimal" },
+      });
+    }
     const todaySeqs = new Set(
       (existing || []).filter((row) => row.flag_date === today).map((row) => Number(row.flag_seq ?? 1)),
     );
@@ -3458,6 +3455,17 @@ async function lgSyncFlags(env, user, student, weekStart, today, isTestAccount =
         method: "POST",
         headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
         body: JSON.stringify(toIssue),
+      });
+    }
+  } else {
+    // 일반 학생: 이번 주(월~오늘) 학습 세션을 20문제까지 마친 날마다 하루 1개(flag_seq=1).
+    const haveDays = new Set((existing || []).map((row) => row.flag_date));
+    const missing = [...dates].filter((day) => !haveDays.has(day));
+    if (missing.length) {
+      await supabase(env, "land_grab_flags?on_conflict=student_id,flag_date,flag_seq", {
+        method: "POST",
+        headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
+        body: JSON.stringify(missing.map((day) => ({ student_id: student.id, flag_date: day, flag_seq: 1, source: "daily_study" }))),
       });
     }
   }
