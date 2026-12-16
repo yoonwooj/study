@@ -137,14 +137,29 @@ export default function DailyPage({
   // 같은 전환을 두 번 알리지 않도록 한 번만 부릅니다.
   const promotedRef = useRef('')
   useEffect(() => {
+    if (typeof onPromoted !== 'function') return
     // 방금 넘어갔으면 promotion, 다른 기기에서 이미 넘어간 학년으로 요청했으면 grade_changed가 옵니다.
-    const change = plan?.promotion?.ok ? plan.promotion : plan?.grade_changed
-    if (!change || typeof onPromoted !== 'function') return
-    const key = `${change.from_grade}-${change.from_semester}-${change.to_grade}-${change.to_semester}`
+    const change = plan?.promotion?.ok
+      ? { ...plan.promotion, source: 'vacation' }
+      : plan?.grade_changed
+        ? { ...plan.grade_changed, source: 'sync' }
+        : null
+    if (change) {
+      const key = `${change.from_grade}-${change.from_semester}-${change.to_grade}-${change.to_semester}`
+      if (promotedRef.current === key) return
+      promotedRef.current = key
+      onPromoted(change)
+      return
+    }
+    // 서버가 계산한 학년이 기기에 남은 학년과 다르면(학년이 올라갔거나 바로잡힌 경우) 서버 값을 따릅니다.
+    const planGrade = Number(plan?.grade)
+    const planSemester = Number(plan?.semester)
+    if (!plan?.ok || !planGrade || !planSemester || planGrade === Number(activeGrade)) return
+    const key = `sync-${activeGrade}-${planGrade}-${planSemester}`
     if (promotedRef.current === key) return
     promotedRef.current = key
-    onPromoted(change)
-  }, [plan?.promotion, plan?.grade_changed, onPromoted])
+    onPromoted({ from_grade: Number(activeGrade), to_grade: planGrade, from_semester: activeSem, to_semester: planSemester, source: 'sync' })
+  }, [plan, onPromoted, activeGrade, activeSem])
 
   // 단원평가·방학 총복습 기간에는 학습 범위 선택 창을 강제로 열지 않습니다.
   useEffect(() => {

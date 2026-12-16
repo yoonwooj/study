@@ -677,7 +677,9 @@ export default function App() {
       save(KEYS.auth, updated)
       return updated
     })
-    setPromotionNotice(`방학이 끝나 ${nextGrade}학년 ${nextSemester}학기로 넘어갔어요.`)
+    setPromotionNotice(info?.source === 'sync'
+      ? `학습 학년을 ${nextGrade}학년 ${nextSemester}학기로 맞췄어요.`
+      : `방학이 끝나 ${nextGrade}학년 ${nextSemester}학기로 넘어갔어요.`)
     setPlanVersion((version) => version + 1)
   }, [])
 
