@@ -901,30 +901,43 @@ async function startQuiz(body, user, env) {
   }
   const seenQuestionIds = new Set((historyRows || []).map((row) => String(row.question_id)));
   const isValidQuestion = validQuestionRow;
-  let pool = initialPool;
-  let valid = (pool || []).filter(isValidQuestion);
-  // If a chosen chapter has no dedicated questions yet, keep the selected unit usable
-  // by falling back to all prepared questions from that unit.
-  if (topicName && (
-    !valid.length ||
-    valid.filter((row) => ["객관식", "multiple_choice"].includes(row.question_type) && row.options?.length === 5).length < 7 ||
-    valid.filter((row) => row.question_type === "OX").length < 7 ||
-    valid.filter((row) => row.question_type === "주관식").length < 6
-  )) {
-    const unitPool = await supabase(env, "rpc/get_latest_student_quiz_questions_by_topic_v2", {
-      method: "POST",
-      body: JSON.stringify({ p_unit_ids: unitIds, p_topic_name: null }),
-    });
-    const unitValid = (unitPool || []).filter(isValidQuestion);
-    if (unitValid.length > valid.length) {
-      pool = unitPool;
-      valid = unitValid;
+  const questionLimit = previewMode ? 1 : 20;
+  const questionTypeKey = (row) =>
+    ["객관식", "multiple_choice"].includes(row.question_type) ? "choice" :
+      row.question_type === "OX" ? "ox" : "short";
+
+  // 선택한 장(소주제)의 문제를 우선 담고, 유형별 7/7/6에 부족한 만큼만 같은 단원의
+  // 다른 문제로 보충합니다. 장 문제가 적거나 없어도 단원 전체로 통째로 덮어쓰지 않습니다.
+  const topicValid = topicName ? (initialPool || []).filter(isValidQuestion) : [];
+  const topicIds = new Set(topicValid.map((row) => String(row.id)));
+  let valid = topicName ? topicValid : (initialPool || []).filter(isValidQuestion);
+  if (topicName) {
+    const topicCounts = { choice: 0, ox: 0, short: 0 };
+    for (const row of topicValid) topicCounts[questionTypeKey(row)] += 1;
+    const topicShort = previewMode
+      ? topicValid.length === 0
+      : topicValid.length < questionLimit || topicCounts.choice < 7 || topicCounts.ox < 7 || topicCounts.short < 6;
+    if (topicShort) {
+      const unitPool = await supabase(env, "rpc/get_latest_student_quiz_questions_by_topic_v2", {
+        method: "POST",
+        body: JSON.stringify({ p_unit_ids: unitIds, p_topic_name: null }),
+      });
+      const unitValid = (unitPool || []).filter(isValidQuestion);
+      if (previewMode) {
+        // 미리보기는 1문제만 보여 주므로 장 문제가 없을 때만 단원 문제를 씁니다.
+        if (!topicValid.length) valid = unitValid;
+      } else {
+        // 같은 단원의 전체 활성 풀(장 문제 포함)에서 중복 없이 합칩니다.
+        const merged = new Map();
+        for (const row of topicValid) merged.set(String(row.id), row);
+        for (const row of unitValid) merged.set(String(row.id), row);
+        valid = [...merged.values()];
+      }
     }
   }
   // Topic-specific pools can contain fewer than 20 questions while daily generation
   // gradually distributes a unit's question set across its detailed topics.
   const minimumQuestions = previewMode || requestedUnitId != null || topicName ? 1 : 20;
-  const questionLimit = previewMode ? 1 : 20;
   if (valid.length < minimumQuestions) {
     return json({ error: topicName
       ? `선택한 주제 '${topicName}'의 문제가 아직 준비되지 않았습니다. 해당 주제의 문제 배포 후 이용해 주세요.`
@@ -935,11 +948,20 @@ async function startQuiz(body, user, env) {
 
   if (!previewMode) {
     const typeCounts = {
-      choice: valid.filter((row) => ["객관식", "multiple_choice"].includes(row.question_type) && row.options?.length === 5).length,
-      ox: valid.filter((row) => row.question_type === "OX").length,
-      short: valid.filter((row) => row.question_type === "주관식").length,
+      choice: valid.filter((row) => questionTypeKey(row) === "choice").length,
+      ox: valid.filter((row) => questionTypeKey(row) === "ox").length,
+      short: valid.filter((row) => questionTypeKey(row) === "short").length,
     };
-    if (typeCounts.choice < 7 || typeCounts.ox < 7 || typeCounts.short < 6) {
+    if (topicName) {
+      // 장을 고른 경우에는 같은 단원 전체 활성 풀이 20문제를 채울 수 있으면
+      // 유형이 일부 부족해도 남은 활성 문제로 채워 항상 20문제를 맞춥니다(가능한 만큼 7/7/6).
+      if (valid.length < questionLimit) {
+        return json({
+          error: `선택한 장 '${topicName}'과 단원의 문제가 20문제보다 적어 학습 세트를 만들 수 없습니다. (${valid.length}/20개)`,
+          question_counts: typeCounts,
+        }, 409);
+      }
+    } else if (typeCounts.choice < 7 || typeCounts.ox < 7 || typeCounts.short < 6) {
       return json({
         error: `선택한 단원의 유형별 문제가 부족합니다. 5지선다형 ${typeCounts.choice}/7개, OX형 ${typeCounts.ox}/7개, 주관식 ${typeCounts.short}/6개입니다. 부족한 문제를 보충한 뒤 이용해 주세요.`,
         question_counts: typeCounts,
@@ -951,19 +973,12 @@ async function startQuiz(body, user, env) {
   // Prefer never-answered questions. If the remaining fresh pool is smaller than
   // the requested set, fill the rest from previously answered questions without
   // duplicating a question inside this quiz.
-  const unseen = valid.filter((row) => !seenQuestionIds.has(String(row.id)));
-  const seen = valid.filter((row) => seenQuestionIds.has(String(row.id)));
   const pickedRows = [];
   const pickedIds = new Set();
-  const questionTypeKey = (row) =>
-    ["객관식", "multiple_choice"].includes(row.question_type) ? "choice" :
-      row.question_type === "OX" ? "ox" : "short";
-  const takeType = (type, count) => {
-    const candidates = [
-      ...shuffle(unseen.filter((row) => questionTypeKey(row) === type && !pickedIds.has(String(row.id)))),
-      ...shuffle(seen.filter((row) => questionTypeKey(row) === type && !pickedIds.has(String(row.id)))),
-    ];
-    const selected = candidates.slice(0, count);
+  const pickFrom = (candidates, count) => {
+    const fresh = candidates.filter((row) => !pickedIds.has(String(row.id)) && !seenQuestionIds.has(String(row.id)));
+    const used = candidates.filter((row) => !pickedIds.has(String(row.id)) && seenQuestionIds.has(String(row.id)));
+    const selected = [...shuffle(fresh), ...shuffle(used)].slice(0, Math.max(0, count));
     selected.forEach((row) => {
       pickedRows.push(row);
       pickedIds.add(String(row.id));
@@ -971,9 +986,22 @@ async function startQuiz(body, user, env) {
   };
   if (questionLimit === 20) {
     // Daily 20-question set: keep the three formats balanced (7/7/6).
-    takeType("choice", 7);
-    takeType("ox", 7);
-    takeType("short", 6);
+    for (const [type, quota] of [["choice", 7], ["ox", 7], ["short", 6]]) {
+      // 선택한 장이 있으면 그 장의 문제를 유형별로 먼저 최대한 담습니다.
+      if (topicName) {
+        pickFrom(valid.filter((row) => topicIds.has(String(row.id)) && questionTypeKey(row) === type), quota);
+      }
+      const pickedOfType = pickedRows.filter((row) => questionTypeKey(row) === type).length;
+      if (pickedOfType < quota) {
+        // 장에서 부족한 유형만 같은 단원의 다른 문제에서 보충합니다(이미 뽑힌 ID 제외).
+        const fillPool = topicName ? valid.filter((row) => !topicIds.has(String(row.id))) : valid;
+        pickFrom(fillPool.filter((row) => questionTypeKey(row) === type), quota - pickedOfType);
+      }
+    }
+    if (topicName && pickedRows.length < questionLimit) {
+      // 유형별 7/7/6을 채우고도 20문제가 안 되면 남은 활성 문제로 나머지를 채웁니다.
+      pickFrom(valid, questionLimit - pickedRows.length);
+    }
   }
   // Preview mode is one sample question; normal daily sets must meet the exact
   // 7/7/6 type allocation above and are never silently filled with another type.

@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 
 // 열리면 뒤쪽 화면이 어두워지는(딤 처리) 오른쪽 메뉴 — v3 심플 시안
-// 위쪽 '학습' 그룹: 이번주 학습 전체보기 → 단원·장 선택 → (방학 중인 학기가 있을 때만) 방학 → 하루한자 → 하루속담/영어명언
+// 위쪽 '학습' 그룹: 이번주 학습 전체보기 → (방학 중인 학기가 있을 때만) 방학 → 하루한자 → 하루속담/영어명언 → 단원·장 선택
 // 아래 '소식 · 계정' 그룹: (등록된 공지가 있을 때만) 공지사항 → (다자녀) 학생 변경
 // 공지사항에는 읽지 않은 공지 건수를 빨간 배지로 표시합니다. 등록된 공지가 0건이면 공지사항 버튼을 숨깁니다.
 // 방학은 아직 방학 기간을 정하지 않았을 때 빨간 N 배지를 달아 알려 줍니다.
@@ -49,7 +49,6 @@ export default function SideMenu({ open, onClose, onGo, onLogout, onSwitchStuden
             <span className="drawer-group-label">학습</span>
             <div className="drawer-items">
               <button type="button" onClick={() => onGo('week')}><MenuIcon name="week" /><span className="drawer-label">이번주 학습 전체보기</span><Chevron /></button>
-              <button type="button" onClick={() => onGo('range')}><MenuIcon name="range" /><span className="drawer-label">단원·장 선택</span><Chevron /></button>
               {showVacation && (
                 <button type="button" onClick={() => onGo('vacation')} aria-label={vacationPending ? '방학 기간 설정 (방학 기간을 정해 주세요)' : '방학 기간 설정'}>
                   <MenuIcon name="vacation" />
@@ -60,6 +59,7 @@ export default function SideMenu({ open, onClose, onGo, onLogout, onSwitchStuden
               )}
               <button type="button" onClick={() => onGo('hanja')}><MenuIcon name="hanja" /><span className="drawer-label">하루한자</span><Chevron /></button>
               <button type="button" onClick={() => onGo('wisdom')}><MenuIcon name="wisdom" /><span className="drawer-label">{Number(grade) <= 2 ? '하루속담' : '영어명언'}</span><Chevron /></button>
+              <button type="button" onClick={() => onGo('range')}><MenuIcon name="range" /><span className="drawer-label">단원·장 선택</span><Chevron /></button>
             </div>
           </div>
           {(hasNotices || hasMultipleStudents) && (
