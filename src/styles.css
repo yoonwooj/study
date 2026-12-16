@@ -1795,6 +1795,24 @@ textarea:focus-visible){
 .app.login.auth-v3 .signup-card>.sub strong{color:var(--av3-ink)}
 .app.login.auth-v3 .signup-success-icon{background:var(--av3-field);color:var(--av3-ink)}
 
+/* 무료 체험 안내 밴드 (그린 히어로 배너 대체) — 14일 무료 요약 */
+.app.login.auth-v3 .trial-summary{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:6px 14px;
+  margin:0 0 14px;
+  padding:16px 18px;
+  border:1px solid var(--av3-line-soft);
+  border-radius:16px;
+  background:var(--av3-card);
+  box-shadow:var(--av3-shadow);
+}
+.app.login.auth-v3 .trial-summary strong{font-size:16px;font-weight:700;letter-spacing:-.015em;color:var(--av3-ink)}
+.app.login.auth-v3 .trial-summary span{font-size:13px;letter-spacing:-.01em;color:var(--av3-sub)}
+.app.login.auth-v3 .signup-trial-caption{margin:0;font-size:12.5px;line-height:1.55;text-align:center;color:var(--av3-sub);opacity:1}
+
 @media (max-width:520px){
   .app.login.auth-v3.account-center{padding:28px 16px}
   .app.login.auth-v3 .signup-page{padding:28px 16px 48px}
@@ -1803,6 +1821,7 @@ textarea:focus-visible){
   .app.login.auth-v3 .auth-title{font-size:22px}
   .app.login.auth-v3 .signup-form-grid{grid-template-columns:1fr;gap:14px}
   .app.login.auth-v3 .signup-section-title{margin-top:4px}
+  .app.login.auth-v3 .trial-summary{padding:14px 16px;border-radius:14px}
 }
 
 /* 다크 모드: 대비가 무너지지 않도록 면·글자·버튼을 함께 뒤집습니다. */
