@@ -143,6 +143,7 @@ export default function QuizScreen({ run, subj, theme, text, onText, onSubmit, o
       <main className="qbody" ref={bodyRef}>
         <p className="tags">
           <span>{run.previewOnly ? q.unit : run.retry ? '다시 풀기' : q.unit}</span><span>{TYPE[q.t]}</span>
+          {q.is_yesterday_review === true && <span className="qflag">🔄 어제 틀린 문제 복습</span>}
           {canReport && (
             <button
               type="button"

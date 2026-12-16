@@ -830,7 +830,8 @@ export default function App() {
         dgrade: activeGrade, dsem: activeSem, dsubject: subjName, dunitName: activeUnit, dtopicName: topicName,
         serverBacked: true, serverSessionId: result.session_id, dunitId: unitId,
         lessonMode: result.kind || mode,
-        kindBadge,
+        // 금요일 주간 복습(서버가 그날 해당 과목 일일 세션을 20문제 주간 핵심 복습으로 만들면)은 상단 배지로 알려 줍니다.
+        kindBadge: result.is_friday_review ? '📌 금요일 주간 핵심 복습' : kindBadge,
         i: Number(result.current_index) || 0,
         score: Number(result.correct_count) || 0,
         resumed: Boolean(result.resumed),
@@ -932,6 +933,7 @@ export default function App() {
                 ...run,
                 qs: resumed.questions,
                 serverSessionId: resumed.session_id,
+                kindBadge: resumed.is_friday_review ? '📌 금요일 주간 핵심 복습' : run.kindBadge,
                 i: Number(resumed.current_index) || 0,
                 score: Number(resumed.correct_count) || 0,
                 ans: null,

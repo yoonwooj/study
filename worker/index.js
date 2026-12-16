@@ -13,6 +13,13 @@ import {
   validateQuestionSet,
 } from "./question-rules.js";
 import { GATE_VERSION, gateQuestions, summarizeRejections } from "./question-gate.js";
+import {
+  collectYesterdayWrongReview,
+  pickFridayWeeklyReview,
+  questionTypeKey,
+  seoulWeekdayOf,
+  validQuestionRow,
+} from "./weekly-review.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 const CORS_HEADERS = {
@@ -539,6 +546,14 @@ function sameUnitGroup(sessionUnitIds, groupIds) {
   if (!saved.length) return false;
   return saved.every((id) => groupIds.has(Number(id)));
 }
+// 화~목에 끼워 넣은 '어제 틀린 문제 복습'은 어제 배운 다른 단원 문제일 수 있습니다.
+// 복습 문항은 오늘 학습 범위를 판단할 때 빼고, 나머지 신규 문항이 모두 이번 단원 묶음에
+// 속하는지로 완료·이어풀기 세션을 찾습니다.
+function sessionGroupUnitIds(questions) {
+  return new Set((questions || [])
+    .filter((question) => question && question.is_yesterday_review !== true)
+    .map((question) => Number(question._unit_id)));
+}
 // 그림·SVG·허용 복수 정답은 세션을 만들 때 필요한 문제에만 따로 읽어 옵니다.
 // (DB 컬럼이 아직 없는 환경에서도 학습이 막히지 않도록 실패는 빈 값으로 처리합니다.)
 async function questionExtrasById(env, rows) {
@@ -560,22 +575,6 @@ async function questionExtrasById(env, rows) {
 // 끝나면 여름방학/겨울방학 총복습이 됩니다. 진도 계산은 DB 함수(get_student_quiz_plan)가 맡습니다.
 const SUBJECT_CODE_BY_NAME = { "국어": "kor", "수학": "math", "통합": "mor", "도덕": "mor", "사회": "soc", "과학": "sci" };
 const DIFFICULTY_WEIGHT = { "최상": 1.5, "어려움": 1.3, "보통": 1.1, "쉬움": 1.0 };
-
-function validQuestionRow(row) {
-  if (typeof row.question !== "string" || !row.question.trim()) return false;
-  if (["객관식", "multiple_choice"].includes(row.question_type)) {
-    return Array.isArray(row.options) && row.options.length === 5 && row.options.includes(row.answer);
-  }
-  if (row.question_type === "OX") {
-    return Array.isArray(row.options) && row.options.length === 2 && ["O", "X"].includes(row.answer);
-  }
-  if (row.question_type === "주관식") return typeof row.answer === "string" && row.answer.trim().length > 0;
-  return false;
-}
-function questionTypeKey(row) {
-  return ["객관식", "multiple_choice"].includes(row.question_type) ? "choice" :
-    row.question_type === "OX" ? "ox" : "short";
-}
 // 단원·주제 키는 숫자(단원 번호)면 숫자 순, 글자면 사전 순으로 고정합니다.
 // 뽑기 순서가 요청마다 달라지지 않게 항상 같은 순서를 씁니다.
 function compareBucketKey(a, b) {
@@ -949,7 +948,7 @@ async function startQuiz(body, user, env) {
       const answered = row.answers && typeof row.answers === "object" ? row.answers : {};
       let prefix = 0;
       while (Object.prototype.hasOwnProperty.call(answered, String(prefix))) prefix += 1;
-      const completedUnits = new Set((row.questions || []).map((q) => Number(q._unit_id)));
+      const completedUnits = sessionGroupUnitIds(row.questions);
       return prefix >= 20 && sameUnitGroup(completedUnits, groupIdSet);
     });
     if (matchingCompleted) {
@@ -962,7 +961,7 @@ async function startQuiz(body, user, env) {
       const answered = row.answers && typeof row.answers === "object" ? row.answers : {};
       let prefix = 0;
       while (Object.prototype.hasOwnProperty.call(answered, String(prefix))) prefix += 1;
-      const rowUnits = new Set((row.questions || []).map((q) => Number(q._unit_id)));
+      const rowUnits = sessionGroupUnitIds(row.questions);
       if (prefix < 20 && sameUnitGroup(rowUnits, groupIdSet)) {
         const correctCount = Object.values(answered).filter((item) => item?.is_correct === true).length;
         await supabase(env, `student_quiz_sessions?id=eq.${row.id}&user_id=eq.${user.id}&student_id=eq.${student.id}`, {
@@ -975,7 +974,7 @@ async function startQuiz(body, user, env) {
     const resumeRows = await supabase(env,
       `student_quiz_sessions?select=id,questions,current_index,correct_count,answers&user_id=eq.${user.id}&student_id=eq.${student.id}&grade=eq.${grade}&semester=eq.${semester}&subject=eq.${encodeURIComponent(subject)}&kind=eq.daily&current_index=gte.0&current_index=lt.20&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&order=created_at.desc&limit=10`);
     const resume = (resumeRows || []).find((row) => {
-      const rowUnits = new Set((row.questions || []).map((q) => Number(q._unit_id)));
+      const rowUnits = sessionGroupUnitIds(row.questions);
       return sameUnitGroup(rowUnits, groupIdSet);
     });
     if (resume) {
@@ -1007,6 +1006,7 @@ async function startQuiz(body, user, env) {
         current_index: actualIndex,
         correct_count: correctCount,
         resumed: true,
+        is_friday_review: (resume.questions || []).some((question) => question?.is_friday_review === true),
       });
     }
   }
@@ -1036,9 +1036,6 @@ async function startQuiz(body, user, env) {
   const seenQuestionIds = new Set((historyRows || []).map((row) => String(row.question_id)));
   const isValidQuestion = validQuestionRow;
   const questionLimit = previewMode ? 1 : 20;
-  const questionTypeKey = (row) =>
-    ["객관식", "multiple_choice"].includes(row.question_type) ? "choice" :
-      row.question_type === "OX" ? "ox" : "short";
 
   // 선택한 장(소주제)의 문제를 우선 담고, 유형별 7/7/6에 부족한 만큼만 같은 단원의
   // 다른 문제로 보충합니다. 장 문제가 적거나 없어도 단원 전체로 통째로 덮어쓰지 않습니다.
@@ -1069,37 +1066,89 @@ async function startQuiz(body, user, env) {
       }
     }
   }
+  // ── 주간 출제 개편(평일 일반 일일 학습 daily에만 적용) ─────────────────────
+  // 화~목: 어제 처음 틀린 문제(복습 배지가 아닌 신규 문항) 최대 3개를 오늘 세트에 포함합니다.
+  // 금요일: 이번 주 월~목에 출제·풀이한 문항 중 틀린 문제·어려움 문제를 하루당 최대 5개씩
+  // 우선 선발하고, 부족분은 같은 단원/장의 어려움 → 중간(보통) → 남은 활성 문제로 채웁니다.
+  // 단원평가(unit_review)·방학 총복습(vacation_review)은 startReviewQuiz가 맡고 이 블록을 타지 않습니다.
+  const todaySeoul = seoulDate();
+  const weekdaySeoul = seoulWeekdayOf(todaySeoul);
+  const weeklyReviewActive = !previewMode && questionLimit === 20;
+  let yesterdayReviewRows = [];
+  let fridayReviewRows = null;
+  if (weeklyReviewActive && weekdaySeoul >= 2 && weekdaySeoul <= 4) {
+    try {
+      yesterdayReviewRows = await collectYesterdayWrongReview({
+        db: (path, options) => supabase(env, path, options),
+        userId: user.id, studentId: student.id, grade, semester, subject,
+        today: todaySeoul, limit: 3,
+      });
+    } catch (error) {
+      console.error("Yesterday wrong review selection failed:", error);
+      yesterdayReviewRows = [];
+    }
+  } else if (weeklyReviewActive && weekdaySeoul === 5) {
+    try {
+      fridayReviewRows = await pickFridayWeeklyReview({
+        db: (path, options) => supabase(env, path, options),
+        userId: user.id, studentId: student.id, grade, semester, subject,
+        selectedUnits, unitIds, groupIdSet, topicName,
+        today: todaySeoul, count: questionLimit, dailyCap: 5,
+        seenQuestionIds,
+      });
+    } catch (error) {
+      console.error("Friday weekly review selection failed:", error);
+      fridayReviewRows = null;
+    }
+  }
+  const yesterdayReviewIds = new Set(yesterdayReviewRows.map((row) => String(row.id)));
+  const reviewRows = fridayReviewRows || yesterdayReviewRows;
+  const pickPool = valid.filter((row) => !yesterdayReviewIds.has(String(row.id)));
+
   // Topic-specific pools can contain fewer than 20 questions while daily generation
   // gradually distributes a unit's question set across its detailed topics.
   const minimumQuestions = previewMode || requestedUnitId != null || topicName ? 1 : 20;
-  if (valid.length < minimumQuestions) {
-    return json({ error: topicName
-      ? `선택한 주제 '${topicName}'의 문제가 아직 준비되지 않았습니다. 해당 주제의 문제 배포 후 이용해 주세요.`
-      : previewMode
-        ? `현재 ${grade}학년 ${subject} 미리보기 문제가 없습니다.`
-        : `현재 ${grade}학년 ${subject}에 배포된 문제가 ${valid.length}개입니다. 20문제 세트가 준비되면 학습할 수 있습니다.` }, 409);
+  if (!fridayReviewRows) {
+    const availableTotal = new Set([...valid.map((row) => String(row.id)), ...reviewRows.map((row) => String(row.id))]).size;
+    if (availableTotal < minimumQuestions) {
+      return json({ error: topicName
+        ? `선택한 주제 '${topicName}'의 문제가 아직 준비되지 않았습니다. 해당 주제의 문제 배포 후 이용해 주세요.`
+        : previewMode
+          ? `현재 ${grade}학년 ${subject} 미리보기 문제가 없습니다.`
+          : `현재 ${grade}학년 ${subject}에 배포된 문제가 ${availableTotal}개입니다. 20문제 세트가 준비되면 학습할 수 있습니다.` }, 409);
+    }
   }
 
-  if (!previewMode) {
+  if (!previewMode && !fridayReviewRows) {
     const typeCounts = {
-      choice: valid.filter((row) => questionTypeKey(row) === "choice").length,
-      ox: valid.filter((row) => questionTypeKey(row) === "ox").length,
-      short: valid.filter((row) => questionTypeKey(row) === "short").length,
+      choice: pickPool.filter((row) => questionTypeKey(row) === "choice").length,
+      ox: pickPool.filter((row) => questionTypeKey(row) === "ox").length,
+      short: pickPool.filter((row) => questionTypeKey(row) === "short").length,
     };
+    const reviewTypeCounts = { choice: 0, ox: 0, short: 0 };
+    for (const row of reviewRows) reviewTypeCounts[questionTypeKey(row)] += 1;
     if (topicName) {
       // 장을 고른 경우에는 같은 단원 전체 활성 풀이 20문제를 채울 수 있으면
       // 유형이 일부 부족해도 남은 활성 문제로 채워 항상 20문제를 맞춥니다(가능한 만큼 7/7/6).
-      if (valid.length < questionLimit) {
+      const availableCount = pickPool.length + reviewRows.length;
+      if (availableCount < questionLimit) {
         return json({
-          error: `선택한 장 '${topicName}'과 단원의 문제가 20문제보다 적어 학습 세트를 만들 수 없습니다. (${valid.length}/20개)`,
+          error: `선택한 장 '${topicName}'과 단원의 문제가 20문제보다 적어 학습 세트를 만들 수 없습니다. (${availableCount}/20개)`,
           question_counts: typeCounts,
         }, 409);
       }
-    } else if (typeCounts.choice < 7 || typeCounts.ox < 7 || typeCounts.short < 6) {
-      return json({
-        error: `선택한 단원의 유형별 문제가 부족합니다. 5지선다형 ${typeCounts.choice}/7개, OX형 ${typeCounts.ox}/7개, 주관식 ${typeCounts.short}/6개입니다. 부족한 문제를 보충한 뒤 이용해 주세요.`,
-        question_counts: typeCounts,
-      }, 409);
+    } else {
+      const need = {
+        choice: Math.max(0, 7 - reviewTypeCounts.choice),
+        ox: Math.max(0, 7 - reviewTypeCounts.ox),
+        short: Math.max(0, 6 - reviewTypeCounts.short),
+      };
+      if (typeCounts.choice < need.choice || typeCounts.ox < need.ox || typeCounts.short < need.short) {
+        return json({
+          error: `선택한 단원의 유형별 문제가 부족합니다. 5지선다형 ${typeCounts.choice}/${7 - reviewTypeCounts.choice}개, OX형 ${typeCounts.ox}/${7 - reviewTypeCounts.ox}개, 주관식 ${typeCounts.short}/${6 - reviewTypeCounts.short}개입니다. 부족한 문제를 보충한 뒤 이용해 주세요.`,
+          question_counts: typeCounts,
+        }, 409);
+      }
     }
   }
 
@@ -1107,8 +1156,9 @@ async function startQuiz(body, user, env) {
   // Prefer never-answered questions. If the remaining fresh pool is smaller than
   // the requested set, fill the rest from previously answered questions without
   // duplicating a question inside this quiz.
-  const pickedRows = [];
-  const pickedIds = new Set();
+  // 화~목이면 어제 틀린 문제 복습을 먼저 넣고, 금요일이면 주간 복습 20문제를 그대로 씁니다.
+  const pickedRows = fridayReviewRows ? [...fridayReviewRows] : [...reviewRows];
+  const pickedIds = new Set(pickedRows.map((row) => String(row.id)));
   const pickFrom = (candidates, count) => {
     const fresh = candidates.filter((row) => !pickedIds.has(String(row.id)) && !seenQuestionIds.has(String(row.id)));
     const used = candidates.filter((row) => !pickedIds.has(String(row.id)) && seenQuestionIds.has(String(row.id)));
@@ -1118,23 +1168,26 @@ async function startQuiz(body, user, env) {
       pickedIds.add(String(row.id));
     });
   };
-  if (questionLimit === 20) {
+  if (!fridayReviewRows && questionLimit === 20) {
     // Daily 20-question set: keep the three formats balanced (7/7/6).
+    // 화~목에는 먼저 넣은 복습 문항의 유형만큼 쿼터가 줄어들어 전체 합은 20문제 그대로입니다.
     for (const [type, quota] of [["choice", 7], ["ox", 7], ["short", 6]]) {
-      // 선택한 장이 있으면 그 장의 문제를 유형별로 먼저 최대한 담습니다.
-      if (topicName) {
-        pickFrom(valid.filter((row) => topicIds.has(String(row.id)) && questionTypeKey(row) === type), quota);
-      }
       const pickedOfType = pickedRows.filter((row) => questionTypeKey(row) === type).length;
-      if (pickedOfType < quota) {
+      const needOfType = Math.max(0, quota - pickedOfType);
+      // 선택한 장이 있으면 그 장의 문제를 유형별로 먼저 최대한 담습니다.
+      if (topicName && needOfType > 0) {
+        pickFrom(pickPool.filter((row) => topicIds.has(String(row.id)) && questionTypeKey(row) === type), needOfType);
+      }
+      const pickedAfterTopic = pickedRows.filter((row) => questionTypeKey(row) === type).length;
+      if (pickedAfterTopic < quota) {
         // 장에서 부족한 유형만 같은 단원의 다른 문제에서 보충합니다(이미 뽑힌 ID 제외).
-        const fillPool = topicName ? valid.filter((row) => !topicIds.has(String(row.id))) : valid;
-        pickFrom(fillPool.filter((row) => questionTypeKey(row) === type), quota - pickedOfType);
+        const fillPool = topicName ? pickPool.filter((row) => !topicIds.has(String(row.id))) : pickPool;
+        pickFrom(fillPool.filter((row) => questionTypeKey(row) === type), quota - pickedAfterTopic);
       }
     }
-    if (topicName && pickedRows.length < questionLimit) {
+    if (pickedRows.length < questionLimit) {
       // 유형별 7/7/6을 채우고도 20문제가 안 되면 남은 활성 문제로 나머지를 채웁니다.
-      pickFrom(valid, questionLimit - pickedRows.length);
+      pickFrom(pickPool, questionLimit - pickedRows.length);
     }
   }
   // Preview mode is one sample question; normal daily sets must meet the exact
@@ -1143,9 +1196,18 @@ async function startQuiz(body, user, env) {
     const candidate = shuffle(valid)[0];
     if (candidate) pickedRows.push(candidate);
   }
-  const orderedPickedRows = shuffle(pickedRows);
+  const orderedPickedRows = fridayReviewRows ? pickedRows : shuffle(pickedRows);
   // 그림·SVG·허용 복수 정답은 고른 문제에만 한 번에 읽어 붙입니다.
   const extrasById = await questionExtrasById(env, orderedPickedRows);
+  // 화~목 어제 오답 복습은 다른 단원 문제일 수 있어, 뽑힌 문제의 단원 이름을 함께 채웁니다.
+  const missingUnitIds = [...new Set(orderedPickedRows
+    .map((row) => Number(row.unit_id))
+    .filter((id) => Number.isFinite(id) && !unitNameById.has(String(id))))];
+  if (missingUnitIds.length) {
+    const extraUnits = await supabase(env,
+      `textbook_units?select=id,unit_name&id=in.(${missingUnitIds.join(",")})`).catch(() => []);
+    for (const unit of extraUnits || []) unitNameById.set(String(unit.id), unit.unit_name);
+  }
   const fallbackUnitName = selectedUnits[0]?.unit_name || unitName || "";
   const picked = orderedPickedRows.map((row) => {
     const isChoice = ["객관식", "multiple_choice"].includes(row.question_type);
@@ -1172,6 +1234,8 @@ async function startQuiz(body, user, env) {
       ...(extra.image_url ? { image_url: String(extra.image_url) } : {}),
       ...(extra.image_alt ? { image_alt: String(extra.image_alt) } : {}),
       ...(svg ? { svg_markup: svg } : {}),
+      ...(yesterdayReviewIds.has(String(row.id)) ? { is_yesterday_review: true } : {}),
+      ...(fridayReviewRows ? { is_friday_review: true } : {}),
       _ctx: { subj: ({ "국어": "kor", "수학": "math", "통합": "mor", "도덕": "mor", "사회": "soc", "과학": "sci" })[subject] || "kor", g: grade, s: semester || selectedUnits.find((unit) => String(unit.id) === String(row.unit_id))?.semester || 1 },
     };
   });
@@ -1193,6 +1257,8 @@ async function startQuiz(body, user, env) {
   return json({
     session_id: session.id,
     questions: picked.map(({ a, e, _unit_id, ...question }) => question),
+    is_friday_review: Boolean(fridayReviewRows),
+    yesterday_review_count: yesterdayReviewIds.size,
   });
 }
 
@@ -3029,7 +3095,7 @@ export default {
       try { return json(await testQuestionStorage(env)); }
       catch (error) { return json({ status: "failed", error: error.message || String(error) }, 500); }
     }
-    if (url.pathname === "/api/health") return json({ status: "ok", service: "study-worker", build: "2026-12-16-save-gate-v1", question_gate: GATE_VERSION });
+    if (url.pathname === "/api/health") return json({ status: "ok", service: "study-worker", build: "2026-12-16-weekly-review-v1", question_gate: GATE_VERSION });
     if (url.pathname === "/api/env-check" && request.method === "GET") {
       return json({
         worker: "study",

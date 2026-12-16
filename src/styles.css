@@ -2255,6 +2255,8 @@ textarea:focus-visible){
   font-size:.72rem;font-weight:700;letter-spacing:-.01em;white-space:nowrap;
 }
 @media (prefers-color-scheme:dark){.app.quiz .qkind{background:var(--soft);color:var(--pri-text)}}
+/* 어제 틀린 문제 복습 표시: 과목 색 배지(과목별 글자색 규칙보다 우선) */
+.app.quiz .tags span.qflag{background:var(--pri);color:var(--pri-ink);font-weight:700}
 
 /* ── 방학 기간 달력 · 다음 학기 안내 ───────────────────────────────────── */
 .vacation-card{
