@@ -563,23 +563,23 @@ async function startReviewQuiz({ user, env, student, grade, semester, subject, u
   if (mode === "unit_review") {
     const windowStart = plan.review.started_at ? encodeURIComponent(plan.review.started_at) : encodeURIComponent(new Date(Date.now() - 8 * 86400000).toISOString());
     const doneRows = await supabase(env,
-      `student_quiz_sessions?select=id&user_id=eq.${user.id}&student_id=eq.${student.id}&kind=eq.unit_review&unit_key=eq.${encodeURIComponent(unitKey)}&current_index=eq.20&created_at=gte.${windowStart}&order=created_at.desc&limit=1`);
+      `student_quiz_sessions?select=id&user_id=eq.${user.id}&student_id=eq.${student.id}&kind=eq.unit_review&semester=eq.${Number(plan.semester) || semester}&unit_key=eq.${encodeURIComponent(unitKey)}&current_index=eq.20&created_at=gte.${windowStart}&order=created_at.desc&limit=1`);
     if (doneRows?.length) {
       await recordQuizCompletion(env, doneRows[0].id, user.id);
       return json({ completed: true, kind, message: `${unitName} 단원평가를 마쳤습니다. 다음 단원으로 넘어갈게요.` });
     }
     const resumeRows = await supabase(env,
-      `student_quiz_sessions?select=id,questions,current_index,correct_count,answers&user_id=eq.${user.id}&student_id=eq.${student.id}&kind=eq.unit_review&unit_key=eq.${encodeURIComponent(unitKey)}&current_index=gte.0&current_index=lt.20&created_at=gte.${windowStart}&expires_at=gt.${nowIso}&order=created_at.desc&limit=3`);
+      `student_quiz_sessions?select=id,questions,current_index,correct_count,answers&user_id=eq.${user.id}&student_id=eq.${student.id}&kind=eq.unit_review&semester=eq.${Number(plan.semester) || semester}&unit_key=eq.${encodeURIComponent(unitKey)}&current_index=gte.0&current_index=lt.20&created_at=gte.${windowStart}&expires_at=gt.${nowIso}&order=created_at.desc&limit=3`);
     if (resumeRows?.length) return json(resumeSessionPayload(resumeRows[0], { kind, unitName, review: plan.review }));
   } else {
     const todayStart = encodeURIComponent(`${seoulDate()}T00:00:00+09:00`);
     const doneRows = await supabase(env,
-      `student_quiz_sessions?select=id&user_id=eq.${user.id}&student_id=eq.${student.id}&kind=eq.vacation_review&subject=eq.${encodeURIComponent(subject)}&current_index=eq.20&created_at=gte.${todayStart}&limit=1`);
+      `student_quiz_sessions?select=id&user_id=eq.${user.id}&student_id=eq.${student.id}&kind=eq.vacation_review&semester=eq.${Number(plan.semester) || semester}&subject=eq.${encodeURIComponent(subject)}&current_index=eq.20&created_at=gte.${todayStart}&limit=1`);
     if (doneRows?.length) {
       return json({ completed: true, kind, message: `오늘의 ${label} 문제는 다 풀었습니다.` });
     }
     const resumeRows = await supabase(env,
-      `student_quiz_sessions?select=id,questions,current_index,correct_count,answers&user_id=eq.${user.id}&student_id=eq.${student.id}&kind=eq.vacation_review&subject=eq.${encodeURIComponent(subject)}&current_index=gte.0&current_index=lt.20&expires_at=gt.${nowIso}&order=created_at.desc&limit=3`);
+      `student_quiz_sessions?select=id,questions,current_index,correct_count,answers&user_id=eq.${user.id}&student_id=eq.${student.id}&kind=eq.vacation_review&semester=eq.${Number(plan.semester) || semester}&subject=eq.${encodeURIComponent(subject)}&current_index=gte.0&current_index=lt.20&expires_at=gt.${nowIso}&order=created_at.desc&limit=3`);
     if (resumeRows?.length) return json(resumeSessionPayload(resumeRows[0], { kind, unitName: label, vacation: plan.vacation }));
   }
 
