@@ -638,7 +638,6 @@ export default function LandGrabPage({ accessToken, studentId, userId }) {
         <>
           <div className="lg-sheet-scrim" onClick={closeSheet} aria-hidden="true" />
           <section className="lg-sheet" role="dialog" aria-modal="true" aria-label={`${lgCoord(quiz.tile.row, quiz.tile.col)} 칸 점령 퀴즈`}>
-            <div className="lg-sheet-handle" />
             <div className="lg-sheet-top">
               <div className="lg-sheet-tags">
                 <span className="lg-sheet-eyebrow">

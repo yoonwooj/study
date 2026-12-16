@@ -171,10 +171,9 @@
 .lg-sheet-scrim{position:fixed;inset:0;z-index:50;background:rgba(15,23,42,.48)}
 .lg-sheet{
   position:fixed;left:0;right:0;bottom:0;z-index:51;max-width:480px;margin:0 auto;max-height:90dvh;overflow-y:auto;overscroll-behavior:contain;
-  background:#FFFFFF;border-radius:26px 26px 0 0;padding:8px 20px calc(18px + env(safe-area-inset-bottom,0px));
+  background:#FFFFFF;border-radius:26px 26px 0 0;padding:16px 20px calc(18px + env(safe-area-inset-bottom,0px));
   display:flex;flex-direction:column;gap:12px;box-shadow:0 -12px 40px rgba(15,23,42,.22);
 }
-.lg-sheet-handle{width:38px;height:4px;border-radius:999px;background:#DDE1E7;margin:2px auto 0;flex:0 0 auto}
 .lg-sheet-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .lg-sheet-tags{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap}
 .lg-sheet-eyebrow{display:inline-flex;align-items:center;gap:3px;font-size:13.5px;font-weight:800;letter-spacing:-.025em;color:#B45309;white-space:nowrap}
