@@ -11,6 +11,15 @@ Supabase DB는 GitHub Actions가 매일 03:30(KST)에 자동으로 백업한다(
 
 실서버 분리 절차와 복원 방법은 [docs/production-setup-guide.md](docs/production-setup-guide.md) 참고.
 
+## 문제 저장 전 자동 검수 게이트
+
+AI가 만든 문제는 DB(`questions`)에 들어가기 전에 `worker/question-gate.js`를 반드시 통과합니다
+(일일 생성·대량 생성 저장 경로 모두). 규칙·사유 코드·검수 CLI 사용법은 [docs/question-gate.md](docs/question-gate.md) 참고.
+
+    node scripts/question-gate-test.mjs                        # 게이트 회귀 테스트
+    node scripts/validate-questions.mjs --db --limit=100        # 저장된 문제 검수(읽기 전용)
+    node scripts/validate-questions.mjs --db --unit=176 --ai    # AI 2차 교차 검수까지(크레딧 사용)
+
 # 초등 국어·도덕 문제 풀이 (React + Vite)
 
     npm install

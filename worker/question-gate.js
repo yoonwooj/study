@@ -1,0 +1,329 @@
+// ── DB 저장 전 자동 검수 게이트 ─────────────────────────────────────────
+// 목적: AI가 만든 문제를 Supabase `questions` 테이블에 넣기 *직전에* 코드로 한 번 더 걸러
+//       정답 없음·중복 정답·빈칸 불일치·시각자료 누락 같은 결함이 DB에 쌓이지 않게 합니다.
+//       (예전에는 다 넣고 나중에 버려서 크레딧과 시간이 같이 날아갔습니다.)
+//
+// 이 파일을 함께 쓰는 곳:
+//   · worker/index.js              … 일일 생성(generateDaily) 저장 경로
+//   · scripts/bulk-generate-questions.mjs … 대량 생성 저장 경로
+//   · scripts/validate-questions.mjs      … 저장된 문제 사후 검수 CLI
+//   · scripts/question-gate-test.mjs      … 회귀 테스트
+// 외부 의존성도, 네트워크 호출도 없습니다(비용 0원·같은 입력이면 항상 같은 판정).
+// AI 기반 2차 교차 검수(모호한 정답·팩트 오류)는 여기가 아니라 scripts/lib/question-ai-check.mjs 입니다.
+import {
+  blankLengthOf,
+  isClearShortAnswer,
+  normalizeShortBlank,
+  sanitizeSvgMarkup,
+} from "./question-rules.js";
+
+export const GATE_VERSION = "2026-12-16-gate-v1";
+export const CHOICE_OPTION_COUNT = 5;
+
+// ── 정규화 도우미 ────────────────────────────────────────────────────
+// 보기·정답 비교용: 공백과 문장부호만 다른 보기는 같은 보기로 봅니다.
+const COMPACT_STRIP = /[\s.,!?·・、"'’‘`(){}\[\]<>~\-–—:;]/g;
+const compact = (value) => String(value ?? "").replace(COMPACT_STRIP, "").toLowerCase();
+const squeeze = (value) => String(value ?? "").replace(/[\s\u00a0]+/g, " ").trim();
+
+const BLANK_RUN = /_+/g;
+const blankRuns = (text) => [...String(text ?? "").matchAll(BLANK_RUN)].map((m) => m[0]);
+const hasBoxChars = (text) => /[┌┐└┘├┤┬┴┼─│━┃┏┓┗┛┣┫┳┻╋╔╗╚╝╠╣╦╩╬]/.test(text);
+
+// 발문이 시각자료를 가리키는지. '그림자'·'대표'·'투표'처럼 같은 글자가 들어간 낱말은 걸러냅니다.
+// '자료'는 [자료] 블록처럼 글로 주는 자료에도 쓰이므로 시각자료 판정에서 뺐습니다.
+const VISUAL_REFERENCE = [
+  /그림(?!자)/,
+  /사진/,
+  /그래프/,
+  /도표/,
+  /삽화/,
+  /도해/,
+  /도형/,
+  /시각\s*자료/,
+  /(?:^|[^가-힣])지도\s*(?:를|을|의|에서|에는|에|와|과|가|는|로)/,
+  /(?:^|[^가-힣])표\s*(?:를|을|의|에서|와|과|에|는|은|이|가|로|처럼)/,
+];
+
+// 시각자료 참조는 '지시문'에서만 봅니다. [자료]·[안내문]·[책 차례] 같은 인용 블록 안에
+// '사진'·'지도'가 나오는 것은 그림을 가리키는 것이 아닙니다.
+// (단, '[그림]'처럼 시각자료를 가리키는 괄호는 지시문의 일부로 봅니다.)
+function instructionOf(question) {
+  const text = String(question ?? "");
+  const label = /\s*\[([^\]]{0,15})\]/g;
+  let match;
+  while ((match = label.exec(text)) !== null) {
+    if (/그림|사진|표|그래프|지도|도형/.test(match[1])) continue;
+    return text.slice(0, match.index);
+  }
+  return text;
+}
+
+// 그림 내용을 괄호로 대신 적은 문구: "(동그라미 6개 그림)" — 그림이 없으면 문제가 성립하지 않고,
+// 그림이 있어도 정답을 글로 까발립니다.
+const SPOILER_VISUAL_PAREN = /[(（][^)）]{0,30}\d[^)）]{0,20}(?:그림|사진|삽화|도해)[^)）]{0,10}[)）]/;
+
+// 깨진 템플릿 문구: 모델이 문장 틀을 그대로 남기거나 '다음'을 빈칸으로 날린 경우.
+const BROKEN_TEMPLATES = [
+  { test: /이\s*문장은\s*_+\s*(?:이다|입니다)/, reason: "깨진 템플릿 문구('이 문장은 ___ 이다')" },
+  { test: /다음\s*_+\s*에\s*들어갈/, reason: "'다음'이 빈칸으로 깨진 문구('다음 ___에 들어갈')" },
+  { test: /_+\s*(?:중에서|중)\s*(?:알맞은|옳은|바른|고르)/, reason: "빈칸이 '다음 중'을 대신한 깨진 문구" },
+  { test: /^(?:[_\s.,!?]*)$/, reason: "발문이 빈칸·기호만 있음" },
+];
+
+// SVG 결함 검사용
+const SVG_RED_COLOR = /(?:fill|stroke|color)\s*[:=]\s*["']?\s*(?:red|#f00|#ff0000|#ef4444|#dc2626|#e11d48|#b91c1c)\b/i;
+const SVG_TEXT_BLOCK = /<text\b[^>]*>([\s\S]*?)<\/text>/gi;
+const stripTags = (markup) => String(markup ?? "").replace(/<[^>]*>/g, "");
+
+/**
+ * 문제 한 건을 저장 가능 여부로 판정합니다.
+ *
+ * 입력은 DB 행 모양(`question`, `question_type`, `options`, `answer`, `explanation`,
+ * `svg_markup`, `image_url`, `image_alt`)과 생성 결과 모양(`visual`) 둘 다 받습니다.
+ *
+ * @returns {{ok: true, row: object, fixes: string[]} | {ok: false, codes: string[], reasons: string[], fixes: string[]}}
+ */
+export function gateQuestion(input, options = {}) {
+  const { allowPendingImages = true } = options;
+  const row = normalizeInput(input);
+  const rejects = [];
+  const fixes = [];
+  const reject = (code, reason) => rejects.push({ code, reason });
+  const done = () =>
+    rejects.length
+      ? {
+          ok: false,
+          codes: [...new Set(rejects.map((item) => item.code))],
+          reasons: rejects.map((item) => item.reason),
+          fixes,
+        }
+      : { ok: true, row, fixes };
+
+  // ── 1. 뼈대 ──
+  const question = squeeze(row.question);
+  if (!question) { reject("PROMPT_MISSING", "발문 없음"); return done(); }
+  if (question !== row.question) { row.question = question; fixes.push("발문 공백 정리"); }
+  if (!["객관식", "OX", "주관식"].includes(row.question_type)) {
+    reject("TYPE_INVALID", `유형 값 오류(${row.question_type ?? "없음"})`);
+    return done();
+  }
+  const answer = squeeze(row.answer);
+  if (!answer) { reject("ANSWER_MISSING", "정답 없음"); return done(); }
+  if (answer !== row.answer) { row.answer = answer; fixes.push("정답 공백 정리"); }
+  if (!squeeze(row.explanation)) reject("EXPLANATION_MISSING", "해설 없음");
+
+  // ── 2. 공통 금지 패턴 ──
+  if (/\|/.test(question) || /<table\b/i.test(question)) {
+    reject("INLINE_TABLE", "발문에 본문 텍스트 표(|, <table>)가 들어감");
+  }
+  if (hasBoxChars(question)) reject("BOX_DRAWING_TABLE", "발문에 박스문자 표가 들어감");
+  if (SPOILER_VISUAL_PAREN.test(question)) {
+    reject("SPOILER_VISUAL_PAREN", "그림 내용을 괄호로 대신 적은 문구(예: '(동그라미 6개 그림)')");
+  }
+  for (const template of BROKEN_TEMPLATES) {
+    if (template.test.test(question)) { reject("BROKEN_TEMPLATE", template.reason); break; }
+  }
+
+  // ── 3. 유형별 규칙 ──
+  if (row.question_type === "객관식") gateChoice(row, { reject, fixes });
+  if (row.question_type === "OX") gateOx(row, { reject });
+  if (row.question_type === "주관식") gateShort(row, { reject, fixes });
+
+  // ── 4. 시각자료 ──
+  gateVisual(row, { reject, fixes, allowPendingImages });
+
+  if (rejects.length) return done();
+  row.question = String(row.question).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "");
+  return done();
+}
+
+/**
+ * 여러 문제를 한꺼번에 판정합니다. 저장은 `accepted`만 하십시오.
+ * @returns {{accepted: object[], rejected: {index:number, question:string, codes:string[], reasons:string[]}[], fixedCount:number}}
+ */
+export function gateQuestions(inputs, options = {}) {
+  const accepted = [];
+  const rejected = [];
+  let fixedCount = 0;
+  const list = Array.isArray(inputs) ? inputs : [];
+  list.forEach((input, index) => {
+    const result = gateQuestion(input, options);
+    if (!result.ok) {
+      rejected.push({
+        index,
+        question: String(input?.question ?? "").slice(0, 60),
+        codes: result.codes,
+        reasons: result.reasons,
+      });
+      return;
+    }
+    if (result.fixes.length) fixedCount += 1;
+    accepted.push(result.row);
+  });
+  return { accepted, rejected, fixedCount };
+}
+
+// 거절 사유를 로그·generation_runs.error_message에 남기기 좋은 한 줄로 만듭니다.
+export function summarizeRejections(rejected, limit = 5) {
+  return (rejected || [])
+    .slice(0, limit)
+    .map((item) => `${item.codes.join("/")}: ${item.question} — ${item.reasons[0]}`)
+    .join(" | ");
+}
+
+// ── 내부: 유형별 게이트 ──────────────────────────────────────────────
+function gateChoice(row, { reject, fixes }) {
+  const options = Array.isArray(row.options) ? row.options.map((option) => squeeze(option)) : [];
+  if (options.length !== CHOICE_OPTION_COUNT) {
+    reject("CHOICE_OPTION_COUNT", `객관식 보기 ${options.length}개(5개여야 함)`);
+    return;
+  }
+  if (options.some((option) => !option)) { reject("CHOICE_OPTION_EMPTY", "객관식 빈 보기"); return; }
+  if (new Set(options.map(compact)).size !== options.length) {
+    reject("CHOICE_OPTION_DUPLICATE", "객관식 보기 중복(공백·문장부호 기준)");
+    return;
+  }
+  // 정답이 보기에 정확히 하나. 띄어쓰기·기호만 다른 보기는 그 보기 글자로 맞춰 줍니다.
+  const sameShape = options.filter((option) => compact(option) === compact(row.answer));
+  if (sameShape.length === 0) { reject("CHOICE_ANSWER_NOT_FOUND", "객관식 정답이 보기에 없음"); return; }
+  if (sameShape.length > 1) { reject("CHOICE_ANSWER_AMBIGUOUS", "같은 정답 보기가 2개 이상"); return; }
+  if (row.answer !== sameShape[0]) row.answer = sameShape[0];
+  row.options = options;
+
+  // 발문 끝에 남은 무의미한 밑줄("...고르시오 ____")은 지웁니다.
+  const trimmed = String(row.question)
+    .replace(/\s*_+\s*([.?!。？！]?)\s*$/, "$1")
+    .replace(/([?？])\s*[.。]\s*$/, "$1");
+  if (trimmed !== row.question) { row.question = trimmed.trim(); fixes.push("발문 끝 밑줄 제거"); }
+  // 발문 안의 빈칸은 '밑줄 친 ___에 들어갈 말'처럼 본문 인용에 쓰일 수 있으므로 막지 않습니다.
+  // 막는 것은 문장 끝에 남은 무의미한 밑줄(_+$)뿐입니다.
+}
+
+function gateOx(row, { reject }) {
+  const options = Array.isArray(row.options) ? row.options.map((option) => squeeze(option)) : [];
+  const normalizedOptions = options.map((option) => {
+    if (option === "O") return "O";
+    if (option === "X") return "X";
+    return option;
+  });
+  if (normalizedOptions.length !== 2 || normalizedOptions[0] !== "O" || normalizedOptions[1] !== "X") {
+    reject("OX_OPTIONS", `OX 보기가 ['O','X']가 아님(${JSON.stringify(options)})`);
+    return;
+  }
+  row.options = ["O", "X"];
+  const raw = row.answer;
+  const answer = /^(?:O|○|o|Ｏ)$/.test(raw) ? "O" : "X";
+  if (!/^(?:O|○|o|Ｏ|X|×|x|Ｘ)$/.test(raw)) { reject("OX_ANSWER", `OX 정답 값 오류(${raw})`); return; }
+  row.answer = answer;
+  if (/_+/.test(row.question)) reject("OX_BLANK", "OX 발문에 빈칸(_)이 들어감");
+  if (/다음\s*중/.test(row.question)) reject("OX_CHOICE_PHRASE", "OX 발문에 '다음 중' 객관식 문구");
+}
+
+function gateShort(row, { reject, fixes }) {
+  if (Array.isArray(row.options) && row.options.length) {
+    fixes.push("주관식 보기 제거");
+    row.options = [];
+  }
+  const answer = row.answer;
+  if (/[()（）\[\]{}]/.test(answer)) { reject("SHORT_ANSWER_PAREN", `정답에 괄호 설명(${answer})`); return; }
+  if (/또는|혹은|\/|,/.test(answer) && !/^\d+\/\d+$/.test(answer)) {
+    reject("SHORT_ANSWER_ALTERNATIVES", `정답에 복수 후보(${answer})`);
+    return;
+  }
+  if (!isClearShortAnswer(answer)) { reject("SHORT_ANSWER_WEAK", `단일 확실 정답이 아님(${answer})`); return; }
+  const target = blankLengthOf(answer);
+  const runs = blankRuns(row.question);
+  if (!runs.length) return; // 밑줄 없는 주관식은 학생 화면이 입력칸을 따로 그립니다.
+  const corrected = normalizeShortBlank(row.question, answer);
+  if (corrected !== row.question) {
+    row.question = corrected;
+    fixes.push(`빈칸 밑줄을 정답 ${target}자에 맞춤`);
+  }
+  const after = blankRuns(row.question);
+  if (!after.length) return;
+  const shared = /공통/.test(row.question);
+  if (after.length === 1 || shared) {
+    if (after.some((run) => run.length !== target)) {
+      reject("SHORT_BLANK_MISMATCH", `빈칸 밑줄(${after.map((r) => r.length).join(",")})과 정답 글자 수(${target}) 불일치`);
+    }
+  }
+}
+
+function gateVisual(row, { reject, fixes, allowPendingImages }) {
+  const svg = String(row.svg_markup ?? "").trim();
+  const imageUrl = String(row.image_url ?? "").trim();
+  const imageAlt = String(row.image_alt ?? "").trim();
+  const question = String(row.question ?? "");
+  const needsVisual = VISUAL_REFERENCE.some((pattern) => pattern.test(instructionOf(question)));
+  const hasVisual = Boolean(svg) || Boolean(imageUrl) || (allowPendingImages && !svg && Boolean(imageAlt) && !imageUrl);
+
+  if (needsVisual && !hasVisual) {
+    reject("VISUAL_REQUIRED_MISSING", "발문이 그림·사진·표·그래프를 가리키는데 시각자료(image_url/svg_markup)가 없음");
+    return;
+  }
+  if (!svg) {
+    if (imageUrl) row.image_url = imageUrl;
+    if (imageAlt) row.image_alt = imageAlt;
+    row.svg_markup = null;
+    return;
+  }
+
+  // ① 문법·구조: 허용 태그만 남겼을 때 살아남는지, viewBox가 있는지, 태그가 닫히는지.
+  const cleaned = sanitizeSvgMarkup(svg);
+  if (!cleaned) { reject("SVG_INVALID", "SVG 문법 오류(허용 태그·속성만으로 정리되지 않음)"); return; }
+  if (!/viewBox\s*=\s*["'][^"']+["']/i.test(cleaned)) { reject("SVG_NO_VIEWBOX", "SVG에 viewBox 없음"); return; }
+  if (!svgTagsBalanced(cleaned)) { reject("SVG_UNBALANCED", "SVG 태그가 닫히지 않음"); return; }
+  if (cleaned !== svg) { row.svg_markup = cleaned; fixes.push("SVG 안전 정리"); }
+
+  const texts = [...cleaned.matchAll(SVG_TEXT_BLOCK)].map((match) => squeeze(stripTags(match[1])));
+  const answer = squeeze(row.answer);
+
+  // ② 정답 스포일러: 빨간 글씨로 정답을 적어 둔 경우(모든 유형), 주관식은 정답 글자 자체가 보이는 경우.
+  const redSpoiler = SVG_RED_COLOR.test(cleaned) && answer && texts.some((text) => text && compact(text) === compact(answer));
+  if (redSpoiler) { reject("SVG_ANSWER_SPOILER", "SVG에 정답을 표시한 빨간 텍스트"); return; }
+  if (row.question_type === "주관식" && answer) {
+    const leaks = texts.some((text) => compact(text) === compact(answer));
+    if (leaks) { reject("SVG_ANSWER_SPOILER", `SVG 안에 주관식 정답(${answer})이 그대로 보임`); return; }
+  }
+
+  // ③ 빈칸 불일치: SVG 안의 밑줄이 하나뿐이면 주관식 정답 글자 수와 같아야 합니다.
+  const svgBlanks = texts.flatMap((text) => [...text.matchAll(BLANK_RUN)].map((match) => match[0].length));
+  if (row.question_type === "주관식" && svgBlanks.length === 1) {
+    const target = blankLengthOf(answer);
+    if (target > 0 && svgBlanks[0] !== target) {
+      reject("SVG_BLANK_MISMATCH", `SVG 빈칸 밑줄(${svgBlanks[0]})과 정답 글자 수(${target}) 불일치`);
+      return;
+    }
+  }
+}
+
+function svgTagsBalanced(markup) {
+  const stack = [];
+  const tagPattern = /<(\/?)([a-zA-Z][\w:-]*)((?:"[^"]*"|'[^']*'|[^>"'])*?)(\/?)>/g;
+  let found;
+  while ((found = tagPattern.exec(markup)) !== null) {
+    const [, closing, name, , selfClosing] = found;
+    if (selfClosing) continue;
+    if (closing) {
+      if (stack.pop() !== name) return false;
+      continue;
+    }
+    stack.push(name);
+  }
+  return stack.length === 0;
+}
+
+// 생성 결과(visual) 모양과 DB 행 모양을 하나로 맞춥니다.
+function normalizeInput(input) {
+  const row = { ...(input || {}) };
+  if (!Array.isArray(row.options)) row.options = row.options == null ? [] : row.options;
+  const visual = row.visual && typeof row.visual === "object" ? row.visual : null;
+  delete row.visual;
+  if (visual) {
+    if (visual.kind === "svg" && !row.svg_markup) row.svg_markup = visual.svg ?? null;
+    if (visual.kind === "image" && !row.image_url) row.image_url = visual.image_url ?? null;
+    if (visual.image_alt && !row.image_alt) row.image_alt = visual.image_alt;
+  }
+  return row;
+}

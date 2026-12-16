@@ -45,6 +45,8 @@ import {
   unitGroupKey,
   validateQuestionSet,
 } from '../worker/question-rules.js'
+// 저장 직전 자동 검수 게이트(워커와 같은 규칙·같은 파일).
+import { gateQuestion, summarizeRejections } from '../worker/question-gate.js'
 
 const SUPABASE_URL = process.env.SUPABASE_URL || 'https://bcrpgtvrvlqfadiqryif.supabase.co'
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || ''
@@ -448,14 +450,34 @@ async function runGenerate(jobs) {
           set_no: job.setNo,
           generation_run_id: runId,
         }))
+        // 저장 전 자동 검수 게이트: 통과한 문제만 INSERT합니다(버리는 문제 0건 목표).
+        const keptRows = []
+        const keptQuestions = []
+        const gateRejects = []
+        rows.forEach((row, index) => {
+          const gated = gateQuestion(row)
+          if (gated.ok) {
+            keptRows.push(gated.row)
+            keptQuestions.push(questions[index])
+            return
+          }
+          gateRejects.push({ question: row.question, codes: gated.codes, reasons: gated.reasons })
+        })
+        if (gateRejects.length) {
+          console.warn(`  · 검수 게이트 ${gateRejects.length}건 차단: ${summarizeRejections(gateRejects, 2)}`)
+          await appendFile(logPath, gateRejects.map((item) => JSON.stringify({
+            at: new Date().toISOString(), type: 'gate_reject', unit_id: job.unit.id, set_no: job.setNo, ...item,
+          })).join('\n') + '\n', 'utf8')
+        }
+        if (!keptRows.length) throw new Error(`검수 게이트가 전부 차단했습니다: ${summarizeRejections(gateRejects, 3)}`)
         const inserted = await withRetry('문제 저장', () => rest('questions?select=id', {
           method: 'POST',
           prefer: 'return=representation',
-          body: rows,
+          body: keptRows,
         }))
         // 사진이 필요한 문제는 나중에 --images 로 만들 수 있도록 작업 목록을 남깁니다.
         const imageLines = (inserted || []).map((row, index) => {
-          const q = questions[index]
+          const q = keptQuestions[index]
           if (q?.visual?.kind !== 'image') return null
           return JSON.stringify({
             question_id: row.id,
@@ -470,10 +492,10 @@ async function runGenerate(jobs) {
           })
         }).filter(Boolean)
         if (imageLines.length) await appendFile(imageJobsPath, imageLines.join('\n') + '\n', 'utf8')
-        generated += rows.length
-        await appendFile(logPath, JSON.stringify({ at: new Date().toISOString(), unit_id: job.unit.id, set_no: job.setNo, count: rows.length, model }) + '\n', 'utf8')
-        await bumpBulkRun({ requested: 20, generated: rows.length })
-        console.log(`✓ ${label} → ${rows.length}문제 저장 (${model}, 누적 ${generated})`)
+        generated += keptRows.length
+        await appendFile(logPath, JSON.stringify({ at: new Date().toISOString(), unit_id: job.unit.id, set_no: job.setNo, count: keptRows.length, gate_rejected: gateRejects.length, model }) + '\n', 'utf8')
+        await bumpBulkRun({ requested: 20, generated: keptRows.length })
+        console.log(`✓ ${label} → ${keptRows.length}문제 저장${gateRejects.length ? ` (게이트 차단 ${gateRejects.length})` : ''} (${model}, 누적 ${generated})`)
         done += 1
       } catch (error) {
         failures.push({ job: label, error: error.message || String(error) })

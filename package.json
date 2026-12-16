@@ -11,7 +11,9 @@
     "backup:decrypt": "node scripts/decrypt-backup.mjs",
     "questions:plan": "node scripts/bulk-generate-questions.mjs --plan",
     "questions:generate": "node scripts/bulk-generate-questions.mjs --generate --sets=5",
-    "questions:images": "node scripts/bulk-generate-questions.mjs --images --limit=300"
+    "questions:images": "node scripts/bulk-generate-questions.mjs --images --limit=300",
+    "questions:gate": "node scripts/validate-questions.mjs",
+    "questions:gate-test": "node scripts/question-gate-test.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",

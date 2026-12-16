@@ -12,6 +12,7 @@ import {
   unitGroupKey,
   validateQuestionSet,
 } from "./question-rules.js";
+import { gateQuestions, summarizeRejections } from "./question-gate.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 const CORS_HEADERS = {
@@ -1394,6 +1395,27 @@ topic_name은 세부 주제 목록 중 하나와 정확히 일치시킨다.
   };
 }
 
+// ── 저장 전 자동 검수 게이트 ─────────────────────────────────────────────
+// `questions` 테이블에 INSERT하기 직전에 worker/question-gate.js 로 한 번 더 검사합니다.
+// 통과한 문항만 저장하고, 걸린 문항은 사유 코드와 함께 로그·generation_runs에 남깁니다.
+// 대량 생성 스크립트(scripts/bulk-generate-questions.mjs)도 같은 게이트를 씁니다.
+// 이미 DB에 있는 문제는 이 경로로 건드리지 않습니다(신규 INSERT만 검사).
+async function insertQuestions(env, rows, { label = "문제 저장" } = {}) {
+  const gated = gateQuestions(rows);
+  if (gated.rejected.length) {
+    console.warn(`[검수 게이트] ${label}: ${gated.rejected.length}/${rows.length}건 차단`, summarizeRejections(gated.rejected));
+  }
+  if (!gated.accepted.length) {
+    return { inserted: 0, fixed: gated.fixedCount, rejected: gated.rejected };
+  }
+  await supabase(env, "questions", {
+    method: "POST",
+    headers: { prefer: "return=minimal" },
+    body: JSON.stringify(gated.accepted),
+  });
+  return { inserted: gated.accepted.length, fixed: gated.fixedCount, rejected: gated.rejected };
+}
+
 async function generateDaily(env) {
   envCheck(env);
   if (!env.OPENAI_API_KEY) throw new Error("OPENAI_API_KEY Secret이 없습니다.");
@@ -1468,10 +1490,14 @@ async function generateDaily(env) {
           svg_markup: q.visual?.kind === "svg" ? q.visual.svg : null,
           image_alt: q.visual?.kind === "svg" ? (q.visual.image_alt || null) : null,
         }));
-        await supabase(env, "questions", {
-          method: "POST", headers: { prefer: "return=minimal" }, body: JSON.stringify(rows),
-        });
-        return { count: rows.length };
+        const saved = await insertQuestions(env, rows, { label: `${unit.grade}학년 ${unit.subject} ${unit.unit_name}` });
+        if (saved.rejected.length) {
+          return {
+            count: saved.inserted,
+            error: `${unit.grade}학년 ${unit.subject} ${unit.unit_name}: 검수 게이트 ${saved.rejected.length}건 차단 — ${summarizeRejections(saved.rejected, 3)}`,
+          };
+        }
+        return { count: saved.inserted };
       } catch (error) {
         return { count: 0, error: `${unit.grade}학년 ${unit.subject} ${unit.unit_name}: ${error.message || String(error)}` };
       }
@@ -1495,6 +1521,8 @@ async function generateDaily(env) {
 }
 
 async function testQuestionStorage(env) {
+  // 저장 연결 점검용 임시 행을 만들었다 바로 지우는 경로입니다(학생에게 노출되지 않음).
+  // 새 문제를 적재하는 생성 경로가 아니므로 저장 전 검수 게이트를 적용하지 않습니다.
   envCheck(env);
   const sourceRows = await supabase(env,
     "questions?select=unit_id,question,question_type,options,answer,explanation,difficulty&options=not.is.null&limit=20");
@@ -2822,7 +2850,7 @@ export default {
       try { return json(await testQuestionStorage(env)); }
       catch (error) { return json({ status: "failed", error: error.message || String(error) }, 500); }
     }
-    if (url.pathname === "/api/health") return json({ status: "ok", service: "study-worker", build: "2026-12-16-review-spread-v1" });
+    if (url.pathname === "/api/health") return json({ status: "ok", service: "study-worker", build: "2026-12-16-save-gate-v1" });
     if (url.pathname === "/api/env-check" && request.method === "GET") {
       return json({
         worker: "study",

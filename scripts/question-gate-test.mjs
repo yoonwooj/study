@@ -1,0 +1,137 @@
+#!/usr/bin/env node
+// DB 저장 전 자동 검수 게이트(worker/question-gate.js) 회귀 테스트.
+// 실행: node scripts/question-gate-test.mjs
+//   ① 정상 문항은 통과하고(자동 보정 포함) ② 대표 불량 사례는 사유 코드와 함께 막히는지 확인합니다.
+import { gateQuestion, gateQuestions, GATE_VERSION } from "../worker/question-gate.js";
+
+let passed = 0;
+let failed = 0;
+
+const ok = (name, condition, detail = "") => {
+  if (condition) {
+    passed += 1;
+    console.log(`ok   ${name}`);
+    return;
+  }
+  failed += 1;
+  console.log(`FAIL ${name}${detail ? `\n     ${detail}` : ""}`);
+};
+
+const expectPass = (name, input, check = () => true) => {
+  const result = gateQuestion(input);
+  if (!result.ok) {
+    ok(name, false, `통과해야 하는데 막힘: ${result.codes.join("/")} — ${result.reasons.join(" / ")}`);
+    return result;
+  }
+  const detail = check(result);
+  ok(name, detail === true, typeof detail === "string" ? detail : "");
+  return result;
+};
+
+const expectBlock = (name, input, expectedCode) => {
+  const result = gateQuestion(input);
+  if (result.ok) {
+    ok(name, false, `막아야 하는데 통과함(정리본: ${JSON.stringify(result.row.question)})`);
+    return result;
+  }
+  const hit = result.codes.includes(expectedCode);
+  ok(name, hit, `기대 코드 ${expectedCode}, 실제 ${result.codes.join("/")} — ${result.reasons.join(" / ")}`);
+  return result;
+};
+
+// ── 공통 픽스처 ─────────────────────────────────────────────────────
+const EXPLANATION = "교과서 개념을 확인하는 해설입니다.";
+const choice = (overrides = {}) => ({
+  question: "물이 수증기로 변할 때 일어나는 변화로 알맞은 것은?",
+  question_type: "객관식",
+  options: ["부피가 줄어든다", "부피가 늘어난다", "색이 변한다", "무게가 없어진다", "온도가 내려간다"],
+  answer: "부피가 늘어난다",
+  explanation: EXPLANATION,
+  difficulty: "보통",
+  ...overrides,
+});
+const ox = (overrides = {}) => ({
+  question: "물이 얼면 부피가 늘어난다.",
+  question_type: "OX",
+  options: ["O", "X"],
+  answer: "O",
+  explanation: EXPLANATION,
+  difficulty: "보통",
+  ...overrides,
+});
+const short = (overrides = {}) => ({
+  question: "식물이 햇빛을 이용해 양분을 만드는 과정을 ____이라고 한다.",
+  question_type: "주관식",
+  options: [],
+  answer: "광합성",
+  explanation: EXPLANATION,
+  difficulty: "보통",
+  ...overrides,
+});
+const SVG = '<svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg"><rect x="10" y="10" width="120" height="60" fill="#E5E7EB"/><text x="20" y="45" font-size="14" fill="#1F2937">3개</text></svg>';
+
+console.log(`# 저장 전 자동 검수 게이트 회귀 테스트 (${GATE_VERSION})\n`);
+
+// ══ ① 정상 문항 통과 ══════════════════════════════════════════════
+console.log("## 정상 문항(통과해야 함)");
+expectPass("객관식 5보기·정답 일치", choice());
+expectPass("보기 순서가 달라도 정답 하나면 통과", choice({ options: ["색이 변한다", "부피가 늘어난다", "부피가 줄어든다", "무게가 없어진다", "온도가 내려간다"] }));
+expectPass("정답 표기 공백 차이는 보기 글자로 보정", choice({ answer: "부피가  늘어난다" }), (result) => (result.row.answer === "부피가 늘어난다" ? true : `정답 보정 실패: ${result.row.answer}`));
+expectPass("객관식 발문 끝 밑줄은 제거 후 통과", choice({ question: "물이 수증기로 변할 때 일어나는 변화로 알맞은 것은? ____" }), (result) => (/_+\s*$/.test(result.row.question) ? `끝 밑줄 남음: ${result.row.question}` : true));
+expectPass("OX 정답 O/X", ox());
+expectPass("OX 정답 ○ 표기는 O로 보정", ox({ answer: "○" }), (result) => (result.row.answer === "O" ? true : `OX 보정 실패: ${result.row.answer}`));
+expectPass("주관식 단답형", short());
+const corrected = expectPass("주관식 밑줄 길이는 정답 글자 수로 자동 보정", short({ question: "식물이 햇빛을 이용해 양분을 만드는 과정을 ______이라고 한다." }), (result) =>
+  result.row.question.includes("___") && !result.row.question.includes("____") ? true : `밑줄 보정 실패: ${result.row.question}`);
+expectPass("주관식 밑줄 없는 문항도 통과", short({ question: "식물이 햇빛을 이용해 양분을 만드는 과정을 무엇이라고 하는가?" }));
+expectPass("그림을 가리키는 발문 + 정상 SVG", choice({ question: "그림에서 물이 수증기로 변하는 과정을 고르시오.", svg_markup: SVG }), (result) => (result.row.svg_markup ? true : "SVG 유지 실패"));
+expectPass("시각자료가 필요 없는 문항", choice({ question: "다음 설명이 맞는지 판단하시오." }));
+expectPass("사진 문제(그림 생성 예정: image_alt만 있음)", choice({ question: "사진 속 동물의 특징으로 알맞은 것은?", image_alt: "참나무 아래 다람쥐" }));
+expectPass("표를 가리키는 발문 + SVG 표", choice({ question: "표에서 가장 큰 값을 고르시오.", svg_markup: SVG }));
+expectPass("[자료] 블록 안에 '사진'이 있어도 시각자료를 요구하지 않음",
+  choice({ question: "다음 자료를 보고, 조선 후기의 변화로 알맞은 것을 고르시오.\n\n[자료]\n- 오래된 사진이 남아 있다.\n- 시장에 쌀이 나온다." }));
+expectPass("객관식 발문 끝 밑줄('? ____.')도 제거", choice({ question: "기준으로 활용할 수 없는 것은? ____." }), (result) =>
+  !/_/.test(result.row.question) && !/\?\.$/.test(result.row.question) ? true : `정리 실패: ${result.row.question}`);
+ok("자동 보정 문항은 fixedCount로 집계", gateQuestions([short({ question: "과정을 ______이라고 한다." })]).fixedCount === 1);
+ok("정상 묶음은 전부 통과", gateQuestions([choice(), ox(), short()]).rejected.length === 0);
+
+// ══ ② 대표 불량 사례 차단 ═════════════════════════════════════════
+console.log("\n## 불량 사례(막아야 함)");
+expectBlock("① 객관식 보기가 4개", choice({ options: ["부피가 줄어든다", "부피가 늘어난다", "색이 변한다", "무게가 없어진다"] }), "CHOICE_OPTION_COUNT");
+expectBlock("② 객관식 보기 중복(공백·문장부호만 다름)", choice({ options: ["부피가 늘어난다", "부피가늘어난다.", "색이 변한다", "무게가 없어진다", "온도가 내려간다"] }), "CHOICE_OPTION_DUPLICATE");
+expectBlock("③ 객관식 정답이 보기에 없음", choice({ answer: "부피가 그대로다" }), "CHOICE_ANSWER_NOT_FOUND");
+expectBlock("④ 객관식 정답이 두 보기와 겹침(복수 정답)", choice({ options: ["부피가 늘어난다", "부피가 늘어난다!", "색이 변한다", "무게가 없어진다", "온도가 내려간다"] }), "CHOICE_OPTION_DUPLICATE");
+expectBlock("⑤ OX 보기가 ['맞다','틀리다']", ox({ options: ["맞다", "틀리다"] }), "OX_OPTIONS");
+expectBlock("⑥ OX 발문에 빈칸", ox({ question: "물이 얼면 부피가 ____ 늘어난다." }), "OX_BLANK");
+expectBlock("⑦ OX 발문에 '다음 중'", ox({ question: "다음 중 물이 얼 때의 변화로 맞는 것은?" }), "OX_CHOICE_PHRASE");
+expectBlock("⑧ 주관식 정답이 서술형", short({ answer: "변한다" }), "SHORT_ANSWER_WEAK");
+expectBlock("⑨ 주관식 정답에 괄호 설명", short({ answer: "광합성(양분을 만드는 것)" }), "SHORT_ANSWER_PAREN");
+expectBlock("⑩ 주관식 정답에 복수 후보", short({ answer: "광합성 또는 엽록소" }), "SHORT_ANSWER_ALTERNATIVES");
+expectBlock("⑪ 발문에 본문 텍스트 표(|)", choice({ question: "| 이름 | 수량 |\n| 사과 | 3 |\n표에서 사과의 수량을 고르시오." }), "INLINE_TABLE");
+expectBlock("⑫ 발문에 박스문자 표", choice({ question: "┌───┬───┐\n│과일│수량│\n└───┴───┘\n표에서 사과의 수량을 고르시오." }), "BOX_DRAWING_TABLE");
+expectBlock("⑬ 그림 스포일러 괄호", choice({ question: "다음 (동그라미 6개 그림)에서 몇 개를 지웠는지 고르시오." }), "SPOILER_VISUAL_PAREN");
+expectBlock("⑭ 깨진 템플릿 문구", choice({ question: "이 문장은 ___ 이다. 옳은 것을 고르시오." }), "BROKEN_TEMPLATE");
+expectBlock("⑮ 그림을 가리키는데 시각자료 없음", choice({ question: "그림에서 물이 수증기로 변하는 과정을 고르시오." }), "VISUAL_REQUIRED_MISSING");
+expectBlock("⑯ 사진 문제인데 시각자료·그림 생성 정보가 없음", choice({ question: "사진 속 동물의 특징으로 알맞은 것은?" }), "VISUAL_REQUIRED_MISSING");
+expectBlock("⑰ SVG에 viewBox 없음", choice({ question: "그림에서 색이 칠해진 칸의 수를 고르시오.", svg_markup: '<svg xmlns="http://www.w3.org/2000/svg"><rect x="10" y="10" width="20" height="20" fill="#10B981"/></svg>' }), "SVG_NO_VIEWBOX");
+expectBlock("⑱ SVG 태그가 닫히지 않음", choice({ question: "그림을 보고 칸의 수를 고르시오.", svg_markup: '<svg viewBox="0 0 320 200"><g><rect x="10" y="10" width="20" height="20" fill="#10B981"></svg>' }), "SVG_UNBALANCED");
+expectBlock("⑲ SVG에 정답을 빨간 글씨로 표시", short({ question: "그림의 빈칸에 들어갈 값을 쓰시오.", answer: "12", svg_markup: '<svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg"><text x="10" y="40" font-size="14" fill="red">12</text></svg>' }), "SVG_ANSWER_SPOILER");
+expectBlock("⑳ SVG 안 주관식 정답 그대로 노출", short({ question: "그림에서 색이 칠해진 칸의 수를 쓰시오.", answer: "3", svg_markup: '<svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg"><rect x="10" y="10" width="60" height="40" fill="#10B981"/><text x="20" y="40" font-size="14" fill="#1F2937">3</text></svg>' }), "SVG_ANSWER_SPOILER");
+expectPass("표 칸의 값을 라벨에 적는 것은 스포일러 아님", short({ question: "표에서 색이 칠해진 칸의 수를 쓰시오.", answer: "3", svg_markup: SVG }));
+expectBlock("㉑ SVG 빈칸과 정답 글자 수 불일치", short({ question: "그림의 빈칸에 들어갈 말을 쓰시오.", answer: "광합성", svg_markup: '<svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg"><text x="10" y="40" font-size="14" fill="#1F2937">____</text></svg>' }), "SVG_BLANK_MISMATCH");
+expectBlock("㉒ 정답 없음", ox({ answer: "" }), "ANSWER_MISSING");
+expectBlock("㉓ 해설 없음", ox({ explanation: " " }), "EXPLANATION_MISSING");
+expectBlock("㉔ 유형 값 오류", ox({ question_type: "단답형" }), "TYPE_INVALID");
+expectBlock("㉕ 발문이 빈칸·기호만", ox({ question: "____ ?" }), "BROKEN_TEMPLATE");
+
+// 묶음 판정: 통과·차단이 섞여도 통과분만 남는지
+const mixed = gateQuestions([choice(), ox({ options: ["맞다", "틀리다"] }), short({ answer: "변한다" }), short()]);
+ok("묶음에서 불량 2건만 걸러지고 정상 2건은 남음", mixed.accepted.length === 2 && mixed.rejected.length === 2,
+  `accepted=${mixed.accepted.length} rejected=${mixed.rejected.length}`);
+ok("차단 건은 사유 코드를 남김", mixed.rejected.every((item) => item.codes.length > 0 && item.reasons.length > 0));
+
+console.log(`\n결과: ${passed} 통과 / ${failed} 실패`);
+if (failed) {
+  console.log("게이트 규칙이 깨졌습니다. worker/question-gate.js 를 확인하세요.");
+  process.exitCode = 1;
+}
