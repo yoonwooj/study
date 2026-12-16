@@ -1,11 +1,11 @@
 import { SUBJECTS } from '../curriculum.js'
 import { answerText, gsLabel } from '../lib/quiz.js'
 
-export default function ResultScreen({ run, subj, grade, sem, onRetryWrong, onHome }) {
+export default function ResultScreen({ run, subj, theme, grade, sem, onRetryWrong, onHome }) {
   const C = 2 * Math.PI * 54
   const pct = run.score / run.qs.length
   return (
-    <div className="app" data-subject={subj}>
+    <div className="app" data-subject={theme || subj}>
       <main className="result">
         <p className="sub">{run.kind === 'note' ? '오답노트' : run.kind === 'daily' ? '오늘의 학습' : `${SUBJECTS[subj]} ${gsLabel(subj, grade, sem)}`} · {run.retry ? '틀린 문제 다시 풀기' : run.label}</p>
         <svg viewBox="0 0 120 120" className="ring-wrap" role="img" aria-label={`${run.qs.length}문제 중 ${run.score}문제 정답`}>

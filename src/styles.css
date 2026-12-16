@@ -457,14 +457,30 @@ h1,h2,h3,p{margin:0}
   --shadow:0 8px 24px -12px rgba(23,32,51,.28);
 }
 
-.app[data-subject=kor]{--pri:#2f6df6;--pri2:#6ea6ff;--soft:#e8f0ff;--pri-text:#1f56d8;--pri-ink:#fff}
-.app[data-subject=math]{--pri:#0f9d8a;--pri2:#58c9b8;--soft:#def7f3;--pri-text:#08796b;--pri-ink:#fff}
-.app[data-subject=int]{--pri:#ef4f91;--pri2:#ff8fbd;--soft:#ffe6f1;--pri-text:#c42b72;--pri-ink:#fff}
-.app[data-subject=soc]{--pri:#d66d5b;--pri2:#f39a8b;--soft:#ffeae5;--pri-text:#b84f40;--pri-ink:#fff}
-.app[data-subject=sci]{--pri:#7b4dff;--pri2:#b196ff;--soft:#efe9ff;--pri-text:#5b32d6;--pri-ink:#fff}
+/* ── 과목 색 단일 기준 (2026-12-16) ─────────────────────────────
+   과목 선택 버튼(--pc) · 하단 CTA · 문제 풀이 화면(--pri)이 모두 이 값만 씁니다.
+   색을 바꿀 때는 여기 한 곳만 고치면 세 화면이 함께 바뀝니다.
+   1·2학년: 국어 #2f6df6 · 수학 #0f9d8a · 통합 #ef4f91 (이전 색 복원)
+   3~6학년: 국어 #2f6df6 · 사회 #D97706 · 과학 #7C3AED
+   ──────────────────────────────────────────────────────────────── */
+:root{
+  --c-kor:#2f6df6;--c-kor-2:#6ea6ff;--c-kor-soft:#e8f0ff;--c-kor-text:#1f56d8;
+  --c-math:#0f9d8a;--c-math-2:#58c9b8;--c-math-soft:#def7f3;--c-math-text:#08796b;
+  --c-int:#ef4f91;--c-int-2:#ff8fbd;--c-int-soft:#ffe6f1;--c-int-text:#c42b72;
+  --c-soc:#D97706;--c-soc-2:#F59E0B;--c-soc-soft:#FEF3C7;--c-soc-text:#B45309;
+  --c-sci:#7C3AED;--c-sci-2:#A78BFA;--c-sci-soft:#EDE9FE;--c-sci-text:#6D28D9;
+  --c-eth:#12a55a;--c-eth-2:#55d68f;--c-eth-soft:#def7e9;--c-eth-text:#0b7a40;
+  --c-eng:#0ea5b7;--c-eng-2:#4fd1e0;--c-eng-soft:#dcf6fa;--c-eng-text:#0a7a89;
+}
+
+.app[data-subject=kor]{--pri:var(--c-kor);--pri2:var(--c-kor-2);--soft:var(--c-kor-soft);--pri-text:var(--c-kor-text);--pri-ink:#fff}
+.app[data-subject=math]{--pri:var(--c-math);--pri2:var(--c-math-2);--soft:var(--c-math-soft);--pri-text:var(--c-math-text);--pri-ink:#fff}
+.app[data-subject=int]{--pri:var(--c-int);--pri2:var(--c-int-2);--soft:var(--c-int-soft);--pri-text:var(--c-int-text);--pri-ink:#fff}
+.app[data-subject=soc]{--pri:var(--c-soc);--pri2:var(--c-soc-2);--soft:var(--c-soc-soft);--pri-text:var(--c-soc-text);--pri-ink:#fff}
+.app[data-subject=sci]{--pri:var(--c-sci);--pri2:var(--c-sci-2);--soft:var(--c-sci-soft);--pri-text:var(--c-sci-text);--pri-ink:#fff}
 .app[data-subject=eth],
-.app[data-subject=mor]{--pri:#12a55a;--pri2:#55d68f;--soft:#def7e9;--pri-text:#0b7a40;--pri-ink:#fff}
-.app[data-subject=eng]{--pri:#0ea5b7;--pri2:#4fd1e0;--soft:#dcf6fa;--pri-text:#0a7a89;--pri-ink:#fff}
+.app[data-subject=mor]{--pri:var(--c-eth);--pri2:var(--c-eth-2);--soft:var(--c-eth-soft);--pri-text:var(--c-eth-text);--pri-ink:#fff}
+.app[data-subject=eng]{--pri:var(--c-eng);--pri2:var(--c-eng-2);--soft:var(--c-eng-soft);--pri-text:var(--c-eng-text);--pri-ink:#fff}
 .app[data-subject=hanja]{--pri:#e5384b;--pri2:#ff7a88;--soft:#ffe4e8;--pri-text:#bf1f33;--pri-ink:#fff}
 
 @media (prefers-color-scheme:dark){
@@ -485,13 +501,13 @@ h1,h2,h3,p{margin:0}
 }
 
 /* 오답노트·기록 페이지: 선택 과목 테마를 페이지 내부에 적용 */
-.page[data-subject=kor]{--pri:#2f6df6;--pri2:#6ea6ff;--soft:#e8f0ff;--pri-text:#1f56d8;--pri-ink:#fff}
-.page[data-subject=math]{--pri:#0f9d8a;--pri2:#58c9b8;--soft:#def7f3;--pri-text:#08796b;--pri-ink:#fff}
-.page[data-subject=int]{--pri:#ef4f91;--pri2:#ff8fbd;--soft:#ffe6f1;--pri-text:#c42b72;--pri-ink:#fff}
-.page[data-subject=soc]{--pri:#d66d5b;--pri2:#f39a8b;--soft:#ffeae5;--pri-text:#b84f40;--pri-ink:#fff}
-.page[data-subject=sci]{--pri:#7b4dff;--pri2:#b196ff;--soft:#efe9ff;--pri-text:#5b32d6;--pri-ink:#fff}
-.page[data-subject=eth],.page[data-subject=mor]{--pri:#12a55a;--pri2:#55d68f;--soft:#def7e9;--pri-text:#0b7a40;--pri-ink:#fff}
-.page[data-subject=eng]{--pri:#0ea5b7;--pri2:#4fd1e0;--soft:#dcf6fa;--pri-text:#0a7a89;--pri-ink:#fff}
+.page[data-subject=kor]{--pri:var(--c-kor);--pri2:var(--c-kor-2);--soft:var(--c-kor-soft);--pri-text:var(--c-kor-text);--pri-ink:#fff}
+.page[data-subject=math]{--pri:var(--c-math);--pri2:var(--c-math-2);--soft:var(--c-math-soft);--pri-text:var(--c-math-text);--pri-ink:#fff}
+.page[data-subject=int]{--pri:var(--c-int);--pri2:var(--c-int-2);--soft:var(--c-int-soft);--pri-text:var(--c-int-text);--pri-ink:#fff}
+.page[data-subject=soc]{--pri:var(--c-soc);--pri2:var(--c-soc-2);--soft:var(--c-soc-soft);--pri-text:var(--c-soc-text);--pri-ink:#fff}
+.page[data-subject=sci]{--pri:var(--c-sci);--pri2:var(--c-sci-2);--soft:var(--c-sci-soft);--pri-text:var(--c-sci-text);--pri-ink:#fff}
+.page[data-subject=eth],.page[data-subject=mor]{--pri:var(--c-eth);--pri2:var(--c-eth-2);--soft:var(--c-eth-soft);--pri-text:var(--c-eth-text);--pri-ink:#fff}
+.page[data-subject=eng]{--pri:var(--c-eng);--pri2:var(--c-eng-2);--soft:var(--c-eng-soft);--pri-text:var(--c-eng-text);--pri-ink:#fff}
 .page[data-subject=hanja]{--pri:#e5384b;--pri2:#ff7a88;--soft:#ffe4e8;--pri-text:#bf1f33;--pri-ink:#fff}
 
 @media (prefers-color-scheme:dark){
@@ -572,13 +588,13 @@ h1,h2,h3,p{margin:0}
   border-radius:50%;
   background:var(--pc);
 }
-.subject-pills button[data-theme=kor]{--pc:#2f6df6}
-.subject-pills button[data-theme=math]{--pc:#0f9d8a}
-.subject-pills button[data-theme=int]{--pc:#ef4f91}
-.subject-pills button[data-theme=soc]{--pc:#d66d5b}
-.subject-pills button[data-theme=sci]{--pc:#7b4dff}
-.subject-pills button[data-theme=eth]{--pc:#12a55a}
-.subject-pills button[data-theme=eng]{--pc:#0ea5b7}
+.subject-pills button[data-theme=kor]{--pc:var(--c-kor)}
+.subject-pills button[data-theme=math]{--pc:var(--c-math)}
+.subject-pills button[data-theme=int]{--pc:var(--c-int)}
+.subject-pills button[data-theme=soc]{--pc:var(--c-soc)}
+.subject-pills button[data-theme=sci]{--pc:var(--c-sci)}
+.subject-pills button[data-theme=eth]{--pc:var(--c-eth)}
+.subject-pills button[data-theme=eng]{--pc:var(--c-eng)}
 .subject-pills button[aria-pressed=true]{
   background:var(--pc);
   border-color:var(--pc);
@@ -686,18 +702,18 @@ h1,h2,h3,p{margin:0}
 
 
 /* 오답노트 하단 다시 풀기 버튼: Hero와 동일한 과목 테마 */
-.cta[data-subject=kor]{--pri:#2f6df6;--pri2:#6ea6ff;--soft:#e8f0ff;--pri-text:#1f56d8;--pri-ink:#fff}
-.cta[data-subject=math]{--pri:#0f9d8a;--pri2:#58c9b8;--soft:#def7f3;--pri-text:#08796b;--pri-ink:#fff}
-.cta[data-subject=int]{--pri:#ef4f91;--pri2:#ff8fbd;--soft:#ffe6f1;--pri-text:#c42b72;--pri-ink:#fff}
-.cta[data-subject=soc]{--pri:#d66d5b;--pri2:#f39a8b;--soft:#ffeae5;--pri-text:#b84f40;--pri-ink:#fff}
-.cta[data-subject=sci]{--pri:#7b4dff;--pri2:#b196ff;--soft:#efe9ff;--pri-text:#5b32d6;--pri-ink:#fff}
-.cta[data-subject=eth],.cta[data-subject=mor]{--pri:#12a55a;--pri2:#55d68f;--soft:#def7e9;--pri-text:#0b7a40;--pri-ink:#fff}
-.cta[data-subject=eng]{--pri:#0ea5b7;--pri2:#4fd1e0;--soft:#dcf6fa;--pri-text:#0a7a89;--pri-ink:#fff}
+.cta[data-subject=kor]{--pri:var(--c-kor);--pri2:var(--c-kor-2);--soft:var(--c-kor-soft);--pri-text:var(--c-kor-text);--pri-ink:#fff}
+.cta[data-subject=math]{--pri:var(--c-math);--pri2:var(--c-math-2);--soft:var(--c-math-soft);--pri-text:var(--c-math-text);--pri-ink:#fff}
+.cta[data-subject=int]{--pri:var(--c-int);--pri2:var(--c-int-2);--soft:var(--c-int-soft);--pri-text:var(--c-int-text);--pri-ink:#fff}
+.cta[data-subject=soc]{--pri:var(--c-soc);--pri2:var(--c-soc-2);--soft:var(--c-soc-soft);--pri-text:var(--c-soc-text);--pri-ink:#fff}
+.cta[data-subject=sci]{--pri:var(--c-sci);--pri2:var(--c-sci-2);--soft:var(--c-sci-soft);--pri-text:var(--c-sci-text);--pri-ink:#fff}
+.cta[data-subject=eth],.cta[data-subject=mor]{--pri:var(--c-eth);--pri2:var(--c-eth-2);--soft:var(--c-eth-soft);--pri-text:var(--c-eth-text);--pri-ink:#fff}
+.cta[data-subject=eng]{--pri:var(--c-eng);--pri2:var(--c-eng-2);--soft:var(--c-eng-soft);--pri-text:var(--c-eng-text);--pri-ink:#fff}
 .cta[data-subject=hanja]{--pri:#e5384b;--pri2:#ff7a88;--soft:#ffe4e8;--pri-text:#bf1f33;--pri-ink:#fff}
 @media (prefers-color-scheme:dark){
   .cta[data-subject=kor]{--pri:#6ea0ff;--pri2:#9cc0ff;--soft:#1c2a4d;--pri-text:#9cc0ff;--pri-ink:#07142e}
   .cta[data-subject=int]{--pri:#ff7fb2;--pri2:#ffa8cb;--soft:#42202f;--pri-text:#ffa8cb;--pri-ink:#2a0a18}
-  .cta[data-subject=soc]{--pri:#d66d5b;--pri2:#f39a8b;--soft:#442722;--pri-text:#ffb3a7;--pri-ink:#fff}
+  .cta[data-subject=soc]{--pri:#ff9a45;--pri2:#ffc085;--soft:#40281a;--pri-text:#ffbd80;--pri-ink:#2a1400}
   .cta[data-subject=sci]{--pri:#a58aff;--pri2:#c6b6ff;--soft:#2b2448;--pri-text:#c6b6ff;--pri-ink:#150a33}
   .cta[data-subject=eth],.cta[data-subject=mor]{--pri:#3fdc8a;--pri2:#7aeab0;--soft:#163a28;--pri-text:#7aeab0;--pri-ink:#04210f}
   .cta[data-subject=eng]{--pri:#3fd0e0;--pri2:#7fe3ee;--soft:#12363c;--pri-text:#7fe3ee;--pri-ink:#04262c}
@@ -1848,31 +1864,31 @@ textarea:focus-visible){
   color:var(--ink);
 }
 
-/* ── 과목별 색상 v3: 국어 로열 블루 · 수학 스카이 블루 · 통합 웜 탠저린 · 사회 앰버 · 과학 바이올렛 ── */
+/* ── 과목별 색상 v3 — :root의 --c-* 단일 기준을 그대로 씁니다(과목 선택·CTA·문제 풀이 동일) ── */
 .app.v3[data-subject=kor],
 .app.v3 .page[data-subject=kor],
-.app.v3 .cta[data-subject=kor]{--pri:#2563EB;--pri2:#60A5FA;--soft:#EFF6FF;--pri-text:#1D4ED8;--pri-ink:#fff}
+.app.v3 .cta[data-subject=kor]{--pri:var(--c-kor);--pri2:var(--c-kor-2);--soft:var(--c-kor-soft);--pri-text:var(--c-kor-text);--pri-ink:#fff}
 .app.v3[data-subject=math],
 .app.v3 .page[data-subject=math],
-.app.v3 .cta[data-subject=math]{--pri:#0284C7;--pri2:#38BDF8;--soft:#E0F2FE;--pri-text:#0369A1;--pri-ink:#fff}
+.app.v3 .cta[data-subject=math]{--pri:var(--c-math);--pri2:var(--c-math-2);--soft:var(--c-math-soft);--pri-text:var(--c-math-text);--pri-ink:#fff}
 .app.v3[data-subject=int],
 .app.v3 .page[data-subject=int],
-.app.v3 .cta[data-subject=int]{--pri:#EA580C;--pri2:#FB923C;--soft:#FFF1E6;--pri-text:#C2410C;--pri-ink:#fff}
+.app.v3 .cta[data-subject=int]{--pri:var(--c-int);--pri2:var(--c-int-2);--soft:var(--c-int-soft);--pri-text:var(--c-int-text);--pri-ink:#fff}
 .app.v3[data-subject=soc],
 .app.v3 .page[data-subject=soc],
-.app.v3 .cta[data-subject=soc]{--pri:#D97706;--pri2:#FBBF24;--soft:#FEF3C7;--pri-text:#B45309;--pri-ink:#fff}
+.app.v3 .cta[data-subject=soc]{--pri:var(--c-soc);--pri2:var(--c-soc-2);--soft:var(--c-soc-soft);--pri-text:var(--c-soc-text);--pri-ink:#fff}
 .app.v3[data-subject=sci],
 .app.v3 .page[data-subject=sci],
-.app.v3 .cta[data-subject=sci]{--pri:#7C3AED;--pri2:#A78BFA;--soft:#F3E8FF;--pri-text:#6D28D9;--pri-ink:#fff}
+.app.v3 .cta[data-subject=sci]{--pri:var(--c-sci);--pri2:var(--c-sci-2);--soft:var(--c-sci-soft);--pri-text:var(--c-sci-text);--pri-ink:#fff}
 .app.v3[data-subject=eth],
 .app.v3[data-subject=mor],
 .app.v3 .page[data-subject=eth],
 .app.v3 .page[data-subject=mor],
 .app.v3 .cta[data-subject=eth],
-.app.v3 .cta[data-subject=mor]{--pri:#059669;--pri2:#34D399;--soft:#ECFDF5;--pri-text:#047857;--pri-ink:#fff}
+.app.v3 .cta[data-subject=mor]{--pri:var(--c-eth);--pri2:var(--c-eth-2);--soft:var(--c-eth-soft);--pri-text:var(--c-eth-text);--pri-ink:#fff}
 .app.v3[data-subject=eng],
 .app.v3 .page[data-subject=eng],
-.app.v3 .cta[data-subject=eng]{--pri:#0891B2;--pri2:#22D3EE;--soft:#ECFEFF;--pri-text:#0E7490;--pri-ink:#fff}
+.app.v3 .cta[data-subject=eng]{--pri:var(--c-eng);--pri2:var(--c-eng-2);--soft:var(--c-eng-soft);--pri-text:var(--c-eng-text);--pri-ink:#fff}
 
 /* 하루한자 · 오늘의 명언: 흰 카드 + 에메랄드 포인트 */
 .app.v3[data-subject=hanja],
@@ -1982,13 +1998,13 @@ textarea:focus-visible){
   justify-content:center;
 }
 .app.v3 .subject-pills button::before{width:9px;height:9px}
-.app.v3 .subject-pills button[data-theme=kor]{--pc:#2563EB}
-.app.v3 .subject-pills button[data-theme=math]{--pc:#0284C7}
-.app.v3 .subject-pills button[data-theme=int]{--pc:#EA580C}
-.app.v3 .subject-pills button[data-theme=soc]{--pc:#D97706}
-.app.v3 .subject-pills button[data-theme=sci]{--pc:#7C3AED}
-.app.v3 .subject-pills button[data-theme=eth]{--pc:#059669}
-.app.v3 .subject-pills button[data-theme=eng]{--pc:#0891B2}
+.app.v3 .subject-pills button[data-theme=kor]{--pc:var(--c-kor)}
+.app.v3 .subject-pills button[data-theme=math]{--pc:var(--c-math)}
+.app.v3 .subject-pills button[data-theme=int]{--pc:var(--c-int)}
+.app.v3 .subject-pills button[data-theme=soc]{--pc:var(--c-soc)}
+.app.v3 .subject-pills button[data-theme=sci]{--pc:var(--c-sci)}
+.app.v3 .subject-pills button[data-theme=eth]{--pc:var(--c-eth)}
+.app.v3 .subject-pills button[data-theme=eng]{--pc:var(--c-eng)}
 .app.v3 .subject-pills button[aria-pressed=true]{
   background:var(--pc);
   border-color:var(--pc);

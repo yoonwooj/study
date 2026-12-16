@@ -1081,7 +1081,11 @@ export default function App() {
   }
   const trialEndTime = auth.subscription?.is_trial ? new Date(auth.subscription.ends_at).getTime() : 0
   const trialDaysLeft = trialEndTime ? Math.ceil((trialEndTime - Date.now()) / 86400000) : null
-  const runTheme = (run && run.catalogMeta && SUBJECT_THEME[run.catalogMeta.subject]) || subj
+  // 문제 풀이·결과 화면의 과목 색은 "지금 푸는 문제의 과목"을 기준으로 잡습니다(과목 선택 버튼·하단 CTA와 같은 색).
+  const runTheme =
+    (run && run.catalogMeta && SUBJECT_THEME[run.catalogMeta.subject]) ||
+    (run && run.dsubject && SUBJECT_THEME[run.dsubject]) ||
+    subj
 
   if (run && !run.finished) {
     return (

@@ -3,7 +3,7 @@ import { TYPE, answerText } from '../lib/quiz.js'
 import { answerPlaceholder, chosungOf } from '../lib/hint.js'
 import { visualOf } from '../lib/visual.js'
 
-export default function QuizScreen({ run, subj, text, onText, onSubmit, onNext, onQuit, onQuitSave, onReport, submitting = false, submitError = '' }) {
+export default function QuizScreen({ run, subj, theme, text, onText, onSubmit, onNext, onQuit, onQuitSave, onReport, submitting = false, submitError = '' }) {
   const [showQuitConfirm, setShowQuitConfirm] = useState(false)
   // 문제 신고: 버튼 → 사유 칩 선택 + 자세한 사유 입력(선택) → 신고 보내기로 접수되고, 학습은 그대로 이어집니다.
   const [reportOpen, setReportOpen] = useState(false)
@@ -126,7 +126,7 @@ export default function QuizScreen({ run, subj, text, onText, onSubmit, onNext, 
     }
   }
   return (
-    <div className="app quiz" data-subject={subj}>
+    <div className="app quiz" data-subject={theme || subj}>
       <header className="qbar">
         <button className="icon" onClick={() => setShowQuitConfirm(true)} aria-label="그만하기">✕</button>
         <div className="progress"><span style={{ width: `${((run.i + (answered ? 1 : 0)) / run.qs.length) * 100}%` }} /></div>
