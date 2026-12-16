@@ -2286,7 +2286,7 @@ textarea:focus-visible){
   font-size:.78rem;font-weight:800;color:var(--pri-text,var(--pri));
 }
 .promotion-toast{
-  position:fixed;left:50%;bottom:calc(var(--tab-h,64px) + 18px + env(safe-area-inset-bottom,0px));
+  position:fixed;left:50%;bottom:calc(var(--tab-h,64px) + 84px + env(safe-area-inset-bottom,0px));
   z-index:45;transform:translateX(-50%);
   display:flex;align-items:center;gap:10px;max-width:min(92vw,420px);
   padding:12px 14px;border-radius:14px;background:#111827;color:#FFFFFF;
