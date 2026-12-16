@@ -17,7 +17,7 @@ import {
   sanitizeSvgMarkup,
 } from "./question-rules.js";
 
-export const GATE_VERSION = "2026-12-16-gate-v6";
+export const GATE_VERSION = "2026-12-17-gate-v7";
 export const CHOICE_OPTION_COUNT = 5;
 
 // ── 지문 밑줄(<u>) 표시 ─────────────────────────────────────────────
@@ -192,6 +192,9 @@ export function gateQuestion(input, options = {}) {
 
   // ── 2-1. 지문 밑줄 표시 ──
   gateUnderlineMarkup(row, { reject });
+
+  // ── 2-2. 숫자 뒤 조사 받침 ──
+  gateNumberParticles(row, { reject, fixes });
 
   // ── 3. 유형별 규칙 ──
   if (row.question_type === "객관식") gateChoice(row, { reject, fixes });
@@ -399,6 +402,72 @@ function gateBlankParticles(row, { reject }) {
       return;
     }
   }
+}
+
+// ── 숫자 바로 뒤 조사 받침 (2026-12-17 윤우님 신고: 14951번 "5656는 46보다 작다") ──
+// 아라비아 숫자를 읽으면 끝자리에서 받침이 정해집니다. 0(영·십·백·천·만…)·1(일)·3(삼)·6(육)·7(칠)·8(팔)은 받침이 있고,
+// 2(이)·4(사)·5(오)·9(구)는 없습니다. 1·7·8은 ㄹ 받침이라 '으로'가 아니라 '로'를 씁니다.
+// 숫자에 조사가 곧바로 붙은 경우만 보고("24시간은"·"3가지"·"1번"처럼 단위 명사가 낀 경우는 건드리지 않음)
+// 읽는 소리에 맞게 고쳐 둡니다. 수가 두 번 겹쳐 찍힌 오타("5656는")는 고칠 수 없으므로 막습니다.
+const NUMBER_PARTICLE_RX = /(?<![\dA-Za-z])(-?\d[\d,]*(?:\.\d+)?)(으로|로|이나|나|이랑|랑|이란|란|은|는|이|가|을|를|과|와)(?![가-힣])/g;
+const NUMBER_JONG = { 0: true, 1: true, 2: false, 3: true, 4: false, 5: false, 6: true, 7: true, 8: true, 9: false };
+const NUMBER_RIEUL = new Set([1, 7, 8]);
+const NUMBER_PARTICLE_FAMILY = {
+  은: "eun", 는: "eun", 이: "i", 가: "i", 을: "eul", 를: "eul", 과: "gwa", 와: "gwa",
+  으로: "ro", 로: "ro", 이나: "ina", 나: "ina", 이랑: "irang", 랑: "irang", 이란: "iran", 란: "iran",
+};
+// 수가 두 번 겹쳐 찍힌 오타("5656는 46보다 작다" → 56). 연도(1919·2020)는 정상이므로 건너뜁니다.
+const NUMBER_DOUBLED_RX = /(?<![\dA-Za-z.,])(\d{2})\1(?!\d)/g;
+
+function numberParticleFor(numberText, particle) {
+  const digits = String(numberText).replace(/,/g, "").replace(/^-/, "");
+  const last = digits[digits.length - 1];
+  if (!(last in NUMBER_JONG)) return particle;
+  const digit = Number(last);
+  const hasJong = NUMBER_JONG[digit];
+  const rieul = NUMBER_RIEUL.has(digit);
+  switch (NUMBER_PARTICLE_FAMILY[particle]) {
+    case "eun": return hasJong ? "은" : "는";
+    case "i": return hasJong ? "이" : "가";
+    case "eul": return hasJong ? "을" : "를";
+    case "gwa": return hasJong ? "과" : "와";
+    case "ro": return hasJong && !rieul ? "으로" : "로";
+    case "ina": return hasJong ? "이나" : "나";
+    case "irang": return hasJong ? "이랑" : "랑";
+    case "iran": return hasJong ? "이란" : "란";
+    default: return particle;
+  }
+}
+
+function doubledNumberIn(text) {
+  for (const match of String(text ?? "").matchAll(NUMBER_DOUBLED_RX)) {
+    const value = Number(match[0]);
+    if (value >= 1900 && value <= 2099) continue;
+    return match[0];
+  }
+  return null;
+}
+
+function gateNumberParticles(row, { reject, fixes }) {
+  const texts = [row.question, row.answer, row.explanation, ...(Array.isArray(row.options) ? row.options : [])];
+  for (const text of texts) {
+    const doubled = doubledNumberIn(text);
+    if (doubled) {
+      reject("NUMBER_DOUBLED", `수가 두 번 겹쳐 찍힘(${doubled}) — 예: '5656는 46보다 작다'`);
+      return;
+    }
+  }
+  let changed = 0;
+  const fixText = (text) => (text == null ? text : String(text).replace(NUMBER_PARTICLE_RX, (whole, number, particle) => {
+    const fixed = numberParticleFor(number, particle);
+    if (fixed !== particle) changed += 1;
+    return number + fixed;
+  }));
+  row.question = fixText(row.question);
+  row.answer = fixText(row.answer);
+  row.explanation = fixText(row.explanation);
+  if (Array.isArray(row.options)) row.options = row.options.map(fixText);
+  if (changed) fixes.push(`숫자 뒤 조사 받침 ${changed}곳 정리`);
 }
 
 function gateShort(row, { reject, fixes }) {

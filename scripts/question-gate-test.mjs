@@ -274,6 +274,48 @@ expectPass("빈칸 바로 뒤가 아닌 이중 조사 표기는 막지 않음", 
   answer: "조사",
 }));
 
+// ── 숫자 바로 뒤 조사 받침 불일치(2026-12-17 윤우님 신고: "5656는 46보다 작다") ──
+console.log("\n## 숫자 뒤 조사 받침(은/는·이/가·을/를·과/와·으로/로)");
+expectPass("숫자 뒤 '는'을 받침 있는 '은'으로 바로잡음(56는 → 56은)", ox({
+  question: "56는 46보다 작다. 맞으면 O, 틀리면 X를 고르세요.",
+  answer: "X",
+}), (result) => (result.row.question.startsWith("56은 46보다 작다") ? true : `발문: ${result.row.question}`));
+expectPass("숫자 뒤 '를'을 '을'로 바로잡음(6를 → 6을)", choice({
+  question: "37 + 6는 얼마인가요?",
+  explanation: "37에 6를 더하면 43입니다.",
+}), (result) => (result.row.question === "37 + 6은 얼마인가요?" && result.row.explanation.startsWith("37에 6을") ? true : `발문/해설: ${result.row.question} / ${result.row.explanation}`));
+expectPass("받침 없는 수에는 '는' 그대로(24는)", ox({
+  question: "24는 짝수이다. 맞으면 O, 틀리면 X를 고르세요.",
+  answer: "O",
+}));
+expectPass("1·7·8은 ㄹ 받침이라 '로'(1로)", ox({
+  question: "1로 나누면 그대로이다. 맞으면 O, 틀리면 X를 고르세요.",
+  answer: "O",
+}));
+expectPass("0·3·6은 '으로'(63로 → 63으로)", choice({
+  explanation: "9×7은 63로 계산됩니다.",
+}), (result) => (result.row.explanation.includes("63으로") ? true : `해설: ${result.row.explanation}`));
+expectPass("단위 명사가 끼면 건드리지 않음(24시간은·3가지)", ox({
+  question: "24시간은 하루이다. 3가지 색으로 나눌 수 있다. 맞으면 O, 틀리면 X를 고르세요.",
+  answer: "O",
+}));
+expectPass("연도는 수 겹침으로 보지 않음(2020은)", ox({
+  question: "2020은 윤년이다. 맞으면 O, 틀리면 X를 고르세요.",
+  answer: "O",
+}));
+expectBlock("수가 두 번 겹쳐 찍힌 오타(5656는)", ox({
+  question: "5656는 46보다 작다. 맞으면 O, 틀리면 X를 고르세요.",
+  answer: "X",
+}), "NUMBER_DOUBLED");
+expectBlock("수가 두 번 겹쳐 찍힌 오타(2929는)", ox({
+  question: "2929는 39보다 크다. 맞으면 O, 틀리면 X를 고르세요.",
+  answer: "X",
+}), "NUMBER_DOUBLED");
+expectPass("주관식 묶음·낱개 문제(답 64, 빈칸 2칸)", short({
+  question: "10개씩 묶음 6개와 낱개 4개가 있습니다. 모두 몇 개인가요? __개",
+  answer: "64",
+}));
+
 // 묶음 판정: 통과·차단이 섞여도 통과분만 남는지
 const mixed = gateQuestions([choice(), ox({ options: ["맞다", "틀리다"] }), short({ answer: "변한다" }), short()]);
 ok("묶음에서 불량 2건만 걸러지고 정상 2건은 남음", mixed.accepted.length === 2 && mixed.rejected.length === 2,
