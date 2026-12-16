@@ -263,12 +263,16 @@ export default function AdminPage() {
     })
     const data = await res.json().catch(() => ({}))
     if (res.status === 401) {
-      if (!retried) {
+      // 최대 2개 세션 제한에서 밀려난 세션: 갱신을 시도하지 않고 바로 안내합니다.
+      if (data.code !== 'ADMIN_SESSION_REVOKED' && !retried) {
         const next = await refreshAdminSession()
         if (next) return workerRequest(path, options, true)
-        endSession('관리자 로그인 시간이 만료되었습니다. 다시 로그인해 주세요.')
       }
-      throw Object.assign(new Error('관리자 로그인 시간이 만료되었습니다. 다시 로그인해 주세요.'), { status: 401 })
+      const message = (data.code === 'ADMIN_SESSION_REVOKED' || data.code === 'ADMIN_SESSION_REQUIRED') && data.error
+        ? data.error
+        : '관리자 로그인 시간이 만료되었습니다. 다시 로그인해 주세요.'
+      endSession(message)
+      throw Object.assign(new Error(message), { status: 401 })
     }
     if (res.status === 403) throw new Error('관리자 권한이 없습니다. 관리자 계정으로 로그인해 주세요.')
     if (!res.ok) throw new Error(data.error || '요청에 실패했습니다.')
@@ -304,6 +308,19 @@ export default function AdminPage() {
     } catch (e) { if (e.status !== 401) setError(e.message || '접속 현황을 불러오지 못했습니다.') }
     finally { if (!silent) setAccessLoading(false) }
   }
+  // 최대 2개 세션 제한: 다른 기기에서 로그인해 이 세션이 밀려났는지 20초마다 조용히 확인합니다.
+  // (밀려난 세션이면 workerRequest가 401 code를 받아 바로 로그인 화면으로 돌려보냅니다.)
+  useEffect(() => {
+    if (!session?.access_token) return undefined
+    let alive = true
+    const check = async () => {
+      if (!alive || !tokenRef.current) return
+      try { await workerRequest('/api/admin/sessions/status') } catch {}
+    }
+    const timer = window.setInterval(check, 20 * 1000)
+    window.addEventListener('focus', check)
+    return () => { alive = false; window.clearInterval(timer); window.removeEventListener('focus', check) }
+  }, [session?.access_token])
   // 접속 현황 탭을 열어 둔 동안 30초마다 "현재 접속 중" 숫자를 조용히 새로 고칩니다.
   useEffect(() => {
     if (memberView !== 'access' || !session?.access_token) return undefined
@@ -362,11 +379,21 @@ export default function AdminPage() {
     try {
       const data = await request('/auth/v1/token?grant_type=password', { method: 'POST', body: JSON.stringify({ email, password }) })
       const next = { access_token: data.access_token, refresh_token: data.refresh_token, user: data.user }
+      // 어드민 세션 등록: 최대 2개 세션만 유지하고, 3번째 로그인이면 가장 오래된 세션을 종료합니다.
+      const regRes = await fetch('/api/admin/sessions/register', { method: 'POST', headers: { Authorization: `Bearer ${data.access_token}` } })
+      const regData = await regRes.json().catch(() => ({}))
+      if (!regRes.ok) throw new Error(regData.error || '관리자 세션을 등록하지 못했습니다. 잠시 후 다시 시도해 주세요.')
       sessionStorage.setItem('quiz_admin_session', JSON.stringify(next)); setSessionNotice(''); setError(''); setSession(next)
     } catch (e) { setError(e.message) }
     finally { setLoading(false) }
   }
-  const logout = () => { sessionStorage.removeItem('quiz_admin_session'); setSession(null); setMembers([]); setInquiries([]); setSessionNotice('') }
+  const logout = async () => {
+    // 로그아웃한 세션은 자리를 비워 다른 기기가 접속할 수 있게 합니다.
+    try {
+      if (tokenRef.current) await fetch('/api/admin/sessions/release', { method: 'POST', headers: { Authorization: `Bearer ${tokenRef.current}` } })
+    } catch {}
+    sessionStorage.removeItem('quiz_admin_session'); tokenRef.current = null; setSession(null); setMembers([]); setInquiries([]); setSessionNotice('')
+  }
   const openPasswordModal = () => {
     setNewPassword(''); setConfirmPassword(''); setPasswordError(''); setPasswordMessage(''); setPasswordModalOpen(true)
   }

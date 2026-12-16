@@ -169,17 +169,21 @@ function pruneAuthCache(now) {
   }
 }
 // JWT의 exp(초)를 서명 확인 없이 읽습니다. 캐시 수명을 줄이는 데만 씁니다.
-function tokenExpiryMs(token) {
+function tokenClaims(token) {
   try {
-    const payload = token.split(".")[1];
-    if (!payload) return 0;
+    const payload = String(token || "").split(".")[1];
+    if (!payload) return null;
     const base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
     const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
     const claims = JSON.parse(atob(padded));
-    return Number(claims?.exp) > 0 ? Number(claims.exp) * 1000 : 0;
+    return claims && typeof claims === "object" ? claims : null;
   } catch {
-    return 0;
+    return null;
   }
+}
+function tokenExpiryMs(token) {
+  const claims = tokenClaims(token);
+  return Number(claims?.exp) > 0 ? Number(claims.exp) * 1000 : 0;
 }
 async function getOwnedStudent(body, user, env) {
   const studentId = String(body.student_id || "");
@@ -1844,10 +1848,9 @@ async function handleGenerateQuoteAudio(request, env) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
   if (request.method !== "POST") return json({ error: "POST 요청만 허용됩니다." }, 405);
   try { envCheck(env); } catch (error) { return json({ error: error.message }, 500); }
-  const user = await authenticate(request, env);
-  if (!user?.id) return json({ error: "로그인이 필요합니다." }, 401);
+  const auth = await requireAdmin(request, env);
+  if (auth.error) return auth.error;
   try {
-    if (!(await isAdminAccount(user, env))) return json({ error: "관리자 권한이 필요합니다." }, 403);
     if (!env.OPENAI_API_KEY) return json({ error: "Cloudflare Worker에 OPENAI_API_KEY가 등록되어 있지 않습니다." }, 500);
     const body = await request.json().catch(() => ({}));
     const limit = Math.max(1, Math.min(3, Number(body.limit) || 3));
@@ -2127,12 +2130,133 @@ async function handleInquirySubmit(request, env) {
     return json({ error: "문의를 접수하지 못했습니다. 잠시 후 다시 시도해 주세요." }, 500);
   }
 }
-async function requireAdmin(request, env) {
+// ── 어드민 페이지 동시 접속 세션 (임시 최대 2개) ─────────────────────────────
+// 2026-12-16 윤우님 요청: "어드민 페이지 내가 말할때까지만 두명이 동시 접속 할 수 있게"
+// Supabase Auth 로그인 1개(access token의 session_id claim)를 1개 세션으로 셉니다.
+// admin_sessions 에 활성(revoked_at is null) 행이 있는 세션만 관리자 API를 통과시키고,
+// 새 로그인이 등록되면 최근 2개만 남기고 오래된 세션은 revoked_at 을 채운 뒤 auth.sessions 행을
+// 지워 access/refresh 토큰과 Edge Function(admin-members)까지 무효로 만듭니다.
+const ADMIN_MAX_SESSIONS = 2;
+const ADMIN_SESSION_REVOKED_MESSAGE = "다른 기기에서 관리자 로그인이 시작되어 이 기기의 접속이 종료되었습니다. 다시 로그인해 주세요.";
+function bearerToken(request) {
+  return (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+}
+function adminSessionIdOf(token) {
+  const sid = String(tokenClaims(token)?.session_id || "");
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sid) ? sid : "";
+}
+async function adminSessionState(env, token) {
+  const sessionId = adminSessionIdOf(token);
+  if (!sessionId) return { active: false, revoked: false, sessionId: "" };
+  try {
+    const rows = await supabase(env, `admin_sessions?select=session_id,revoked_at&session_id=eq.${sessionId}&limit=1`);
+    const row = Array.isArray(rows) ? rows[0] : null;
+    return { active: !!row && !row.revoked_at, revoked: !!row && !!row.revoked_at, sessionId };
+  } catch (error) {
+    console.error("Admin session lookup failed:", error);
+    return { active: false, revoked: false, sessionId };
+  }
+}
+function adminRevokedJson() {
+  return json({ error: ADMIN_SESSION_REVOKED_MESSAGE, code: "ADMIN_SESSION_REVOKED" }, 401);
+}
+async function revokeAdminSession(env, sessionId) {
+  if (!sessionId) return;
+  await supabase(env, `admin_sessions?session_id=eq.${sessionId}`, {
+    method: "PATCH",
+    headers: { Prefer: "return=minimal" },
+    body: JSON.stringify({ revoked_at: new Date().toISOString() }),
+  });
+  // auth.sessions 행을 지워 access/refresh 토큰을 모두 무효로 만듭니다(service_role 전용 RPC).
+  try {
+    await supabase(env, "rpc/admin_revoke_session", { method: "POST", body: JSON.stringify({ p_session_id: sessionId }) });
+  } catch (error) {
+    console.error("Admin session revoke failed:", error);
+  }
+}
+async function registerAdminSession(env, user, token) {
+  const sessionId = adminSessionIdOf(token);
+  if (!sessionId) return null;
+  const now = new Date().toISOString();
+  await supabase(env, "admin_sessions?on_conflict=session_id", {
+    method: "POST",
+    headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+    body: JSON.stringify({ session_id: sessionId, user_id: user.id, email: user.email || null, created_at: now, last_seen_at: now }),
+  });
+  const rows = await supabase(env, "admin_sessions?select=session_id&revoked_at=is.null&order=created_at.desc&limit=100");
+  const active = Array.isArray(rows) ? rows : [];
+  const evicted = active.slice(ADMIN_MAX_SESSIONS);
+  for (const row of evicted) await revokeAdminSession(env, row.session_id);
+  // 오래된 폐기 기록은 정리합니다(최근 7일만 보관).
+  const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  try { await supabase(env, `admin_sessions?revoked_at=not.is.null&revoked_at=lt.${cutoff}`, { method: "DELETE", headers: { Prefer: "return=minimal" } }); } catch {}
+  return { active: Math.min(active.length, ADMIN_MAX_SESSIONS), evicted: evicted.map((row) => row.session_id) };
+}
+async function handleAdminSessionRegister(request, env) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
+  if (request.method !== "POST") return json({ error: "POST 요청만 허용됩니다." }, 405);
+  try { envCheck(env); } catch (error) { return json({ error: error.message }, 500); }
+  const token = bearerToken(request);
   const user = await authenticate(request, env);
-  if (!user?.id) return { error: json({ error: "관리자 로그인이 필요합니다." }, 401) };
+  if (!user?.id) {
+    const state = await adminSessionState(env, token);
+    return state.revoked ? adminRevokedJson() : json({ error: "관리자 로그인이 필요합니다." }, 401);
+  }
   let allowed = false;
   try { allowed = await isAdminAccount(user, env); } catch { allowed = false; }
-  if (!allowed) return { error: json({ error: "관리자 권한이 없니다." }, 403) };
+  if (!allowed) return json({ error: "관리자 권한이 없습니다." }, 403);
+  if (!adminSessionIdOf(token)) return json({ error: "관리자 세션 정보를 확인하지 못했습니다." }, 400);
+  try {
+    const state = await adminSessionState(env, token);
+    if (state.revoked) return adminRevokedJson();
+    if (state.active) return json({ ok: true, max: ADMIN_MAX_SESSIONS, active: 1, evicted: 0, already: true });
+    const result = await registerAdminSession(env, user, token);
+    return json({ ok: true, max: ADMIN_MAX_SESSIONS, active: result.active, evicted: result.evicted.length });
+  } catch (error) {
+    console.error("Admin session register failed:", error);
+    return json({ error: "관리자 세션을 등록하지 못했습니다. 잠시 후 다시 시도해 주세요." }, 500);
+  }
+}
+async function handleAdminSessionStatus(request, env) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
+  const auth = await requireAdmin(request, env);
+  if (auth.error) return auth.error;
+  try {
+    const rows = await supabase(env, "admin_sessions?select=session_id&revoked_at=is.null");
+    return json({ ok: true, max: ADMIN_MAX_SESSIONS, active: Array.isArray(rows) ? rows.length : 0 });
+  } catch (error) {
+    console.error("Admin session status failed:", error);
+    return json({ ok: true, max: ADMIN_MAX_SESSIONS });
+  }
+}
+async function handleAdminSessionRelease(request, env) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
+  if (request.method !== "POST") return json({ error: "POST 요청만 허용됩니다." }, 405);
+  try { envCheck(env); } catch (error) { return json({ error: error.message }, 500); }
+  const sessionId = adminSessionIdOf(bearerToken(request));
+  if (!sessionId) return json({ error: "관리자 세션 정보를 확인하지 못했습니다." }, 400);
+  try {
+    const rows = await supabase(env, `admin_sessions?select=session_id,revoked_at,user_id&session_id=eq.${sessionId}&limit=1`);
+    const row = Array.isArray(rows) ? rows[0] : null;
+    if (row && !row.revoked_at) await revokeAdminSession(env, sessionId);
+    return json({ ok: true });
+  } catch (error) {
+    console.error("Admin session release failed:", error);
+    return json({ error: "로그아웃 처리에 실패했습니다." }, 500);
+  }
+}
+async function requireAdmin(request, env) {
+  const token = bearerToken(request);
+  const user = await authenticate(request, env);
+  if (!user?.id) {
+    const state = await adminSessionState(env, token);
+    return { error: state.revoked ? adminRevokedJson() : json({ error: "관리자 로그인이 필요합니다." }, 401) };
+  }
+  let allowed = false;
+  try { allowed = await isAdminAccount(user, env); } catch { allowed = false; }
+  if (!allowed) return { error: json({ error: "관리자 권한이 없습니다." }, 403) };
+  const state = await adminSessionState(env, token);
+  if (!state.active) return { error: state.revoked ? adminRevokedJson() : json({ error: "관리자 세션이 확인되지 않았습니다. 다시 로그인해 주세요.", code: "ADMIN_SESSION_REQUIRED" }, 401) };
   return { user };
 }
 async function handleAdminInquiries(request, env) {
@@ -3826,6 +3950,9 @@ export default {
     if (url.pathname === "/api/presence") return handlePresence(request, env);
     if (url.pathname === "/api/land-grab") return handleLandGrab(request, env);
     if (url.pathname === "/api/admin/access") return handleAdminAccess(request, env);
+    if (url.pathname === "/api/admin/sessions/register") return handleAdminSessionRegister(request, env);
+    if (url.pathname === "/api/admin/sessions/status") return handleAdminSessionStatus(request, env);
+    if (url.pathname === "/api/admin/sessions/release") return handleAdminSessionRelease(request, env);
     if (url.pathname === "/api/inquiries") return handleInquirySubmit(request, env);
     if (url.pathname === "/api/admin/inquiries" || url.pathname.startsWith("/api/admin/inquiries/")) return handleAdminInquiries(request, env);
     if (url.pathname === "/api/notices") return handlePublicNotices(request, env);
