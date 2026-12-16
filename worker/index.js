@@ -12,7 +12,7 @@ import {
   unitGroupKey,
   validateQuestionSet,
 } from "./question-rules.js";
-import { gateQuestions, summarizeRejections } from "./question-gate.js";
+import { GATE_VERSION, gateQuestions, summarizeRejections } from "./question-gate.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 const CORS_HEADERS = {
@@ -2850,7 +2850,7 @@ export default {
       try { return json(await testQuestionStorage(env)); }
       catch (error) { return json({ status: "failed", error: error.message || String(error) }, 500); }
     }
-    if (url.pathname === "/api/health") return json({ status: "ok", service: "study-worker", build: "2026-12-16-save-gate-v1" });
+    if (url.pathname === "/api/health") return json({ status: "ok", service: "study-worker", build: "2026-12-16-save-gate-v1", question_gate: GATE_VERSION });
     if (url.pathname === "/api/env-check" && request.method === "GET") {
       return json({
         worker: "study",
