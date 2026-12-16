@@ -14,8 +14,6 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 html,body,button,input,select,textarea,a{touch-action:manipulation}
 body{background:var(--bg);color:var(--ink);font-family:"Pretendard","Noto Sans KR",sans-serif;font-synthesis:none;line-height:1.5}
 input,select,textarea{font-family:inherit}
-/* iOS는 입력칸 글자가 16px 미만이면 포커스 때 화면을 확대하므로 입력칸은 16px 이상 유지 */
-@media(max-width:699px){input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:16px}}
 button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 button:disabled{cursor:default}
 button:focus-visible,input:focus-visible{outline:3px solid var(--pri);outline-offset:2px}
@@ -2175,3 +2173,11 @@ textarea:focus-visible){
 .app.v3 .drawer-logout{display:flex;align-items:center;gap:8px;margin:0;padding:6px 2px;border:0;border-radius:0;background:none;font-size:13.5px;font-weight:500;color:#8B95A1}
 .app.v3 .drawer-logout .drawer-ico{width:16px;height:16px;color:currentColor}
 @media (hover:hover) and (pointer:fine){.app.v3 .drawer-logout:hover{color:#4B5563}}
+
+/* 확대 방지 마무리: iOS는 포커스한 입력칸 글자가 16px 미만이면 화면을 자동 확대한다.
+   모바일에서는 입력칸 글자를 16px로 고정해(기존 15px 규칙보다 우선) 확대가 일어나지 않게 한다. */
+@media(max-width:699px){
+  input:not([type=checkbox]):not([type=radio]),
+  select,
+  textarea{font-size:16px!important}
+}
