@@ -3,8 +3,8 @@ import { useEffect } from 'react'
 // 열리면 뒤쪽 화면이 어두워지는(딤 처리) 오른쪽 메뉴 — v3 심플 시안
 // 위쪽 '학습' 그룹: 이번주 학습 전체보기 → (방학 중인 학기가 있을 때만) 방학 → 하루한자 → 하루속담/영어명언
 // 아래 '소식 · 계정' 그룹: (등록된 공지가 있을 때만) 공지사항 → (다자녀) 학생 변경
-// 메뉴 맨 아래(로그아웃 바로 위)에 「단원·장 선택」을 고정하고,
-// 테스트 계정(test0101~test0602)에만 그 아래 「🔄 단원·장 리셋」을 함께 둡니다.
+// 「단원·장 선택」은 메뉴 리스트(위 목록)의 맨 마지막 항목입니다 — 위 그룹들이 끝난 자리에 구분선만 이어 붙습니다.
+// 테스트 계정(test0101~test0602)에만 로그아웃 바로 위에 「🔄 단원·장 리셋」을 따로 둡니다.
 // 공지사항에는 읽지 않은 공지 건수를 빨간 배지로 표시합니다. 등록된 공지가 0건이면 공지사항 버튼을 숨깁니다.
 // 방학은 아직 방학 기간을 정하지 않았을 때 빨간 N 배지를 달아 알려 줍니다.
 const ICON = {
@@ -28,6 +28,9 @@ const Chevron = () => (
 
 export default function SideMenu({ open, onClose, onGo, onLogout, onSwitchStudent, hasMultipleStudents = false, name, grade = 1, unreadNoticeCount = 0, hasNotices = false, showVacation = false, vacationPending = false, canResetRange = false, onResetRange, rangeResetting = false }) {
   const unread = Number(unreadNoticeCount) || 0
+  const rangeItem = (
+    <button type="button" onClick={() => onGo('range')}><MenuIcon name="range" /><span className="drawer-label">단원·장 선택</span><Chevron /></button>
+  )
   useEffect(() => {
     if (!open) return undefined
     const h = (e) => { if (e.key === 'Escape') onClose() }
@@ -81,18 +84,21 @@ export default function SideMenu({ open, onClose, onGo, onLogout, onSwitchStuden
               </div>
             </div>
           )}
+          {/* 메뉴 리스트의 맨 마지막 순서: 단원·장 선택 (앞 그룹과 같은 목록으로 이어지게 구분선만 붙입니다) */}
+          <div className="drawer-tail">
+            <div className="drawer-items">{rangeItem}</div>
+          </div>
         </nav>
-        {/* 메뉴 전체에서 제일 아래(로그아웃 바로 위): 단원·장 선택 + (테스트 계정만) 단원·장 리셋 */}
-        <div className="drawer-last">
-          <div className="drawer-items">
-            <button type="button" onClick={() => onGo('range')}><MenuIcon name="range" /><span className="drawer-label">단원·장 선택</span><Chevron /></button>
-            {canResetRange && (
+        {/* 테스트 계정만: 로그아웃 바로 위에 단원·장 리셋 */}
+        {canResetRange && (
+          <div className="drawer-last">
+            <div className="drawer-items">
               <button type="button" className="drawer-reset" onClick={onResetRange} disabled={rangeResetting} aria-label="단원·장 리셋 (테스트 계정)">
                 <span className="drawer-label">{rangeResetting ? '리셋하는 중…' : '🔄 단원·장 리셋'}</span>
               </button>
-            )}
+            </div>
           </div>
-        </div>
+        )}
         {/* 회원탈퇴는 공식 홈페이지 푸터의 '회원탈퇴'(/withdraw)에서만 진행합니다. */}
         <div className="drawer-footer">
           <button className="drawer-logout" onClick={onLogout}><MenuIcon name="logout" />로그아웃</button>
