@@ -97,8 +97,8 @@ h1,h2,h3,p{margin:0}
 .q-underline{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:2px;text-decoration-color:currentColor;font-weight:inherit}
 /* 주관식 빈칸: 밑줄 문자를 그대로 그리면 폰트에서 이어져 몇 글자 빈칸인지 셀 수 없어,
    빈칸 한 글자를 칸 하나로 그립니다(__ = 두 칸, ____ = 네 칸). */
-.qblank{display:inline-flex;gap:.14em;vertical-align:baseline;margin:0 .12em}
-.qblank i{display:block;width:.5em;height:0;border-bottom:2px solid currentColor;transform:translateY(-.08em)}
+.qblank{display:inline-flex;gap:.36em;vertical-align:baseline;margin:0 .2em}
+.qblank i{display:block;width:.44em;height:0;border-bottom:2px solid currentColor;transform:translateY(-.06em)}
 /* 문제에 붙은 도형·그래프·표(SVG)와 삽화 */
 .qvisual{margin:0 0 18px;display:flex;justify-content:center}
 .qvisual img{max-width:100%;height:auto;border-radius:14px;border:1px solid var(--line,#E5E7EB);background:#fff}
