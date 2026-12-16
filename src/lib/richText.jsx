@@ -51,7 +51,8 @@ function toReact(nodes, path = 'rt') {
 /** 문제 본문·보기·해설 문자열을 밑줄이 살아 있는 React 조각으로 바꿉니다. */
 export function richText(input) {
   const text = String(input ?? '')
-  if (!text.includes('<')) return text
+  // 태그가 없어도 빈칸(_)은 한 글자씩 칸으로 그려야 하므로 그냥 돌려주지 않습니다.
+  if (!text.includes('<')) return text.includes('_') ? renderText(text, 'rt') : text
   const root = []
   const stack = [{ tag: null, children: root }]
   const pushText = (chunk) => { if (chunk) stack[stack.length - 1].children.push(chunk) }
