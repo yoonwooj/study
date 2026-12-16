@@ -224,6 +224,56 @@ expectPass("국가유산 용어로 쓴 정상 문항은 통과", choice({
   answer: "사적",
 }));
 
+// ── 2026-12-16 추가: 주관식 빈칸 뒤 조사·받침 불일치와 글자 겹침 ──────────
+expectBlock("㊺ 빈칸 뒤 조사 받침 불일치(확인라는 → 확인이라는)", short({
+  question: "토론에서 네 말은 __라는 뜻이야?라고 되묻는 절차는 무엇인가요? 알맞은 한 단어를 쓰세요.",
+  answer: "확인",
+}), "BLANK_PARTICLE_MISMATCH");
+expectBlock("㊻ 빈칸 뒤 이중 조사 표기(을(를))", short({
+  question: "대화할 때는 ___을(를) 지켜야 한다. 빈칸에 알맞은 말을 쓰시오.",
+  answer: "말차례",
+}), "BLANK_PARTICLE_MISMATCH");
+expectBlock("㊼ 빈칸 뒤 조사 받침 불일치(도움를 → 도움을)", short({
+  question: "우리 이웃과 사이좋게 지내려면 서로 __를 해야 해요. 빈칸에 알맞은 말을 쓰세요.",
+  answer: "도움",
+}), "BLANK_PARTICLE_MISMATCH");
+expectBlock("㊽ 받침 뒤에는 '으로'(평창로 → 평창으로)", short({
+  question: "겨울 방학에 가족과 함께 __로 여행을 다녀왔다. 빈칸에 알맞은 지명을 쓰시오.",
+  answer: "평창",
+}), "BLANK_PARTICLE_MISMATCH");
+expectBlock("㊾ 정답 뒤 같은 글자 겹침(마지막으로으로)", short({
+  question: "발표를 마무리하며 ‘_____으로’라고 말하세요. 빈칸에 알맞은 말을 쓰시오.",
+  answer: "마지막으로",
+}), "BLANK_ANSWER_DUPLICATE");
+expectBlock("㊿ 정답 뒤 낱말 겹침(3주차주차)", short({
+  question: "그래프에서 막대가 급격히 커지는 시기는 ___주차입니다.",
+  answer: "3주차",
+}), "BLANK_ANSWER_DUPLICATE");
+expectBlock("51 서술형 정답 뒤 '이다'가 붙음(춥다이다)", short({
+  question: "‘한랭하다’를 고유어로 바꾸면 __이다. 빈칸에 알맞은 말을 쓰세요.",
+  answer: "춥다",
+}), "BLANK_PARTICLE_MISMATCH");
+expectBlock("52 숫자 정답 받침 불일치(3를 → 3을)", short({
+  question: "9에서 5를 빼면 4가 됩니다. 9에서 _를 빼야 6이 될까요?",
+  answer: "3",
+}), "BLANK_PARTICLE_MISMATCH");
+expectPass("빈칸 뒤 조사가 정답 받침에 맞음(흐름을)", short({
+  question: "이야기의 __을 파악한다고 한다. 빈칸에 알맞은 말을 쓰시오.",
+  answer: "흐름",
+}));
+expectPass("숫자 정답 받침에 맞는 조사(3을)", short({
+  question: "9에서 _을 빼야 6이 될까요? 빈칸에 알맞은 수를 쓰시오.",
+  answer: "3",
+}));
+expectPass("'이다'는 모음으로 끝나는 정답 뒤에도 허용(태극기이다)", short({
+  question: "우리나라의 국기는 ___이다. 빈칸에 알맞은 말을 쓰시오.",
+  answer: "태극기",
+}));
+expectPass("빈칸 바로 뒤가 아닌 이중 조사 표기는 막지 않음", short({
+  question: "괄호 안의 '을(를)'처럼 두 형태를 쓴 표기를 무엇이라고 할까요? 정답은 __이다.",
+  answer: "조사",
+}));
+
 // 묶음 판정: 통과·차단이 섞여도 통과분만 남는지
 const mixed = gateQuestions([choice(), ox({ options: ["맞다", "틀리다"] }), short({ answer: "변한다" }), short()]);
 ok("묶음에서 불량 2건만 걸러지고 정상 2건은 남음", mixed.accepted.length === 2 && mixed.rejected.length === 2,

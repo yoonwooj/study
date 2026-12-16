@@ -315,6 +315,92 @@ function gateOx(row, { reject }) {
   if (/다음\s*중/.test(row.question)) reject("OX_CHOICE_PHRASE", "OX 발문에 '다음 중' 객관식 문구");
 }
 
+// ── 주관식 빈칸 뒤 조사·받침 불일치 (2026-12-16 윤우님 신고: 3400번 "확인라는") ──
+// 정답을 빈칸에 넣었을 때 뒤 글자와 받침이 맞지 않으면("확인라는", "도움를", "전개이라고")
+// 문장이 어색해집니다. 빈칸 바로 뒤의 조사와 이중 표기(을(를)·이(가)), 정답과 겹치는 글자를 막습니다.
+// 조건: 'has' 받침 있음, 'no' 받침 없음, 'r' 받침(ㄹ 제외) 뒤 '으로', 'nr' 받침 없음·ㄹ 뒤 '로', 'any' 항상 허용.
+const PARTICLE_RULES = [
+  ["이라는", "has"], ["이라고", "has"], ["이라서", "has"], ["이라면", "has"], ["이라도", "has"], ["이라니", "has"],
+  ["이지만", "has"], ["이니까", "has"], ["이도록", "has"], ["이면서", "has"], ["이었", "has"],
+  ["이에요", "any"], ["입니다", "any"], ["이며", "has"], ["이고", "has"], ["이지", "has"], ["이면", "has"],
+  ["이든", "has"], ["이나", "has"], ["이랑", "has"], ["이란", "has"], ["이야", "has"], ["이다", "any"], ["이라", "has"],
+  ["라는", "no"], ["라고", "no"], ["라서", "no"], ["라면", "no"], ["라도", "no"], ["라니", "no"],
+  ["지만", "no"], ["니까", "no"], ["도록", "no"], ["면서", "no"],
+  ["며", "no"], ["고", "no"], ["지", "no"], ["면", "no"], ["든", "no"], ["나", "no"], ["랑", "no"], ["란", "no"],
+  ["야", "no"], ["다", "no"], ["예요", "no"], ["였", "no"], ["라", "no"],
+  ["은", "has"], ["는", "no"], ["을", "has"], ["를", "no"], ["과", "has"], ["와", "no"], ["이", "has"], ["가", "no"],
+  ["으로", "r"], ["로", "nr"], ["아", "has"],
+];
+const PARTICLE_BOTH_FORM = /(?:은\(는\)|는\(은\)|이\(가\)|가\(이\)|을\(를\)|를\(을\)|와\(과\)|과\(와\)|은\/는|는\/은|이\/가|가\/이|을\/를|를\/을|와\/과|과\/와)/;
+const PARTICLE_BLANK = /[_\uFF3F]+|[○□]{2,}/g;
+const PARTICLE_LEAD = /^[\s'"”’)\]]*/;
+const PARTICLE_COPULA_AFTER_DA = /^(?:이다|입니다|이라고|이라는|이란|이에요|이었다|이며|이고|이지|이면|이지만|이니까|이도록|이면서|이든|이나|이랑|이야|이라|이래|이었)/;
+const DIGIT_JONG = { 0: 21, 1: 8, 2: 0, 3: 16, 4: 0, 5: 0, 6: 1, 7: 8, 8: 8, 9: 0 };
+
+function answerJongIndex(answer) {
+  const text = String(answer ?? "").replace(/<[^>]+>/g, "").trim().replace(/[\s'"”’)\].]+$/, "");
+  if (!text) return null;
+  const last = text[text.length - 1];
+  const code = last.charCodeAt(0) - 0xac00;
+  if (code >= 0 && code < 11172) return code % 28;
+  const digits = text.replace(/,/g, "");
+  if (/^\d+$/.test(digits)) return DIGIT_JONG[digits[digits.length - 1]] ?? null;
+  return null;
+}
+
+function particleConditionOk(cond, jong) {
+  if (jong == null) return null;
+  if (cond === "any") return true;
+  if (cond === "has") return jong !== 0;
+  if (cond === "no") return jong === 0;
+  if (cond === "r") return jong !== 0 && jong !== 8;
+  if (cond === "nr") return jong === 0 || jong === 8;
+  return true;
+}
+
+function gateBlankParticles(row, { reject }) {
+  const answer = squeeze(row.answer);
+  const question = String(row.question ?? "");
+  const jong = answerJongIndex(answer);
+  const sorted = PARTICLE_RULES.slice().sort((a, b) => b[0].length - a[0].length);
+  const blanks = [...question.matchAll(PARTICLE_BLANK)];
+  for (const blank of blanks) {
+    const tail = question.slice(blank.index + blank[0].length);
+    const lead = tail.match(PARTICLE_LEAD)[0];
+    const rest = tail.slice(lead.length);
+    const both = rest.match(PARTICLE_BOTH_FORM);
+    if (both) {
+      reject("BLANK_PARTICLE_MISMATCH", `빈칸 뒤에 두 형태 조사(${both[0]})가 붙음 — 정답 받침에 맞는 한 형태로 고쳐야 함`);
+      return;
+    }
+    // 정답 끝 두 글자 이상이 빈칸 뒤 글자와 그대로 겹침("마지막으로으로", "3주차주차")
+    for (let k = Math.min(4, answer.length); k >= 2; k -= 1) {
+      const tailText = answer.slice(-k);
+      if (!/^[가-힣]+$/.test(tailText)) continue;
+      if (rest.startsWith(tailText)) {
+        reject("BLANK_ANSWER_DUPLICATE", `정답 '${answer}' 뒤에 같은 글자(${tailText})가 겹침`);
+        return;
+      }
+    }
+    for (const [suffix, cond] of sorted) {
+      if (!rest.startsWith(suffix)) continue;
+      const next = rest[suffix.length] || "";
+      if (suffix.length === 1 && /[가-힣A-Za-z0-9]/.test(next)) continue;
+      const ok = particleConditionOk(cond, jong);
+      if (ok === false) {
+        reject("BLANK_PARTICLE_MISMATCH", `빈칸 뒤 조사 '${suffix}'가 정답 '${answer}'의 받침과 맞지 않음`);
+        return;
+      }
+      break;
+    }
+    // "춥다"·"먹다" 같은 서술형 정답 뒤에 "이다"가 붙어 "춥다이다"가 되는 경우
+    if (/다$/.test(answer) && PARTICLE_COPULA_AFTER_DA.test(rest)) {
+      reject("BLANK_PARTICLE_MISMATCH", `정답 '${answer}' 뒤에 '이다'가 붙어 문장이 어색함`);
+      return;
+    }
+  }
+}
+
 function gateShort(row, { reject, fixes }) {
   if (Array.isArray(row.options) && row.options.length) {
     fixes.push("주관식 보기 제거");
@@ -341,8 +427,10 @@ function gateShort(row, { reject, fixes }) {
   if (after.length === 1 || shared) {
     if (after.some((run) => run.length !== target)) {
       reject("SHORT_BLANK_MISMATCH", `빈칸 밑줄(${after.map((r) => r.length).join(",")})과 정답 글자 수(${target}) 불일치`);
+      return;
     }
   }
+  gateBlankParticles(row, { reject });
 }
 
 function gateVisual(row, { reject, fixes, allowPendingImages }) {
