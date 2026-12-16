@@ -1,5 +1,6 @@
 import { SUBJECTS } from '../curriculum.js'
 import { answerText, gsLabel } from '../lib/quiz.js'
+import { richText } from '../lib/richText.jsx'
 
 export default function ResultScreen({ run, subj, theme, grade, sem, onRetryWrong, onHome }) {
   const C = 2 * Math.PI * 54
@@ -20,7 +21,7 @@ export default function ResultScreen({ run, subj, theme, grade, sem, onRetryWron
           <section className="wrongs">
             <h3>틀린 문제 {run.wrongs.length}개</h3>
             {run.wrongs.map((w, k) => (
-              <div key={k} className="w"><b>{w.q}</b><p>정답: <strong>{answerText(w)}</strong></p><p className="why">{w.e}</p></div>
+              <div key={k} className="w"><b>{richText(w.q)}</b><p>정답: <strong>{answerText(w)}</strong></p><p className="why">{richText(w.e)}</p></div>
             ))}
           </section>
         )}
