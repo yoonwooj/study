@@ -14,6 +14,21 @@ import {
 } from "./question-rules.js";
 import { GATE_VERSION, gateQuestions, summarizeRejections } from "./question-gate.js";
 import {
+  LG_SIZE,
+  LG_SUBJECT_LABEL,
+  lgAddDays,
+  lgDatesBetween,
+  lgSeoulIso,
+  lgWeekEnd,
+  lgGenerateTiles,
+  lgPickPersonas,
+  lgScoreBoard,
+  lgPickAiTile,
+  LG_DEMO_OWNER_GRID,
+  lgDemoLayoutStars,
+} from "./land-grab.js";
+import { pickStaticQuestion, pickHanjaQuestion } from "./land-grab-questions.js";
+import {
   collectYesterdayWrongReview,
   pickFridayWeeklyReview,
   questionTypeKey,
@@ -3098,6 +3113,659 @@ async function handleAdminAccess(request, env) {
   }
 }
 
+// ── 🗺️ 지식 땅따먹기 (주간 5×5 보드 · 깃발 · 주간 결과) ─────────────────────────
+// 자녀 1명 × 주(월요일~일요일)마다 5×5 지식 지도 1개를 두고, 나와 랜덤 별명의 AI 상대 2명이
+// 깃발을 써서 빈 칸에 도전합니다. 칸 선택 → 짧은 객관식 1문제 → 정답 검증(서버) → 점령.
+// 점수 = 기본 2점(★ 2배 칸 4점) + 상하좌우 3칸 이상 연결 보너스(칸 수 - 2) × 2점.
+// 깃발 = 그 날 학습 세션을 20문제까지 마치면(1과목 완료) 하루 1개, 그 주(월~일) 안에 사용.
+// 주간 결과 = 25칸 완판 또는 일요일 자정 마감 시, 그리고 「🏆 지난주 결과」 버튼으로 확인.
+// 모든 접근은 Worker(service_role)가 로그인 사용자·자녀 소유권을 확인한 뒤 처리하고,
+// 문제의 정답 위치(answer_index)는 답을 제출하기 전까지 브라우저로 내려보내지 않습니다.
+const LG_SUBJECT_DB_NAME = { kor: "국어", math: "수학" };
+const landGrabPoolCache = new Map();
+const landGrabHanjaCache = { at: 0, rows: [] };
+
+function lgNeedsVisual(text) {
+  return /(그림|사진|그래프|도표|아래 표|다음 표|표를 보고|밑줄|색칠|㉠|㉡|㉢|<보기>|을 보고 고르|를 보고 알맞)/.test(String(text || ""));
+}
+
+// 국어(1~6학년)·수학(1~2학년): 학습 DB의 활성 객관식 5지선다 문항을 10분 동안 기억해 두고 씁니다.
+async function landGrabDbPool(env, grade, subjectName) {
+  const key = `${grade}:${subjectName}`;
+  const hit = landGrabPoolCache.get(key);
+  if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.items;
+  const units = await supabase(env,
+    `textbook_units?select=id&grade=eq.${Number(grade)}&subject=eq.${encodeURIComponent(subjectName)}&verification_status=eq.verified&limit=300`);
+  const ids = [...new Set((units || []).map((unit) => Number(unit.id)).filter((id) => Number.isFinite(id)))];
+  let rows = [];
+  if (ids.length) {
+    try {
+      rows = await supabase(env, "rpc/get_latest_student_quiz_questions_by_topic_v2", {
+        method: "POST",
+        body: JSON.stringify({ p_unit_ids: ids, p_topic_name: null }),
+      });
+    } catch (error) {
+      console.error("Land grab question pool failed:", error);
+      rows = [];
+    }
+  }
+  const items = (Array.isArray(rows) ? rows : [])
+    .filter((row) => ["객관식", "multiple_choice"].includes(row?.question_type) && validQuestionRow(row))
+    .filter((row) => !lgNeedsVisual(row.question))
+    .map((row) => ({
+      id: row.id,
+      question: String(row.question || "").trim(),
+      options: (row.options || []).map(String),
+      answer: String(row.answer),
+      explanation: String(row.explanation || ""),
+    }))
+    .filter((item) => item.question && item.options.length === 5 && item.options.includes(item.answer));
+  if (items.length) landGrabPoolCache.set(key, { at: Date.now(), items });
+  return items;
+}
+
+async function landGrabHanjaRows(env) {
+  if (landGrabHanjaCache.rows.length && Date.now() - landGrabHanjaCache.at < 10 * 60 * 1000) return landGrabHanjaCache.rows;
+  const rows = await supabase(env, "hanja_dictionary?select=character,meaning,reading,level,words&limit=200");
+  const list = Array.isArray(rows) ? rows : [];
+  if (list.length) {
+    landGrabHanjaCache.at = Date.now();
+    landGrabHanjaCache.rows = list;
+  }
+  return list;
+}
+
+// 칸 과목에 맞는 객관식 1문제를 고릅니다(정답 위치 포함 — 서버에만 보관).
+async function pickLandGrabQuestion(env, student, subjectCode, excludeIds, excludeTexts) {
+  const grade = Number(student.grade);
+  let picked = null;
+  if (subjectCode === "kor" || (subjectCode === "math" && grade <= 2)) {
+    const pool = await landGrabDbPool(env, grade, LG_SUBJECT_DB_NAME[subjectCode]);
+    if (pool.length) {
+      const fresh = pool.filter((item) => !excludeIds.has(String(item.id)) && !excludeTexts.has(item.question));
+      const freshShort = fresh.filter((item) => item.question.length <= 150);
+      const poolShort = pool.filter((item) => item.question.length <= 150);
+      const list = freshShort.length ? freshShort : fresh.length ? fresh : poolShort.length ? poolShort : pool;
+      const item = list[Math.floor(Math.random() * list.length)];
+      const options = shuffle(item.options);
+      picked = {
+        source: `db_${subjectCode}`,
+        question_id: item.id,
+        question_key: item.question,
+        question_text: item.question,
+        options,
+        answer_index: options.indexOf(item.answer),
+        explanation: item.explanation,
+      };
+    }
+  }
+  if (!picked && (subjectCode === "math" || subjectCode === "sang")) {
+    picked = pickStaticQuestion(subjectCode, grade, excludeTexts);
+  }
+  if (!picked && subjectCode === "hanja") {
+    try {
+      const rows = await landGrabHanjaRows(env);
+      picked = pickHanjaQuestion(rows, excludeTexts);
+    } catch (error) {
+      console.error("Land grab hanja load failed:", error);
+    }
+  }
+  return picked && picked.answer_index >= 0 ? picked : null;
+}
+
+const LG_BOARD_FIELDS = "id,student_id,user_id,week_start,grade,status,finish_reason,finished_at,created_at";
+const LG_PARTICIPANT_FIELDS = "id,board_id,slot,display_name,is_ai,student_id,accuracy,study_rate,next_move_at";
+
+async function lgLoadBoard(env, board) {
+  const [participants, tiles] = await Promise.all([
+    supabase(env, `land_grab_participants?select=${LG_PARTICIPANT_FIELDS}&board_id=eq.${board.id}&order=slot.asc`),
+    supabase(env, `land_grab_tiles?select=id,board_id,row,col,subject,is_star,owner_participant_id,owner_slot,claimed_at&board_id=eq.${board.id}&order=row.asc,col.asc`),
+  ]);
+  return { participants: participants || [], tiles: tiles || [] };
+}
+
+function lgPublicParticipant(p) {
+  return {
+    participant_id: p.participant_id,
+    slot: p.slot,
+    name: p.name,
+    display_name: p.display_name,
+    is_ai: p.is_ai,
+    is_me: p.is_me,
+    tiles: p.tiles,
+    base: p.base,
+    bonus: p.bonus,
+    total: p.total,
+    rank: p.rank,
+    groups: p.groups || [],
+  };
+}
+
+function lgBoardPayload(board, participants, tiles) {
+  const ranked = lgScoreBoard(tiles, participants);
+  const sortedTiles = [...tiles].sort((a, b) => (Number(a.row) - Number(b.row)) || (Number(a.col) - Number(b.col)));
+  return {
+    id: board.id,
+    week_start: board.week_start,
+    week_end: lgWeekEnd(board.week_start),
+    status: board.status,
+    finish_reason: board.finish_reason || null,
+    finished_at: board.finished_at || null,
+    participants: ranked.map(lgPublicParticipant),
+    tiles: sortedTiles.map((tile) => ({
+      row: Number(tile.row),
+      col: Number(tile.col),
+      subject: tile.subject,
+      is_star: tile.is_star === true,
+      owner_slot: tile.owner_slot == null ? null : Number(tile.owner_slot),
+    })),
+    empty_count: sortedTiles.filter((tile) => tile.owner_slot == null).length,
+    total_tiles: LG_SIZE * LG_SIZE,
+  };
+}
+
+function lgResultPayload(board, participants, tiles) {
+  const ranked = lgScoreBoard(tiles, participants);
+  const winner = ranked[0] || null;
+  const me = ranked.find((p) => p.slot === 0) || null;
+  return {
+    board_id: board.id,
+    week_start: board.week_start,
+    week_end: lgWeekEnd(board.week_start),
+    reason: board.finish_reason || "week_end",
+    finished_at: board.finished_at || null,
+    participants: ranked.map(lgPublicParticipant),
+    winner: winner ? { slot: winner.slot, name: winner.name, total: winner.total, is_me: winner.is_me } : null,
+    me: me ? { slot: me.slot, name: me.name, rank: me.rank, total: me.total, tiles: me.tiles, bonus: me.bonus } : null,
+    me_won: Boolean(winner && winner.is_me),
+  };
+}
+
+async function lgFinishBoard(env, board, reason) {
+  if (board.status === "finished") return board;
+  const now = new Date().toISOString();
+  const rows = await supabase(env, `land_grab_boards?id=eq.${board.id}&status=eq.open`, {
+    method: "PATCH",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify({ status: "finished", finish_reason: reason, finished_at: now, updated_at: now }),
+  });
+  return (Array.isArray(rows) && rows[0]) || { ...board, status: "finished", finish_reason: reason, finished_at: now };
+}
+
+// 시간이 지난 AI 상대의 차례를 처리합니다. 한 번 차례가 오면 빈 칸 하나를 노려 accuracy 확률로 점령하고,
+// 다음 차례는 다음 날(주간 안) 무작위 시간으로 잡습니다.
+async function lgRunAiMoves(env, board, participants, tiles) {
+  if (board.status !== "open") return { board, participants, tiles };
+  const nowMs = Date.now();
+  let latestBoard = board;
+  for (const ai of participants.filter((p) => p.is_ai)) {
+    let nextMs = ai.next_move_at ? Date.parse(ai.next_move_at) : NaN;
+    let guard = 0;
+    while (Number.isFinite(nextMs) && nextMs <= nowMs && guard < 7) {
+      guard += 1;
+      const target = lgPickAiTile(tiles, Number(ai.slot));
+      if (!target) break;
+      const moveDate = seoulDay(new Date(nextMs));
+      if (Math.random() < Number(ai.accuracy ?? 0.7)) {
+        const claimRows = await supabase(env,
+          `land_grab_tiles?board_id=eq.${board.id}&row=eq.${target.row}&col=eq.${target.col}&owner_slot=is.null`, {
+            method: "PATCH",
+            headers: { Prefer: "return=representation" },
+            body: JSON.stringify({ owner_participant_id: ai.id, owner_slot: Number(ai.slot), claimed_at: new Date(nextMs).toISOString() }),
+          });
+        if (Array.isArray(claimRows) && claimRows.length) {
+          target.owner_slot = Number(ai.slot);
+          target.owner_participant_id = ai.id;
+        }
+      }
+      const nextDate = lgAddDays(moveDate, 1);
+      let nextIso = null;
+      if (nextDate <= lgWeekEnd(board.week_start)) {
+        nextIso = lgSeoulIso(nextDate, 8 + Math.floor(Math.random() * 12), Math.floor(Math.random() * 60));
+      }
+      await supabase(env, `land_grab_participants?id=eq.${ai.id}`, {
+        method: "PATCH", body: JSON.stringify({ next_move_at: nextIso }),
+      });
+      ai.next_move_at = nextIso;
+      nextMs = nextIso ? Date.parse(nextIso) : NaN;
+    }
+  }
+  if (tiles.length && tiles.every((tile) => tile.owner_slot != null)) {
+    latestBoard = await lgFinishBoard(env, latestBoard, "board_full");
+  }
+  return { board: latestBoard, participants, tiles };
+}
+
+async function lgCreateBoard(env, user, student, weekStart) {
+  const grade = Number(student.grade);
+  let board = null;
+  try {
+    const inserted = await supabase(env, `land_grab_boards?select=${LG_BOARD_FIELDS}`, {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({ student_id: student.id, user_id: user.id, week_start: weekStart, grade }),
+    });
+    board = Array.isArray(inserted) ? inserted[0] : null;
+  } catch (error) {
+    const existing = await supabase(env,
+      `land_grab_boards?select=${LG_BOARD_FIELDS}&student_id=eq.${student.id}&week_start=eq.${weekStart}&limit=1`);
+    if (existing?.[0]) return existing[0];
+    throw error;
+  }
+  if (!board?.id) throw new Error("지식 땅따먹기 보드를 만들지 못했습니다.");
+
+  const personas = lgPickPersonas();
+  const participantRows = [
+    { board_id: board.id, slot: 0, display_name: "나", is_ai: false, student_id: student.id },
+    { board_id: board.id, slot: 1, display_name: personas[0].name, is_ai: true, accuracy: personas[0].accuracy, study_rate: personas[0].studyRate },
+    { board_id: board.id, slot: 2, display_name: personas[1].name, is_ai: true, accuracy: personas[1].accuracy, study_rate: personas[1].studyRate },
+  ];
+  const insertedParticipants = await supabase(env, `land_grab_participants?select=${LG_PARTICIPANT_FIELDS}`, {
+    method: "POST",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify(participantRows),
+  });
+  const participants = Array.isArray(insertedParticipants) ? insertedParticipants : [];
+  const tiles = lgGenerateTiles();
+  const today = seoulDate();
+  const weekEnd = lgWeekEnd(weekStart);
+  const days = lgDatesBetween(weekStart, today < weekEnd ? today : weekEnd);
+  // AI 상대는 월요일부터 오늘까지 공부한 날마다 깃발 1개씩을 써서 미리 땅을 차지해 둡니다.
+  // 혼자 들어와도 첫 화면부터 1~3위 경쟁과 연결 전략이 보이도록 하기 위해서입니다.
+  for (const ai of participants.filter((p) => p.is_ai)) {
+    const studyRate = Number(ai.study_rate ?? 0.8);
+    const accuracy = Number(ai.accuracy ?? 0.7);
+    for (const day of days) {
+      if (Math.random() >= studyRate) continue;
+      const target = lgPickAiTile(tiles, Number(ai.slot));
+      if (!target) break;
+      if (Math.random() < accuracy) {
+        target.owner_slot = Number(ai.slot);
+        target.owner_participant_id = ai.id;
+        target.claimed_at = lgSeoulIso(day, 9 + Math.floor(Math.random() * 10), Math.floor(Math.random() * 60));
+      }
+    }
+  }
+  const tomorrow = lgAddDays(today, 1);
+  for (const ai of participants.filter((p) => p.is_ai)) {
+    const nextIso = tomorrow <= weekEnd
+      ? lgSeoulIso(tomorrow, 8 + Math.floor(Math.random() * 12), Math.floor(Math.random() * 60))
+      : null;
+    await supabase(env, `land_grab_participants?id=eq.${ai.id}`, { method: "PATCH", body: JSON.stringify({ next_move_at: nextIso }) });
+    ai.next_move_at = nextIso;
+  }
+  await supabase(env, "land_grab_tiles", {
+    method: "POST",
+    headers: { Prefer: "return=minimal" },
+    body: JSON.stringify(tiles.map((tile) => ({
+      board_id: board.id,
+      row: tile.row,
+      col: tile.col,
+      subject: tile.subject,
+      is_star: tile.is_star,
+      owner_participant_id: tile.owner_participant_id || null,
+      owner_slot: tile.owner_slot ?? null,
+      claimed_at: tile.claimed_at || null,
+    }))),
+  });
+  if (tiles.every((tile) => tile.owner_slot != null)) board = await lgFinishBoard(env, board, "board_full");
+  return board;
+}
+
+// 깃발: 이번 주(월~오늘) 학습 세션을 20문제까지 마친 날마다 1개씩 지급합니다.
+// 오늘 이미 1과목 이상 끝낸 학생도 페이지에 들어오는 순간 오늘 치 깃발을 받습니다.
+async function lgSyncFlags(env, user, student, weekStart, today) {
+  const startIso = encodeURIComponent(`${weekStart}T00:00:00+09:00`);
+  const endIso = encodeURIComponent(`${lgAddDays(today, 1)}T00:00:00+09:00`);
+  let sessions = [];
+  try {
+    sessions = await supabase(env,
+      `student_quiz_sessions?select=created_at&user_id=eq.${user.id}&student_id=eq.${student.id}&current_index=eq.20&created_at=gte.${startIso}&created_at=lt.${endIso}&limit=500`);
+  } catch (error) {
+    console.error("Land grab flag sessions failed:", error);
+  }
+  const dates = new Set();
+  for (const row of sessions || []) {
+    const day = seoulDay(row.created_at);
+    if (day >= weekStart && day <= today) dates.add(day);
+  }
+  const existing = await supabase(env,
+    `land_grab_flags?select=flag_date&student_id=eq.${student.id}&flag_date=gte.${weekStart}&flag_date=lte.${today}`);
+  const have = new Set((existing || []).map((row) => row.flag_date));
+  const missing = [...dates].filter((day) => !have.has(day));
+  if (missing.length) {
+    await supabase(env, "land_grab_flags?on_conflict=student_id,flag_date", {
+      method: "POST",
+      headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
+      body: JSON.stringify(missing.map((day) => ({ student_id: student.id, flag_date: day, source: "daily_study" }))),
+    });
+  }
+  const flags = await supabase(env,
+    `land_grab_flags?select=id,flag_date,used_at&student_id=eq.${student.id}&flag_date=gte.${weekStart}&order=flag_date.asc`);
+  const list = flags || [];
+  const unused = list.filter((flag) => !flag.used_at);
+  return {
+    available: unused.length,
+    total_earned: list.length,
+    used: list.length - unused.length,
+    today_studied: dates.has(today),
+    today_flag_earned: list.some((flag) => flag.flag_date === today),
+    unused_dates: unused.map((flag) => flag.flag_date),
+  };
+}
+
+async function lgLastWeekResult(env, student, weekStart) {
+  try {
+    const rows = await supabase(env,
+      `land_grab_boards?select=${LG_BOARD_FIELDS}&student_id=eq.${student.id}&week_start=eq.${weekStart}&status=eq.finished&limit=1`);
+    if (!rows?.[0]) return null;
+    const loaded = await lgLoadBoard(env, rows[0]);
+    return lgResultPayload(rows[0], loaded.participants, loaded.tiles);
+  } catch (error) {
+    console.error("Land grab last week lookup failed:", error);
+    return null;
+  }
+}
+
+async function lgBuildState(env, user, student, { forceLastWeekRollover = false } = {}) {
+  const today = seoulDate();
+  const weekStart = mondayOfSeoulWeek();
+  const weekEnd = lgWeekEnd(weekStart);
+  const prevWeekStart = lgAddDays(weekStart, -7);
+
+  // 지난 주에 열려 있던 보드는 주간 마감 처리합니다(마감된 지난주 보드가 처음 생기면 결과를 한 번 보여 줍니다).
+  let rolledLastWeek = forceLastWeekRollover;
+  const stale = await supabase(env,
+    `land_grab_boards?select=${LG_BOARD_FIELDS}&student_id=eq.${student.id}&status=eq.open&week_start=lt.${weekStart}&limit=10`);
+  for (const row of stale || []) {
+    await lgFinishBoard(env, row, "week_end");
+    if (row.week_start === prevWeekStart) rolledLastWeek = true;
+  }
+
+  let boardRows = await supabase(env,
+    `land_grab_boards?select=${LG_BOARD_FIELDS}&student_id=eq.${student.id}&week_start=eq.${weekStart}&limit=1`);
+  let board = boardRows?.[0] || null;
+  if (!board) board = await lgCreateBoard(env, user, student, weekStart);
+
+  let loaded = await lgLoadBoard(env, board);
+  const moved = await lgRunAiMoves(env, board, loaded.participants, loaded.tiles);
+  board = moved.board;
+  loaded = { participants: moved.participants, tiles: moved.tiles };
+  if (board.status === "open" && loaded.tiles.length && loaded.tiles.every((tile) => tile.owner_slot != null)) {
+    board = await lgFinishBoard(env, board, "board_full");
+  }
+
+  const flags = await lgSyncFlags(env, user, student, weekStart, today);
+  const lastWeek = await lgLastWeekResult(env, student, prevWeekStart);
+  const boardPayload = lgBoardPayload(board, loaded.participants, loaded.tiles);
+  const boardResult = board.status === "finished" ? lgResultPayload(board, loaded.participants, loaded.tiles) : null;
+  const daysLeft = Math.max(0, Math.round((Date.parse(`${weekEnd}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000));
+
+  return {
+    ok: true,
+    student_id: student.id,
+    grade: Number(student.grade),
+    today,
+    now: new Date().toISOString(),
+    week: { start: weekStart, end: weekEnd, days_left: daysLeft },
+    board: boardPayload,
+    me: boardPayload.participants.find((p) => p.is_me) || null,
+    ranking: boardPayload.participants,
+    flags,
+    last_week: lastWeek,
+    board_result: boardResult,
+    just_finished_last_week: rolledLastWeek,
+    can_test: canResetStudentRange(user),
+    rules: { size: LG_SIZE, base: 2, star: 4, connect_min: 3, bonus_per_extra: 2 },
+  };
+}
+
+async function lgAsk(env, user, student, body) {
+  const row = Number(body.row);
+  const col = Number(body.col);
+  if (!Number.isInteger(row) || !Number.isInteger(col) || row < 0 || row >= LG_SIZE || col < 0 || col >= LG_SIZE) {
+    return json({ error: "칸 위치가 올바르지 않습니다." }, 400);
+  }
+  const state = await lgBuildState(env, user, student);
+  if (state.board.status !== "open") {
+    return json({ error: "이번 주 보드가 끝났어요. 결과를 확인해 주세요.", board_finished: true }, 409);
+  }
+  if (state.flags.available < 1) {
+    return json({ error: "깃발이 없어요. 오늘 학습을 완료하면 깃발 1개를 받아요." }, 409);
+  }
+  const tile = state.board.tiles.find((item) => item.row === row && item.col === col);
+  if (!tile) return json({ error: "칸을 찾지 못했습니다." }, 404);
+  if (tile.owner_slot != null) return json({ error: "이미 누군가 차지한 칸이에요." }, 409);
+  const me = state.board.participants.find((participant) => participant.is_me);
+  if (!me?.participant_id) return json({ error: "내 참가 정보를 찾지 못했습니다." }, 500);
+
+  const recent = await supabase(env,
+    `land_grab_attempts?select=question_id,question_text&student_id=eq.${student.id}&order=created_at.desc&limit=40`);
+  const excludeIds = new Set();
+  const excludeTexts = new Set();
+  for (const item of recent || []) {
+    if (item.question_id != null) excludeIds.add(String(item.question_id));
+    if (item.question_text) excludeTexts.add(item.question_text);
+  }
+  const question = await pickLandGrabQuestion(env, student, tile.subject, excludeIds, excludeTexts);
+  if (!question) return json({ error: "이 칸의 문제를 준비하지 못했어요. 잠시 후 다시 시도해 주세요." }, 503);
+
+  const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+  const inserted = await supabase(env, "land_grab_attempts?select=id,expires_at", {
+    method: "POST",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify({
+      board_id: state.board.id,
+      student_id: student.id,
+      participant_id: me.participant_id,
+      row,
+      col,
+      subject: tile.subject,
+      is_star: tile.is_star === true,
+      question_source: question.source,
+      question_id: question.question_id,
+      question_text: question.question_text,
+      options: question.options,
+      answer_index: question.answer_index,
+      explanation: question.explanation,
+      status: "pending",
+      expires_at: expiresAt,
+    }),
+  });
+  const attempt = Array.isArray(inserted) ? inserted[0] : null;
+  if (!attempt?.id) return json({ error: "문제를 준비하지 못했어요." }, 500);
+  return json({
+    ok: true,
+    attempt_id: attempt.id,
+    expires_at: attempt.expires_at,
+    tile: { row, col, subject: tile.subject, subject_label: LG_SUBJECT_LABEL[tile.subject], is_star: tile.is_star === true },
+    // 정답 위치·해설은 여기서 내려보내지 않습니다. 답을 제출한 뒤에만 알려 줍니다.
+    question: { text: question.question_text, options: question.options },
+    flags_available: state.flags.available,
+  });
+}
+
+async function lgAnswer(env, user, student, body) {
+  const attemptId = String(body.attempt_id || "");
+  const answerIndex = Number(body.answer_index);
+  if (!attemptId) return json({ error: "문제 정보가 없습니다." }, 400);
+  const rows = await supabase(env,
+    `land_grab_attempts?select=id,board_id,student_id,participant_id,row,col,options,answer_index,explanation,status,expires_at&id=eq.${attemptId}&student_id=eq.${student.id}&limit=1`);
+  const attempt = rows?.[0];
+  if (!attempt) return json({ error: "문제를 찾지 못했습니다. 다시 도전해 주세요." }, 404);
+  if (attempt.status !== "pending") return json({ error: "이미 답한 문제예요.", already_answered: true }, 409);
+  if (Date.parse(attempt.expires_at) < Date.now()) {
+    await supabase(env, `land_grab_attempts?id=eq.${attempt.id}&status=eq.pending`, {
+      method: "PATCH", body: JSON.stringify({ status: "expired" }),
+    });
+    return json({ error: "시간이 지나 문제가 만료되었어요. 다시 도전해 주세요." }, 409);
+  }
+  const optionCount = Array.isArray(attempt.options) ? attempt.options.length : 0;
+  if (!Number.isInteger(answerIndex) || answerIndex < 0 || answerIndex >= optionCount) {
+    return json({ error: "답안을 선택해 주세요." }, 400);
+  }
+
+  // 1) 같은 문제가 두 번 채점되지 않도록 pending 상태일 때만 먼저 바꿔 둡니다.
+  const isCorrect = Number(attempt.answer_index) === answerIndex;
+  const marked = await supabase(env, `land_grab_attempts?id=eq.${attempt.id}&status=eq.pending`, {
+    method: "PATCH",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify({ status: isCorrect ? "correct" : "wrong", is_correct: isCorrect, answered_at: new Date().toISOString() }),
+  });
+  if (!Array.isArray(marked) || !marked.length) return json({ error: "이미 답한 문제예요.", already_answered: true }, 409);
+
+  // 2) 깃발 1개 소모(정답·오답 모두). 깃발이 없으면 시도를 되돌립니다.
+  const weekStart = mondayOfSeoulWeek();
+  const unused = await supabase(env,
+    `land_grab_flags?select=id&student_id=eq.${student.id}&used_at=is.null&flag_date=gte.${weekStart}&order=flag_date.asc&limit=1`);
+  if (!unused?.length) {
+    await supabase(env, `land_grab_attempts?id=eq.${attempt.id}`, {
+      method: "PATCH", body: JSON.stringify({ status: "pending", is_correct: null, answered_at: null }),
+    });
+    return json({ error: "깃발이 없어요. 오늘 학습을 완료하면 깃발 1개를 받아요." }, 409);
+  }
+  await supabase(env, `land_grab_flags?id=eq.${unused[0].id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ used_at: new Date().toISOString(), used_board_id: attempt.board_id }),
+  });
+
+  // 3) 맞혔으면 빈 칸을 내 땅(slot 0)으로 점령합니다. 그 사이 이미 누가 차지했으면 점령하지 못합니다.
+  let claimed = false;
+  if (isCorrect) {
+    const patch = await supabase(env,
+      `land_grab_tiles?board_id=eq.${attempt.board_id}&row=eq.${attempt.row}&col=eq.${attempt.col}&owner_slot=is.null`, {
+        method: "PATCH",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({ owner_participant_id: attempt.participant_id, owner_slot: 0, claimed_at: new Date().toISOString() }),
+      });
+    claimed = Array.isArray(patch) && patch.length > 0;
+  }
+
+  const state = await lgBuildState(env, user, student);
+  return json({
+    ok: true,
+    correct: isCorrect,
+    claimed,
+    correct_index: Number(attempt.answer_index),
+    explanation: attempt.explanation || "",
+    flags_available: state.flags.available,
+    board: state.board,
+    me: state.me,
+    ranking: state.ranking,
+    board_finished: state.board.status === "finished",
+    result: state.board_result,
+    last_week: state.last_week,
+  });
+}
+
+// ── 테스트 계정(test0101~test0602) 전용: 지식 땅따먹기 데모/리셋 도구 ──────────
+async function lgTestReset(env, student) {
+  const boards = await supabase(env, `land_grab_boards?student_id=eq.${student.id}&select=id`, {
+    method: "DELETE", headers: { Prefer: "return=representation" },
+  });
+  const flags = await supabase(env, `land_grab_flags?student_id=eq.${student.id}&select=id`, {
+    method: "DELETE", headers: { Prefer: "return=representation" },
+  });
+  return { ok: true, cleared: { boards: Array.isArray(boards) ? boards.length : 0, flags: Array.isArray(flags) ? flags.length : 0 } };
+}
+
+async function lgTestDemoResult(env, user, student) {
+  const weekStart = mondayOfSeoulWeek();
+  const prevWeekStart = lgAddDays(weekStart, -7);
+  const prevWeekEnd = lgWeekEnd(prevWeekStart);
+  await supabase(env, `land_grab_boards?student_id=eq.${student.id}&week_start=eq.${prevWeekStart}`, {
+    method: "DELETE", headers: { Prefer: "return=minimal" },
+  });
+  const boardRows = await supabase(env, `land_grab_boards?select=${LG_BOARD_FIELDS}`, {
+    method: "POST",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify({
+      student_id: student.id, user_id: user.id, week_start: prevWeekStart, grade: Number(student.grade),
+      status: "finished", finish_reason: "board_full", finished_at: lgSeoulIso(prevWeekEnd, 23, 59),
+    }),
+  });
+  const board = Array.isArray(boardRows) ? boardRows[0] : null;
+  if (!board?.id) throw new Error("샘플 보드를 만들지 못했습니다.");
+  const personas = lgPickPersonas();
+  const participantRows = [
+    { board_id: board.id, slot: 0, display_name: "나", is_ai: false, student_id: student.id },
+    { board_id: board.id, slot: 1, display_name: personas[0].name, is_ai: true, accuracy: personas[0].accuracy, study_rate: personas[0].studyRate },
+    { board_id: board.id, slot: 2, display_name: personas[1].name, is_ai: true, accuracy: personas[1].accuracy, study_rate: personas[1].studyRate },
+  ];
+  const parts = await supabase(env, `land_grab_participants?select=${LG_PARTICIPANT_FIELDS}`, {
+    method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(participantRows),
+  });
+  const participants = Array.isArray(parts) ? parts : [];
+  const bySlot = new Map(participants.map((p) => [Number(p.slot), p]));
+  const baseTiles = lgGenerateTiles();
+  const stars = lgDemoLayoutStars();
+  const tileRows = baseTiles.map((tile) => {
+    const ownerSlot = LG_DEMO_OWNER_GRID[tile.row][tile.col];
+    const owner = bySlot.get(ownerSlot);
+    const day = lgAddDays(prevWeekStart, Math.min(6, tile.row + (tile.col % 3)));
+    return {
+      board_id: board.id,
+      row: tile.row,
+      col: tile.col,
+      subject: tile.subject,
+      is_star: stars.has(`${tile.row},${tile.col}`),
+      owner_participant_id: owner?.id || null,
+      owner_slot: ownerSlot,
+      claimed_at: lgSeoulIso(day, 15 + (tile.col % 5), (tile.row * 7 + tile.col * 11) % 60),
+    };
+  });
+  await supabase(env, "land_grab_tiles", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify(tileRows) });
+  const loaded = await lgLoadBoard(env, board);
+  return { ok: true, result: lgResultPayload(board, loaded.participants, loaded.tiles) };
+}
+
+async function lgTestFillBoard(env, user, student) {
+  const state = await lgBuildState(env, user, student);
+  if (state.board.status !== "open") return state;
+  const loaded = await lgLoadBoard(env, state.board);
+  const ais = loaded.participants.filter((p) => p.is_ai);
+  let index = 0;
+  for (const tile of loaded.tiles.filter((item) => item.owner_slot == null)) {
+    const owner = ais[index % ais.length];
+    index += 1;
+    await supabase(env, `land_grab_tiles?id=eq.${tile.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ owner_participant_id: owner.id, owner_slot: Number(owner.slot), claimed_at: new Date().toISOString() }),
+    });
+  }
+  await lgFinishBoard(env, { ...state.board, status: "open" }, "board_full");
+  return lgBuildState(env, user, student);
+}
+
+async function handleLandGrab(request, env) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
+  if (request.method !== "POST") return json({ error: "POST 요청만 허용됩니다." }, 405);
+  try { envCheck(env); } catch (error) { return json({ error: error.message }, 500); }
+  const user = await authenticate(request, env);
+  if (!user?.id) return json({ error: "로그인이 필요합니다." }, 401);
+  let body;
+  try { body = await request.json(); } catch { return json({ error: "요청 형식이 올바르지 않습니다." }, 400); }
+  try {
+    const student = await getOwnedStudent(body, user, env);
+    if (!student) return json({ error: "학습할 자녀를 선택해 주세요." }, 403);
+    if (![1, 2, 3, 4, 5, 6].includes(Number(student.grade))) return json({ error: "학년 정보를 확인하지 못했습니다." }, 403);
+    const action = String(body.action || "state");
+    if (action === "state") return json(await lgBuildState(env, user, student));
+    if (action === "ask") return await lgAsk(env, user, student, body);
+    if (action === "answer") return await lgAnswer(env, user, student, body);
+    if (action === "test_reset" || action === "test_demo_result" || action === "test_fill_board") {
+      if (!canResetStudentRange(user)) return json({ error: "테스트 계정(test0101~test0602)에서만 사용할 수 있습니다." }, 403);
+      if (action === "test_reset") return json(await lgTestReset(env, student));
+      if (action === "test_demo_result") return json(await lgTestDemoResult(env, user, student));
+      return json(await lgTestFillBoard(env, user, student));
+    }
+    return json({ error: "지원하지 않는 요청입니다." }, 400);
+  } catch (error) {
+    console.error("Land grab request failed:", error);
+    return json({ error: "지식 땅따먹기를 처리하지 못했습니다. 잠시 후 다시 시도해 주세요." }, 500);
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -3112,6 +3780,7 @@ export default {
     if (url.pathname === "/api/question-reports") return handleQuestionReportSubmit(request, env);
     if (url.pathname === "/api/admin/question-reports" || url.pathname.startsWith("/api/admin/question-reports/")) return handleAdminQuestionReports(request, env);
     if (url.pathname === "/api/presence") return handlePresence(request, env);
+    if (url.pathname === "/api/land-grab") return handleLandGrab(request, env);
     if (url.pathname === "/api/admin/access") return handleAdminAccess(request, env);
     if (url.pathname === "/api/inquiries") return handleInquirySubmit(request, env);
     if (url.pathname === "/api/admin/inquiries" || url.pathname.startsWith("/api/admin/inquiries/")) return handleAdminInquiries(request, env);
@@ -3139,7 +3808,7 @@ export default {
       try { return json(await testQuestionStorage(env)); }
       catch (error) { return json({ status: "failed", error: error.message || String(error) }, 500); }
     }
-    if (url.pathname === "/api/health") return json({ status: "ok", service: "study-worker", build: "2026-12-16-weekly-review-v2", question_gate: GATE_VERSION });
+    if (url.pathname === "/api/health") return json({ status: "ok", service: "study-worker", build: "2026-12-16-land-grab-v1", question_gate: GATE_VERSION });
     if (url.pathname === "/api/env-check" && request.method === "GET") {
       return json({
         worker: "study",

@@ -37,6 +37,7 @@ import InquiryPage from './components/InquiryPage.jsx'
 import NoticesPage from './components/NoticesPage.jsx'
 import ReportPage from './components/ReportPage.jsx'
 import VacationCalendar from './components/VacationCalendar.jsx'
+import LandGrabPage from './components/LandGrabPage.jsx'
 
 const SHOW_NOTICE = false // 안내 팝업 임시 비활성화 (다시 켜려면 true)
 const HOMEPAGE_URL = 'https://study-homepage.yoonwooj.workers.dev/'
@@ -1281,7 +1282,7 @@ export default function App() {
     )
   }
 
-  const special = { note: '오답노트', rec: '과목별 학습 기록', week: '이번주 학습 전체보기', hanja: '📜 하루한자', wisdom: Number(auth.settings?.grade || dailyGrade) <= 2 ? '💬 하루속담' : '💬 영어명언', notices: '📢 공지사항' }
+  const special = { note: '오답노트', rec: '과목별 학습 기록', week: '이번주 학습 전체보기', hanja: '📜 하루한자', wisdom: Number(auth.settings?.grade || dailyGrade) <= 2 ? '💬 하루속담' : '💬 영어명언', notices: '📢 공지사항', landgrab: '🗺️ 지식 땅따먹기' }
   // v3: 학습·오답노트·기록 탭은 화면 안에 제목이 있으므로 상단에는 로고만 두고,
   // 하루한자·명언·공지처럼 메뉴에서 들어오는 화면은 기존처럼 제목을 보여 줍니다.
   const showBrandLogo = ['learn', 'daily', 'note', 'rec'].includes(tab)
@@ -1383,6 +1384,14 @@ export default function App() {
         />
       )}
       {tab === 'week' && <WeekPage records={records.filter((r) => Number(r.g) === lockedGrade)} />}
+      {tab === 'landgrab' && (
+        <LandGrabPage
+          key={activeStudent?.id || 'student'}
+          accessToken={auth.access_token}
+          studentId={activeStudent?.id}
+          userId={auth.user?.id}
+        />
+      )}
       {tab === 'hanja' && <HanjaPage />}
       {tab === 'wisdom' && <DailyWisdomPage grade={lockedGrade || dailyGrade} />}
       {tab === 'notices' && (
