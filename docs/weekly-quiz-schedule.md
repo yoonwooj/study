@@ -57,3 +57,18 @@
 - 금요일 부족분: 월요일 1세션에 후보 2개만 있는 경우(다른 단원 세션 제외) → 주간 2개 + 같은 단원 활성
   `어려움` 18개로 20문제, 다른 단원 문항 0개.
 - 테스트 계정(`test03@test03.com`) 데이터는 검증 후 100% 원복.
+
+## 라이브 검증(배포 `c745b4c`·`5fbef9f`, 2026-12-16)
+
+- 라이브 `POST /api/student-daily-quiz` (수요일, test03): 어제(12-15) 세션에 신규 오답 3개(다른 단원 1개 포함)·
+  복습 배지 오답 2개를 심고 `start` → 20문제·7/7/6·복습 3문항(`is_yesterday_review`) 정확히 포함,
+  복습 배지 오답 2개 제외, 응답 플래그·단원명 정상. 1문제 후 재시작 `resumed:true` 유지,
+  20문제 완료 후 `sets_done` 1/5·재시작 `completed:true`. 다음 날 후보(모듈 검증)에서 복습 배지 오답 제외.
+- 라이브 `unit_review`: 단원 5 세트 완료 상태에서 `plan.state=unit_review` → `start mode=unit_review`가
+  20문제·7/7/6·`kind=unit_review`·단원 92 전용, 주간 복습 플래그 없음.
+- 라이브 `vacation_review`: 6단원 모두 완료 상태에서 `plan.state=vacation_review`(`겨울방학 총복습`) →
+  `start mode=vacation_review`가 20문제·7/7/6·`kind=vacation_review`·6개 단원(88~93) 분산, 주간 복습 플래그 없음.
+- 라이브 평일 기본(어제 세션 없음): 20문제·7/7/6·`yesterday_review_count:0`·`is_friday_review:false`, 플래그 0개.
+- 라이브 화면 캡처: `work/weekly-review-verify/screenshots/live-yesterday-review-badge-pc.png`
+  (실제 live 세션에서 `🔄 어제 틀린 문제 복습` 배지), `friday-review-badge-pc.png`·`friday-review-badge-mobile.png`
+  (라이브 프런트엔드에 금요일 응답을 주입한 `📌 금요일 주간 핵심 복습` 배지 화면 확인).
