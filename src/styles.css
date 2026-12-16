@@ -2197,3 +2197,28 @@ textarea:focus-visible){
   select,
   textarea{font-size:16px!important}
 }
+
+/* ── 단원평가 · 방학 총복습 (v3) ────────────────────────────────────────
+   오늘의 학습 화면의 진도 카드와 문제 풀이 상단 배지. 과목 색(--pri)만 사용하고
+   테두리·그라데이션 같은 장식은 두지 않습니다. */
+.lesson-state{gap:8px}
+.lesson-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.lesson-badge{
+  display:inline-flex;align-items:center;gap:6px;
+  min-width:0;padding:5px 10px;border-radius:999px;
+  background:var(--soft);color:var(--pri-text);
+  font-size:.8rem;font-weight:700;line-height:1.2;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.lesson-days{flex:0 0 auto;color:var(--sub);font-size:.8rem;font-weight:600}
+.lesson-state h2{font-size:1.05rem;line-height:1.35;letter-spacing:-.01em;word-break:keep-all}
+.lesson-state .sub{margin:0;line-height:1.5}
+.lesson-progress{height:6px;border-radius:999px;background:var(--soft);overflow:hidden}
+.lesson-progress span{display:block;height:100%;border-radius:999px;background:var(--pri)}
+.lesson-review .lesson-badge,.lesson-vacation .lesson-badge{background:var(--pri);color:var(--pri-ink)}
+.app.quiz .qkind{
+  flex:0 0 auto;padding:4px 9px;border-radius:999px;
+  background:var(--soft);color:var(--pri-text);
+  font-size:.72rem;font-weight:700;letter-spacing:-.01em;white-space:nowrap;
+}
+@media (prefers-color-scheme:dark){.app.quiz .qkind{background:var(--soft);color:var(--pri-text)}}

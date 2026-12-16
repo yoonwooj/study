@@ -107,6 +107,8 @@ export default function App() {
   const [daily, setDaily] = useState(() => loadUser(KEYS.daily, initialAuth?.user?.id && initialStudent?.id ? `${initialAuth.user.id}:${initialStudent.id}` : initialAuth?.user?.id, {}))
   const [quizLoading, setQuizLoading] = useState(false)
   const [quizError, setQuizError] = useState('')
+  // 단원평가·방학 총복습을 마친 뒤 오늘의 학습 화면이 다음 상태를 다시 불러오게 하는 신호입니다.
+  const [planVersion, setPlanVersion] = useState(0)
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
   const [dailyGrade, setDailyGrade] = useState(initialSettings?.grade ? Number(initialSettings.grade) : 1)
@@ -603,7 +605,7 @@ export default function App() {
       ...extra,
     })
   }
-  const startDaily = async (g, s = dailySem, subjName = dailySubject, unitId = null, topicName = '', selectedUnitName = '') => {
+  const startDaily = async (g, s = dailySem, subjName = dailySubject, unitId = null, topicName = '', selectedUnitName = '', mode = 'daily') => {
     const activeGrade = Number(auth?.settings?.grade ?? g) || 1
     const activeSem =
       s != null
@@ -612,7 +614,15 @@ export default function App() {
           ? Number(auth.settings.semester)
           : 1
     const activeUnit = selectedUnitName || auth?.settings?.unitName || dailyUnitName || ''
-    const label = `${activeGrade}학년${activeSem ? ` ${activeSem}학기` : ''} · ${subjName || ''}${activeUnit ? ` · ${activeUnit}` : ''}${topicName ? ` · ${topicName}` : ''}`
+    const isReviewLesson = mode === 'unit_review'
+    const isVacationLesson = mode === 'vacation_review'
+    const seasonLabel = activeSem === 1 ? '여름방학 총복습' : '겨울방학 총복습'
+    const label = isReviewLesson
+      ? `${activeGrade}학년 ${activeSem}학기 · ${activeUnit} 단원평가`
+      : isVacationLesson
+        ? `${activeGrade}학년 ${activeSem}학기 · ${seasonLabel}`
+        : `${activeGrade}학년${activeSem ? ` ${activeSem}학기` : ''} · ${subjName || ''}${activeUnit ? ` · ${activeUnit}` : ''}${topicName ? ` · ${topicName}` : ''}`
+    const kindBadge = isReviewLesson ? '단원평가' : isVacationLesson ? seasonLabel : ''
     setQuizLoading(true)
     setQuizError('')
     try {
@@ -705,11 +715,12 @@ export default function App() {
         return
       }
       const result = await startStudentDailyQuiz(auth.access_token, {
-        studentId: activeStudent?.id, grade: activeGrade, semester: activeSem, subject: subjName, unitName: activeUnit, unitId, topicName,
+        studentId: activeStudent?.id, grade: activeGrade, semester: activeSem, subject: subjName, unitName: activeUnit, unitId, topicName, mode,
       })
       if (result.completed) {
         const message = result.message || `오늘의 ${subjName} 과목 문제는 다 풀었습니다.`
         setQuizError(message)
+        setPlanVersion((v) => v + 1)
         window.alert(message)
         return
       }
@@ -719,6 +730,8 @@ export default function App() {
       begin(result.questions, label, 'daily', false, {
         dgrade: activeGrade, dsem: activeSem, dsubject: subjName, dunitName: activeUnit, dtopicName: topicName,
         serverBacked: true, serverSessionId: result.session_id, dunitId: unitId,
+        lessonMode: result.kind || mode,
+        kindBadge,
         i: Number(result.current_index) || 0,
         score: Number(result.correct_count) || 0,
         resumed: Boolean(result.resumed),
@@ -806,6 +819,7 @@ export default function App() {
               unitId: run.dunitId,
               unitName: run.dunitName,
               topicName: run.dtopicName || '',
+              mode: run.lessonMode || 'daily',
             })
             if (resumed.completed) {
               setRun({
@@ -909,13 +923,19 @@ export default function App() {
         saveUser(KEYS.daily, activeStorageId, d)
       }
     }
+    // 학습 한 세트·단원평가·방학 총복습이 끝나면 오늘의 학습 상태를 새로 받아 오게 합니다.
+    setPlanVersion((v) => v + 1)
     return setRun({
       ...run,
       finished: true,
       saved,
-      dailyCompleteMessage: run.serverBacked && run.qs.length === 20
-        ? `오늘의 ${run.dsubject || dailySubject} 과목 문제는 다 풀었습니다.`
-        : '',
+      dailyCompleteMessage: run.lessonMode === 'unit_review'
+        ? '단원평가를 마쳤어요. 다음 단원으로 넘어갈게요.'
+        : run.lessonMode === 'vacation_review'
+          ? '오늘의 방학 총복습을 마쳤어요.'
+          : run.serverBacked && run.qs.length === 20
+            ? `오늘의 ${run.dsubject || dailySubject} 과목 문제는 다 풀었습니다.`
+            : '',
     })
   }
   const quit = async () => {
@@ -1102,6 +1122,7 @@ export default function App() {
         onReport={reportQuestion}
         submitting={submitting}
         submitError={submitError}
+        badge={run.kindBadge || ''}
       />
     )
   }
@@ -1191,6 +1212,7 @@ export default function App() {
           daily={daily}
           streak={streak}
           onStart={startDaily}
+          planRefreshToken={planVersion}
         />
       )}
       {tab === 'note' && (

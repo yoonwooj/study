@@ -53,13 +53,19 @@ export async function fetchStudentLearningCatalog(accessToken, { grade, semester
 export async function fetchStudentLearningRanges(accessToken, grade, studentId) {
   return studentQuizRequest(accessToken, { action: 'get_ranges', grade, student_id: studentId })
 }
+// 오늘의 학습 상태(단원 학습 / 단원평가 7일 / 방학 총복습)와 지금 배울 단원·장을 받아 옵니다.
+export async function fetchStudentQuizPlan(accessToken, { grade, subject, semester = null, studentId }) {
+  return studentQuizRequest(accessToken, {
+    action: 'plan', grade, subject, semester, student_id: studentId,
+  })
+}
 export async function saveStudentLearningRange(accessToken, { grade, semester, subject, unitId, topicName, studentId }) {
   return studentQuizRequest(accessToken, {
     action: 'save_range', grade, semester, subject, unit_id: unitId, topic_name: topicName, student_id: studentId,
   })
 }
-export async function startStudentDailyQuiz(accessToken, { grade, semester, subject, unitName = '', unitId = null, topicName = '', preview = false, studentId }) {
-  return studentQuizRequest(accessToken, { action: 'start', grade, semester, subject, unitName, unitId, topicName, preview, student_id: studentId })
+export async function startStudentDailyQuiz(accessToken, { grade, semester, subject, unitName = '', unitId = null, topicName = '', preview = false, mode = 'daily', studentId }) {
+  return studentQuizRequest(accessToken, { action: 'start', grade, semester, subject, unitName, unitId, topicName, preview, mode, student_id: studentId })
 }
 export async function submitStudentDailyAnswer(accessToken, { sessionId, questionIndex, answer, studentId }) {
   return studentQuizRequest(accessToken, {

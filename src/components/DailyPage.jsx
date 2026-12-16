@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { todayLabel, ymd } from '../lib/date.js'
 import { SUBJECT_THEME } from '../lib/theme.js'
-import { fetchStudentLearningCatalog, fetchStudentLearningRanges, saveStudentLearningRange } from '../lib/supabase.js'
+import { fetchStudentLearningCatalog, fetchStudentLearningRanges, fetchStudentQuizPlan, saveStudentLearningRange } from '../lib/supabase.js'
 
 const DAILY_N = 20
 
@@ -39,6 +39,7 @@ export default function DailyPage({
   openRangePickerRequest = 0,
   loading = false,
   error = '',
+  planRefreshToken = 0,
 }) {
   const activeGrade = onlyGrade ?? grade
   const gradeSubjects = SUBJECTS_BY_GRADE[activeGrade] || SUBJECTS_BY_GRADE[1]
@@ -55,6 +56,10 @@ export default function DailyPage({
   const [rangeSaving, setRangeSaving] = useState(false)
   const [rangeLoading, setRangeLoading] = useState(false)
   const [rangeError, setRangeError] = useState('')
+  // 오늘의 학습 상태: 단원 학습(daily) · 단원평가 7일(unit_review) · 방학 총복습(vacation_review)
+  const [plan, setPlan] = useState(null)
+  const [planLoading, setPlanLoading] = useState(false)
+  const [planError, setPlanError] = useState('')
   const activeSubject = subject && gradeSubjects.includes(subject)
     ? subject
     : gradeSubjects.includes(innerSubject)
@@ -106,6 +111,33 @@ export default function DailyPage({
     setShowRangePicker(true)
     setPendingNextSubject('')
   }, [pendingNextSubject, onSubject])
+
+  // 오늘의 학습 상태(단원 학습 / 단원평가 / 방학 총복습)를 서버에서 받아 옵니다.
+  // 단원 진도·7일 단원평가 기간·방학 판단은 모두 서버(get_student_quiz_plan)가 합니다.
+  useEffect(() => {
+    if (!accessToken || !studentId) return undefined
+    let alive = true
+    setPlanLoading(true)
+    setPlanError('')
+    fetchStudentQuizPlan(accessToken, {
+      studentId,
+      grade: activeGrade,
+      subject: activeSubject,
+      semester: activeSem || null,
+    })
+      .then((result) => { if (alive) setPlan(result) })
+      .catch((error) => { if (alive) setPlanError(error.message || '오늘의 학습을 불러오지 못했습니다.') })
+      .finally(() => { if (alive) setPlanLoading(false) })
+    return () => { alive = false }
+  }, [accessToken, studentId, activeGrade, activeSubject, activeSem, planRefreshToken])
+
+  // 단원평가·방학 총복습 기간에는 학습 범위 선택 창을 강제로 열지 않습니다.
+  useEffect(() => {
+    if (plan && plan.state !== 'daily') {
+      setShowRangePicker(false)
+      setIsFirstRangeSetup(false)
+    }
+  }, [plan])
 
   useEffect(() => {
     if (!gradeSubjects.includes(activeSubject)) {
@@ -303,12 +335,26 @@ export default function DailyPage({
   }).length
   const showSemesterRow = typeof onSemester === 'function'
 
+  // 상단 타이틀: 지금이 단원평가 기간인지, 방학 총복습 기간인지에 따라 문구를 바꿉니다.
+  const planState = plan?.state || 'daily'
+  const vacationLabel = plan?.vacation?.label || (Number(plan?.semester ?? activeSem) === 1 ? '여름방학 총복습' : '겨울방학 총복습')
+  const heroTitle = planState === 'unit_review'
+    ? '단원평가 기간입니다.'
+    : planState === 'vacation_review'
+      ? `${Number(plan?.semester ?? activeSem) === 1 ? '여름방학' : '겨울방학'} 기간입니다.`
+      : `⭐ 오늘의 학습 · ${activeGrade}학년${activeSem ? ` ${activeSem}학기` : ''} · ${activeSubject}`
+  const planUnit = plan?.unit || null
+  const planReview = plan?.review || null
+  const canStartReview = planState === 'unit_review' && Boolean(planReview?.key)
+  const canStartVacation = planState === 'vacation_review'
+  const canStartDaily = planState === 'daily' && Boolean(planUnit?.unit_id)
+
   return (
     <>
       <main className="page">
         <section className="hero">
           <small>{todayLabel()}</small>
-          <b>⭐ 오늘의 학습 · {activeGrade}학년{activeSem ? ` ${activeSem}학기` : ''} · {activeSubject}</b>
+          <b>{heroTitle}</b>
         </section>
 
         <section className="card streak">
@@ -321,6 +367,44 @@ export default function DailyPage({
           </div>
           <span className="streak-count">{doneCount} / {gradeSubjects.length}</span>
         </section>
+
+        {planState === 'unit_review' && planReview && (
+          <section className="card lesson-state lesson-review">
+            <div className="lesson-head">
+              <span className="lesson-badge">📝 단원평가</span>
+              <span className="lesson-days">D-{planReview.days_left}</span>
+            </div>
+            <h2>{planReview.unit_name}</h2>
+            <p className="sub">이번 주 안에 20문제를 풀면 다음 단원으로 넘어가요. 7일이 지나도 자동으로 넘어가요.</p>
+          </section>
+        )}
+
+        {planState === 'vacation_review' && (
+          <section className="card lesson-state lesson-vacation">
+            <div className="lesson-head">
+              <span className="lesson-badge">🎒 {vacationLabel}</span>
+              <span className="lesson-days">{plan?.units_done || 0}/{plan?.units_total || 0}단원</span>
+            </div>
+            <h2>{Number(plan?.semester ?? activeSem) === 1 ? '1학기 전체 복습' : '2학기 전체 복습'}</h2>
+            <p className="sub">이번 학기 모든 단원에서 20문제씩 골고루 나와요.</p>
+          </section>
+        )}
+
+        {planState === 'daily' && planUnit && (
+          <section className="card lesson-state">
+            <div className="lesson-head">
+              <span className="lesson-badge">{planUnit.unit_number}. {planUnit.unit_name}</span>
+              <span className="lesson-days">{planUnit.sets_done}/{planUnit.sets_required}세트</span>
+            </div>
+            <h2>{planUnit.topic}</h2>
+            <div className="lesson-progress" role="presentation">
+              <span style={{ width: `${Math.min(100, Math.round(((planUnit.sets_done || 0) / (planUnit.sets_required || 5)) * 100))}%` }} />
+            </div>
+            <p className="sub">{(planUnit.sets_done || 0) + 1 >= (planUnit.sets_required || 5)
+              ? '이 세트를 마치면 단원평가가 열려요.'
+              : `${Math.max(1, (planUnit.sets_required || 5) - (planUnit.sets_done || 0))}세트 더 하면 단원평가가 열려요.`}</p>
+          </section>
+        )}
 
         <section className="sel">
           <div className="sel-row">
@@ -438,6 +522,7 @@ export default function DailyPage({
           {catalogError && <p className="err" role="alert">{catalogError}</p>}
         </section>
         {error && <p className="err" role="alert">{error}</p>}
+        {planError && <p className="err" role="alert">{planError}</p>}
 
       </main>
 
@@ -446,8 +531,21 @@ export default function DailyPage({
           <button
             type="button"
             className="btn block"
-            disabled={loading || (rangeLoading && !(rangeConfigs[activeSubject]?.unitId && rangeConfigs[activeSubject]?.topic))}
+            disabled={loading || planLoading || (rangeLoading && !(rangeConfigs[activeSubject]?.unitId && rangeConfigs[activeSubject]?.topic))}
             onClick={() => {
+              // 단원평가·방학 총복습은 서버가 정한 오늘의 학습을 그대로 시작합니다.
+              if (canStartReview) {
+                onStart(activeGrade, plan.semester, activeSubject, null, '', planReview.unit_name || '', 'unit_review')
+                return
+              }
+              if (canStartVacation) {
+                onStart(activeGrade, plan.semester, activeSubject, null, '', '', 'vacation_review')
+                return
+              }
+              if (canStartDaily) {
+                onStart(activeGrade, plan.semester, activeSubject, planUnit.unit_id, planUnit.topic || '', planUnit.unit_name || '', 'daily')
+                return
+              }
               const activeConfigured = Boolean(rangeConfigs[activeSubject]?.unitId && rangeConfigs[activeSubject]?.topic)
               if (!activeConfigured) {
                 // 아직 이 과목의 학습 범위가 없으면 안내만 하지 않고 선택 창을 바로 엽니다.
@@ -462,7 +560,11 @@ export default function DailyPage({
               onStart(activeGrade, activeSem, activeSubject, selectedUnitId, selectedTopic, selectedUnit?.unit_name || '')
             }}
           >
-            {loading ? '문제 준비 중…' : `${activeSubject} 문제 풀기`}
+            {loading ? '문제 준비 중…' : canStartReview
+              ? '단원평가 풀기 (20문제)'
+              : canStartVacation
+                ? `${vacationLabel} 풀기 (20문제)`
+                : `${activeSubject} 문제 풀기 (20문제)`}
           </button>
         </div>
       </div>

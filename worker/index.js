@@ -208,6 +208,28 @@ async function syncWrongNoteFromAnswer(env, userId, studentId, ctx, question, is
   });
 }
 
+async function getStudentQuizPlan(body, user, env) {
+  const student = await getOwnedStudent(body, user, env);
+  if (!student) return json({ error: "학습할 자녀를 선택해 주세요." }, 403);
+  const grade = Number(body.grade);
+  if (grade !== Number(student.grade)) return json({ error: "선택한 자녀의 학년 정보와 일치하지 않습니다." }, 403);
+  if (![1, 2, 3, 4, 5, 6].includes(grade)) return json({ error: "학년 값이 올바르지 않습니다." }, 400);
+  const subject = String(body.subject || "").trim();
+  if (!subject) return json({ error: "과목을 선택해 주세요." }, 400);
+  const semester = body.semester == null || body.semester === "" ? null : Number(body.semester);
+  if (semester !== null && ![1, 2].includes(semester)) return json({ error: "학기 값이 올바르지 않습니다." }, 400);
+  const plan = await getQuizPlan(env, user.id, student.id, grade, subject, semester);
+  if (!plan?.ok) {
+    const messages = {
+      subscription_inactive: "유효한 이용권이 없습니다. 관리자에게 이용권 등록을 요청해 주세요.",
+      grade_not_assigned: "관리자가 학습 허용 학년을 아직 지정하지 않았습니다. 관리자에게 문의해 주세요.",
+      grade_mismatch: `이 계정은 ${plan?.allowed_grade}학년 학습만 이용할 수 있습니다.`,
+    };
+    return json({ error: messages[plan?.reason] || "학습 정보를 확인하지 못했습니다." }, 403);
+  }
+  return json(plan);
+}
+
 async function getStudentCatalog(body, user, env) {
   const student = await getOwnedStudent(body, user, env);
   if (!student) return json({ error: "학습할 자녀를 선택해 주세요." }, 403);
@@ -271,30 +293,9 @@ function topicTitles(unit) {
 }
 
 async function advanceWeeklyRange(row, weekStart, env) {
-  const units = await supabase(env,
-    `textbook_units?select=id,unit_number,unit_name,detailed_topics&grade=eq.${row.grade}&semester=eq.${row.semester}&subject=eq.${encodeURIComponent(row.subject)}&order=unit_number.asc`);
-  if (!Array.isArray(units) || !units.length) return { ...row, week_start: weekStart };
-  let unitIndex = units.findIndex((unit) => String(unit.id) === String(row.unit_id));
-  if (unitIndex < 0) unitIndex = 0;
-  let unit = units[unitIndex];
-  let topics = topicTitles(unit);
-  let topicIndex = topics.indexOf(row.topic_name);
-  if (topicIndex < 0) topicIndex = 0;
-  if (topicIndex + 1 < topics.length) {
-    topicIndex += 1;
-  } else {
-    unitIndex = (unitIndex + 1) % units.length;
-    unit = units[unitIndex];
-    topics = topicTitles(unit);
-    topicIndex = 0;
-  }
-  return {
-    ...row,
-    unit_id: unit.id,
-    topic_name: topics[topicIndex] || unit.unit_name,
-    week_start: weekStart,
-    updated_at: new Date().toISOString(),
-  };
+  // 단원 진도(하루 세트 → 단원평가 → 다음 단원)는 get_student_quiz_plan이 이끕니다.
+  // 주가 바뀌면 '이번 주 학습 범위는 한 번만 바꿀 수 있다'는 잠금만 풀어 줍니다.
+  return { ...row, week_start: weekStart, updated_at: new Date().toISOString() };
 }
 
 async function getStudentLearningRanges(body, user, env) {
@@ -340,15 +341,10 @@ async function saveStudentLearningRange(body, user, env) {
     `student_learning_ranges?select=grade,semester,subject,unit_id,topic_name,week_start,updated_at&user_id=eq.${user.id}&student_id=eq.${student.id}&grade=eq.${grade}&subject=eq.${encodeURIComponent(subject)}&limit=1`);
   if (existing?.[0]) {
     const savedRange = existing[0];
-    if (savedRange.week_start < weekStart) {
-      const advanced = await advanceWeeklyRange(savedRange, weekStart, env);
-      await supabase(env, "student_learning_ranges?on_conflict=student_id,subject", {
-        method: "POST",
-        headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
-        body: JSON.stringify({ ...advanced, user_id: user.id, student_id: student.id }),
-      });
+    // 이번 주에 이미 정한 범위는 바꿀 수 없고, 지난주 범위는 이번 주에 한 번 바꿀 수 있습니다.
+    if (savedRange.week_start >= weekStart) {
+      return json({ error: "이번 주 학습 범위는 이미 저장되어 변경할 수 없습니다.", locked: true }, 409);
     }
-    return json({ error: "이번 주 학습 범위는 이미 저장되어 변경할 수 없습니다.", locked: true }, 409);
   }
   const units = await supabase(env,
     `textbook_units?select=id,unit_name,detailed_topics&id=eq.${unitId}&grade=eq.${grade}&semester=eq.${semester}&subject=eq.${encodeURIComponent(subject)}&limit=1`);
@@ -406,6 +402,277 @@ async function questionExtrasById(env, rows) {
   }
 }
 
+// ── 단원평가 · 방학 총복습 ────────────────────────────────────────────────
+// 학생이 단원의 예정 세트(보통 5세트)를 모두 마치면 7일 동안 단원평가가 열리고,
+// 단원평가를 마치거나 7일이 지나면 다음 단원으로 넘어갑니다. 한 학기의 모든 단원이
+// 끝나면 여름방학/겨울방학 총복습이 됩니다. 진도 계산은 DB 함수(get_student_quiz_plan)가 맡습니다.
+const SUBJECT_CODE_BY_NAME = { "국어": "kor", "수학": "math", "통합": "mor", "도덕": "mor", "사회": "soc", "과학": "sci" };
+const DIFFICULTY_WEIGHT = { "최상": 1.5, "어려움": 1.3, "보통": 1.1, "쉬움": 1.0 };
+
+function validQuestionRow(row) {
+  if (typeof row.question !== "string" || !row.question.trim()) return false;
+  if (["객관식", "multiple_choice"].includes(row.question_type)) {
+    return Array.isArray(row.options) && row.options.length === 5 && row.options.includes(row.answer);
+  }
+  if (row.question_type === "OX") {
+    return Array.isArray(row.options) && row.options.length === 2 && ["O", "X"].includes(row.answer);
+  }
+  if (row.question_type === "주관식") return typeof row.answer === "string" && row.answer.trim().length > 0;
+  return false;
+}
+function questionTypeKey(row) {
+  return ["객관식", "multiple_choice"].includes(row.question_type) ? "choice" :
+    row.question_type === "OX" ? "ox" : "short";
+}
+
+async function getQuizPlan(env, userId, studentId, grade, subject, semester) {
+  return supabase(env, "rpc/get_student_quiz_plan", {
+    method: "POST",
+    body: JSON.stringify({
+      p_user_id: userId, p_student_id: studentId, p_grade: grade,
+      p_subject: subject, p_semester: semester,
+    }),
+  });
+}
+
+async function recordQuizCompletion(env, sessionId, userId) {
+  try {
+    return await supabase(env, "rpc/record_quiz_completion", {
+      method: "POST",
+      body: JSON.stringify({ p_session_id: sessionId, p_user_id: userId }),
+    });
+  } catch (error) {
+    console.error("Quiz completion record failed:", error);
+    return null;
+  }
+}
+
+// 단원평가·방학 총복습 20문제: 이 학생이 많이 틀린 문제 → 전체 학생 오답률 → 어려운 문제 순으로
+// 점수를 매기고, 5지선다 7 · OX 7 · 주관식 6의 균형을 지키며 주제(단원)를 고루 섞습니다.
+async function pickReviewQuestions(env, rows, { studentId, count = 20, groupOf }) {
+  const ids = [...new Set(rows.map((row) => Number(row.id)).filter((id) => Number.isFinite(id)))];
+  if (!ids.length) return [];
+  const [globalRows, studentRows] = await Promise.all([
+    supabase(env, `question_stats?select=question_id,attempts,wrongs&question_id=in.(${ids.join(",")})`).catch(() => []),
+    supabase(env, `student_question_stats?select=question_id,attempts,wrongs&student_id=eq.${studentId}&question_id=in.(${ids.join(",")})`).catch(() => []),
+  ]);
+  const globalStats = new Map((globalRows || []).map((row) => [String(row.question_id), row]));
+  const studentStats = new Map((studentRows || []).map((row) => [String(row.question_id), row]));
+  const scoreOf = (row) => {
+    const mine = studentStats.get(String(row.id));
+    const all = globalStats.get(String(row.id));
+    const myRatio = mine && Number(mine.attempts) > 0 ? Number(mine.wrongs) / Number(mine.attempts) : 0;
+    const allRatio = all && Number(all.attempts) > 0 ? Number(all.wrongs) / Number(all.attempts) : 0;
+    const weight = DIFFICULTY_WEIGHT[row.difficulty] || 1.0;
+    const wrongBonus = mine ? Math.min(Number(mine.wrongs) || 0, 5) * 0.2 : 0;
+    const seenBonus = mine ? Math.min(Number(mine.attempts) || 0, 4) * 0.08 : 0;
+    return myRatio * 3 + allRatio * 2 + wrongBonus + seenBonus + (weight - 1);
+  };
+  const typeOf = (row) => questionTypeKey(row);
+  const groupKey = (row) => (groupOf ? groupOf(row) : String(row.unit_id));
+
+  // 주제·단원을 번갈아 가며 뽑아 한 곳에 몰리지 않게 합니다.
+  const takeSpread = (list, n, pickedIds) => {
+    const buckets = new Map();
+    for (const row of list) {
+      if (pickedIds.has(String(row.id))) continue;
+      const key = groupKey(row);
+      if (!buckets.has(key)) buckets.set(key, []);
+      buckets.get(key).push(row);
+    }
+    const keys = [...buckets.keys()];
+    const out = [];
+    let round = 0;
+    while (out.length < n && keys.length && round < 50) {
+      let added = false;
+      for (let i = 0; i < keys.length && out.length < n; i += 1) {
+        const bucket = buckets.get(keys[(round + i) % keys.length]);
+        const row = bucket.shift();
+        if (row) {
+          out.push(row);
+          pickedIds.add(String(row.id));
+          added = true;
+        }
+      }
+      round += 1;
+      if (!added) break;
+    }
+    return out;
+  };
+
+  const byType = { choice: [], ox: [], short: [] };
+  for (const row of rows) byType[typeOf(row)]?.push(row);
+  for (const list of Object.values(byType)) list.sort((a, b) => scoreOf(b) - scoreOf(a));
+
+  const picked = [];
+  const pickedIds = new Set();
+  const quota = { choice: 7, ox: 7, short: 6 };
+  for (const type of ["choice", "ox", "short"]) {
+    picked.push(...takeSpread(byType[type], quota[type], pickedIds));
+  }
+  if (picked.length < count) {
+    const rest = [...rows].filter((row) => !pickedIds.has(String(row.id))).sort((a, b) => scoreOf(b) - scoreOf(a));
+    for (const row of rest) {
+      if (picked.length >= count) break;
+      if (pickedIds.has(String(row.id))) continue;
+      picked.push(row);
+      pickedIds.add(String(row.id));
+    }
+  }
+  return shuffle(picked).slice(0, count);
+}
+
+async function startReviewQuiz({ user, env, student, grade, semester, subject, units, mode }) {
+  const plan = await getQuizPlan(env, user.id, student.id, grade, subject, semester);
+  if (!plan?.ok) {
+    const messages = {
+      subscription_inactive: "유효한 이용권이 없습니다. 관리자에게 이용권 등록을 요청해 주세요.",
+      grade_not_assigned: "관리자가 학습 허용 학년을 아직 지정하지 않았습니다. 관리자에게 문의해 주세요.",
+      grade_mismatch: `이 계정은 ${plan?.allowed_grade}학년 학습만 이용할 수 있습니다.`,
+    };
+    return json({ error: messages[plan?.reason] || "학습 정보를 확인하지 못했습니다." }, 403);
+  }
+  const nowIso = encodeURIComponent(new Date().toISOString());
+  let unitIds = [];
+  let unitKey = null;
+  let unitName = "";
+  let kind = mode;
+  let label = "";
+
+  if (mode === "unit_review") {
+    if (plan.state !== "unit_review" || !plan.review?.key) {
+      return json({ error: "지금은 단원평가 기간이 아닙니다. 오늘의 학습을 다시 확인해 주세요.", stale: true }, 409);
+    }
+    unitKey = String(plan.review.key);
+    unitName = String(plan.review.unit_name || "");
+    label = `${unitName} 단원평가`;
+    const selected = units.filter((unit) => String(unit.unit_number) === unitKey);
+    if (!selected.length) return json({ error: "단원평가를 준비할 단원을 찾지 못했습니다." }, 404);
+    const groupIdSets = await Promise.all(selected.map((unit) => unitGroupMemberIds(env, unit)));
+    unitIds = [...new Set(groupIdSets.flat().map(Number))];
+  } else {
+    unitIds = [...new Set(units.map((unit) => Number(unit.id)).filter((id) => Number.isFinite(id)))];
+    label = String(plan.vacation?.label || (Number(semester) === 1 ? "여름방학 총복습" : "겨울방학 총복습"));
+    if (plan.state !== "vacation_review") {
+      return json({ error: "아직 방학 총복습 기간이 아닙니다. 오늘의 학습을 다시 확인해 주세요.", stale: true }, 409);
+    }
+  }
+  if (!unitIds.length) return json({ error: "학습할 단원이 준비되지 않았습니다." }, 404);
+
+  // 이미 끝낸 단원평가는 다시 만들지 않고 완료로 안내합니다(완료 기록이 비었으면 지금 채웁니다).
+  if (mode === "unit_review") {
+    const windowStart = plan.review.started_at ? encodeURIComponent(plan.review.started_at) : encodeURIComponent(new Date(Date.now() - 8 * 86400000).toISOString());
+    const doneRows = await supabase(env,
+      `student_quiz_sessions?select=id&user_id=eq.${user.id}&student_id=eq.${student.id}&kind=eq.unit_review&unit_key=eq.${encodeURIComponent(unitKey)}&current_index=eq.20&created_at=gte.${windowStart}&order=created_at.desc&limit=1`);
+    if (doneRows?.length) {
+      await recordQuizCompletion(env, doneRows[0].id, user.id);
+      return json({ completed: true, kind, message: `${unitName} 단원평가를 마쳤습니다. 다음 단원으로 넘어갈게요.` });
+    }
+    const resumeRows = await supabase(env,
+      `student_quiz_sessions?select=id,questions,current_index,correct_count,answers&user_id=eq.${user.id}&student_id=eq.${student.id}&kind=eq.unit_review&unit_key=eq.${encodeURIComponent(unitKey)}&current_index=gte.0&current_index=lt.20&created_at=gte.${windowStart}&expires_at=gt.${nowIso}&order=created_at.desc&limit=3`);
+    if (resumeRows?.length) return json(resumeSessionPayload(resumeRows[0], { kind, unitName, review: plan.review }));
+  } else {
+    const todayStart = encodeURIComponent(`${seoulDate()}T00:00:00+09:00`);
+    const doneRows = await supabase(env,
+      `student_quiz_sessions?select=id&user_id=eq.${user.id}&student_id=eq.${student.id}&kind=eq.vacation_review&subject=eq.${encodeURIComponent(subject)}&current_index=eq.20&created_at=gte.${todayStart}&limit=1`);
+    if (doneRows?.length) {
+      return json({ completed: true, kind, message: `오늘의 ${label} 문제는 다 풀었습니다.` });
+    }
+    const resumeRows = await supabase(env,
+      `student_quiz_sessions?select=id,questions,current_index,correct_count,answers&user_id=eq.${user.id}&student_id=eq.${student.id}&kind=eq.vacation_review&subject=eq.${encodeURIComponent(subject)}&current_index=gte.0&current_index=lt.20&expires_at=gt.${nowIso}&order=created_at.desc&limit=3`);
+    if (resumeRows?.length) return json(resumeSessionPayload(resumeRows[0], { kind, unitName: label, vacation: plan.vacation }));
+  }
+
+  const poolRows = await supabase(env, "rpc/get_latest_student_quiz_questions_by_topic_v2", {
+    method: "POST",
+    body: JSON.stringify({ p_unit_ids: unitIds, p_topic_name: null }),
+  });
+  const valid = (poolRows || []).filter(validQuestionRow);
+  if (valid.length < 10) {
+    return json({ error: "이 단원의 문제가 아직 준비되지 않았습니다. 잠시 후 다시 시도해 주세요." }, 409);
+  }
+  const groupOf = mode === "unit_review"
+    ? (row) => String(row.topic_name || row.unit_id)
+    : (row) => String(row.unit_id);
+  const pickedRows = await pickReviewQuestions(env, valid, { studentId: student.id, count: 20, groupOf });
+
+  const unitNameById = new Map(units.map((unit) => [String(unit.id), unit.unit_name]));
+  const extrasById = await questionExtrasById(env, pickedRows);
+  const fallbackUnitName = unitName || units[0]?.unit_name || "";
+  const picked = pickedRows.map((row) => {
+    const isChoice = ["객관식", "multiple_choice"].includes(row.question_type);
+    const isOx = row.question_type === "OX";
+    const options = isChoice ? shuffle(row.options) : isOx ? ["O", "X"] : undefined;
+    const extra = extrasById.get(String(row.id)) || {};
+    const svg = extra.svg_markup ? sanitizeSvgMarkup(extra.svg_markup) : "";
+    const hint = isChoice || isOx ? "" : chosungHint(row.answer);
+    const inputMode = isChoice || isOx ? "" : shortInputMode(row.answer);
+    return {
+      id: String(row.id),
+      _unit_id: Number(row.unit_id),
+      t: isChoice ? "c" : isOx ? "ox" : "s",
+      q: row.question,
+      ...(options ? { o: options } : {}),
+      ...(hint ? { h: hint } : {}),
+      ...(inputMode ? { im: inputMode } : {}),
+      a: isChoice ? options.indexOf(row.answer) : isOx ? row.answer === "O" : answerCandidates(row.answer, extra.acceptable_answers),
+      e: row.explanation || "",
+      unit: unitNameById.get(String(row.unit_id)) || fallbackUnitName,
+      ...(extra.image_url ? { image_url: String(extra.image_url) } : {}),
+      ...(extra.image_alt ? { image_alt: String(extra.image_alt) } : {}),
+      ...(svg ? { svg_markup: svg } : {}),
+      _ctx: { subj: SUBJECT_CODE_BY_NAME[subject] || "kor", g: grade, s: Number(plan.semester) || semester || 1 },
+    };
+  });
+
+  const inserted = await supabase(env, "student_quiz_sessions?select=id", {
+    method: "POST",
+    headers: { prefer: "return=representation" },
+    body: JSON.stringify({
+      user_id: user.id, student_id: student.id, grade, semester: Number(plan.semester) || semester, subject, questions: picked,
+      current_index: 0, correct_count: 0, kind, unit_key: unitKey, unit_name: unitName || label,
+      expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+    }),
+  });
+  const session = Array.isArray(inserted) ? inserted[0] : null;
+  if (!session?.id) return json({ error: "학습 세션을 만들지 못했습니다." }, 500);
+  return json({
+    session_id: session.id,
+    kind,
+    label,
+    unit_name: unitName || label,
+    review: plan.review || null,
+    vacation: plan.vacation || null,
+    questions: picked.map(({ a, e, _unit_id, ...question }) => question),
+  });
+}
+
+// 이어풀기 응답: 예전에 만든 세션에 없을 수 있는 초성 힌트(h)·입력 모드(im)를 정답으로 다시 계산합니다.
+function resumeSessionPayload(row, extra = {}) {
+  const answered = row.answers && typeof row.answers === "object" ? row.answers : {};
+  let actualIndex = 0;
+  while (Object.prototype.hasOwnProperty.call(answered, String(actualIndex))) actualIndex += 1;
+  const correctCount = Object.values(answered).filter((item) => item?.is_correct === true).length;
+  return {
+    session_id: row.id,
+    questions: (row.questions || []).map(({ a, e, _unit_id, ...question }) => {
+      if (question.t !== "s") return question;
+      const primary = Array.isArray(a) ? a[0] : a;
+      const next = { ...question };
+      if (!next.h) next.h = chosungHint(primary);
+      if (!next.im) {
+        const im = shortInputMode(primary);
+        if (im) next.im = im;
+      }
+      return next;
+    }),
+    current_index: actualIndex,
+    correct_count: correctCount,
+    resumed: true,
+    ...extra,
+  };
+}
+
 async function startQuiz(body, user, env) {
   const student = await getOwnedStudent(body, user, env);
   if (!student) return json({ error: "학습할 자녀를 선택해 주세요." }, 403);
@@ -421,6 +688,9 @@ async function startQuiz(body, user, env) {
   const previewMode = body.preview === true && grade === 3 &&
     ["국어", "사회", "과학"].includes(subject);
   const semester = previewMode ? 2 : requestedSemester;
+  const mode = ["unit_review", "vacation_review"].includes(String(body.mode || ""))
+    ? String(body.mode)
+    : "daily";
   if (![1, 2, 3, 4, 5, 6].includes(grade)) return json({ error: "학년 값이 올바르지 않습니다." }, 400);
   if (semester !== null && ![1, 2].includes(semester)) return json({ error: "학기 값이 올바르지 않습니다." }, 400);
   if (!subject) return json({ error: "과목을 선택해 주세요." }, 400);
@@ -450,6 +720,9 @@ async function startQuiz(body, user, env) {
   }
 
   const units = Array.isArray(context.units) ? context.units : [];
+  if (mode !== "daily" && !previewMode) {
+    return startReviewQuiz({ user, env, student, grade, semester: semester || 1, subject, units, mode });
+  }
   if (!units.length) {
     return json({ error: `${grade}학년 ${semester ? semester + "학기 " : ""}${subject} 과목은 아직 검증된 문제 배포 단원이 준비되지 않았습니다.` }, 404);
   }
@@ -477,7 +750,7 @@ async function startQuiz(body, user, env) {
   if (!previewMode) {
     const todayStart = encodeURIComponent(`${seoulDate()}T00:00:00+09:00`);
     const completedRows = await supabase(env,
-      `student_quiz_sessions?select=id,questions,current_index,correct_count,answers&user_id=eq.${user.id}&student_id=eq.${student.id}&grade=eq.${grade}&semester=eq.${semester}&subject=eq.${encodeURIComponent(subject)}&current_index=eq.20&created_at=gte.${todayStart}&order=created_at.desc&limit=10`);
+      `student_quiz_sessions?select=id,questions,current_index,correct_count,answers&user_id=eq.${user.id}&student_id=eq.${student.id}&grade=eq.${grade}&semester=eq.${semester}&subject=eq.${encodeURIComponent(subject)}&kind=eq.daily&current_index=eq.20&created_at=gte.${todayStart}&order=created_at.desc&limit=10`);
     const matchingCompleted = (completedRows || []).find((row) => {
       const answered = row.answers && typeof row.answers === "object" ? row.answers : {};
       let prefix = 0;
@@ -506,7 +779,7 @@ async function startQuiz(body, user, env) {
     }
 
     const resumeRows = await supabase(env,
-      `student_quiz_sessions?select=id,questions,current_index,correct_count,answers&user_id=eq.${user.id}&student_id=eq.${student.id}&grade=eq.${grade}&semester=eq.${semester}&subject=eq.${encodeURIComponent(subject)}&current_index=gte.0&current_index=lt.20&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&order=created_at.desc&limit=10`);
+      `student_quiz_sessions?select=id,questions,current_index,correct_count,answers&user_id=eq.${user.id}&student_id=eq.${student.id}&grade=eq.${grade}&semester=eq.${semester}&subject=eq.${encodeURIComponent(subject)}&kind=eq.daily&current_index=gte.0&current_index=lt.20&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&order=created_at.desc&limit=10`);
     const resume = (resumeRows || []).find((row) => {
       const rowUnits = new Set((row.questions || []).map((q) => Number(q._unit_id)));
       return sameUnitGroup(rowUnits, groupIdSet);
@@ -566,17 +839,7 @@ async function startQuiz(body, user, env) {
     if (!allowedTopics.includes(topicName)) return json({ error: "선택한 세부 주제가 해당 단원에 없습니다." }, 400);
   }
   const seenQuestionIds = new Set((historyRows || []).map((row) => String(row.question_id)));
-  const isValidQuestion = (row) => {
-    if (typeof row.question !== "string" || !row.question.trim()) return false;
-    if (["객관식", "multiple_choice"].includes(row.question_type)) {
-      return Array.isArray(row.options) && row.options.length === 5 && row.options.includes(row.answer);
-    }
-    if (row.question_type === "OX") {
-      return Array.isArray(row.options) && row.options.length === 2 && ["O", "X"].includes(row.answer);
-    }
-    if (row.question_type === "주관식") return typeof row.answer === "string" && row.answer.trim().length > 0;
-    return false;
-  };
+  const isValidQuestion = validQuestionRow;
   let pool = initialPool;
   let valid = (pool || []).filter(isValidQuestion);
   // If a chosen chapter has no dedicated questions yet, keep the selected unit usable
@@ -693,7 +956,12 @@ async function startQuiz(body, user, env) {
     headers: { prefer: "return=representation" },
     body: JSON.stringify({
       user_id: user.id, student_id: student.id, grade, semester, subject, questions: picked,
-      current_index: 0, correct_count: 0, expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+      current_index: 0, correct_count: 0,
+      kind: "daily",
+      topic_name: topicName || null,
+      unit_key: selectedUnits[0]?.unit_number != null ? String(selectedUnits[0].unit_number) : null,
+      unit_name: selectedUnits[0]?.unit_name || unitName || null,
+      expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
     }),
   });
   const session = Array.isArray(inserted) ? inserted[0] : null;
@@ -773,6 +1041,9 @@ async function submitAnswer(body, user, env, executionCtx) {
   };
   if (executionCtx?.waitUntil) executionCtx.waitUntil(syncWrongNotes());
   else await syncWrongNotes();
+  // 마지막(20번째) 문제를 채점하면 단원 진도와 단원평가 상태를 바로 기록합니다.
+  // 바로 반영해야 결과 화면에서 홈으로 돌아갈 때 다음 단원/단원평가가 맞게 보입니다.
+  if (index === 19) await recordQuizCompletion(env, sessionId, user.id);
   return json({
     is_correct: Boolean(result.is_correct),
     correct_answer_value: q.a,
@@ -1170,6 +1441,7 @@ async function handleApi(request, env, ctx) {
   try { body = await request.json(); } catch { return json({ error: "요청 형식이 올바르지 않습니다." }, 400); }
   try {
     if (body.action === "catalog") return await getStudentCatalog(body, user, env);
+    if (body.action === "plan") return await getStudentQuizPlan(body, user, env);
     if (body.action === "get_ranges") return await getStudentLearningRanges(body, user, env);
     if (body.action === "save_range") return await saveStudentLearningRange(body, user, env);
     if (body.action === "start") return await startQuiz(body, user, env);
