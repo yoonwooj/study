@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { checkStudentSession, refreshSessionIfNeeded, releaseStudentSession, refreshGuardianProfiles, isKakaoCallbackUrl } from './lib/auth.js'
 import { CORE_N, shuffle, prep, isRight } from './lib/quiz.js'
 import { KEYS, load, save, loadUser, saveUser, migrateLegacyUserData } from './lib/storage.js'
-import { startStudentDailyQuiz, submitStudentDailyAnswer, discardStudentDailyQuizSession, fetchStudentWrongNotes, saveStudentWrongNotes, deleteStudentWrongNote, withdrawAccount, fetchNotices, submitQuestionReport, pingMemberAccess, fetchStudentVacationOverview, saveStudentVacationPeriod } from './lib/supabase.js'
+import { startStudentDailyQuiz, submitStudentDailyAnswer, discardStudentDailyQuizSession, fetchStudentWrongNotes, saveStudentWrongNotes, deleteStudentWrongNote, withdrawAccount, fetchNotices, submitQuestionReport, pingMemberAccess, fetchStudentVacationOverview, saveStudentVacationPeriod, resetStudentLearningRange } from './lib/supabase.js'
+import { canResetTestRange } from './lib/testAccount.js'
 import { ymd, streakFrom } from './lib/date.js'
 import { editionsOf } from './curriculum.js'
 import { SUBJECT_THEME } from './lib/theme.js'
@@ -88,6 +89,7 @@ export default function App() {
   const [tab, setTab] = useState('learn') // learn | note | rec | week | hanja | sci | daily
   const [menuOpen, setMenuOpen] = useState(false)
   const [rangePickerRequest, setRangePickerRequest] = useState(0)
+  const [rangeResetting, setRangeResetting] = useState(false)
   const [auth, setAuth] = useState(initialAuth) // Supabase Auth 사용자 세션
   const [activeStudent, setActiveStudent] = useState(initialStudent)
   const activeStorageId = auth?.user?.id && activeStudent?.id ? `${auth.user.id}:${activeStudent.id}` : auth?.user?.id
@@ -637,6 +639,36 @@ export default function App() {
     if (k === 'notices') markNoticesRead(notices.map((item) => item.id))
     setTab(k)
     window.scrollTo(0, 0)
+  }
+
+  // 테스트 계정(test0101~test0602) 전용: 단원·장 리셋.
+  // 학습 범위·오늘 푼 세션·단원 진도를 처음 상태로 돌려, 주간 잠금을 기다리지 않고
+  // 바로 단원·장을 다시 고를 수 있게 합니다. 지난 날짜 기록·오답노트는 그대로 둡니다.
+  const handleResetLearningRange = async () => {
+    if (!auth?.access_token || !activeStudent?.id || rangeResetting) return
+    const confirmed = window.confirm(
+      '테스트 계정 전용 기능입니다.\n\n' +
+      '단원·장 선택 기록과 오늘 푼 문제, 단원 진도를 처음 상태로 되돌립니다.\n' +
+      '지난 날짜의 학습 기록과 오답노트는 그대로 남습니다.\n\n' +
+      '지금 리셋하고 단원·장을 다시 고를까요?'
+    )
+    if (!confirmed) return
+    setRangeResetting(true)
+    try {
+      const result = await resetStudentLearningRange(auth.access_token, { studentId: activeStudent.id })
+      const cleared = result?.cleared || {}
+      setMenuOpen(false)
+      setTab('learn')
+      setPlanVersion((version) => version + 1)
+      setPromotionNotice(`단원·장을 리셋했어요. 학습 범위 ${Number(cleared.ranges) || 0}건 · 오늘 문제 ${Number(cleared.sessions) || 0}개를 지웠습니다. 단원·장을 다시 골라 주세요.`)
+      // 팝업을 바로 열어 범위를 다시 고를 수 있게 합니다.
+      setRangePickerRequest((request) => request + 1)
+      window.scrollTo(0, 0)
+    } catch (error) {
+      window.alert(error.message || '단원·장을 리셋하지 못했습니다.')
+    } finally {
+      setRangeResetting(false)
+    }
   }
 
   // 방학 기간 저장: 종료일이 지나면 서버(plan)가 다음 학기로 넘겨 줍니다.
@@ -1358,7 +1390,7 @@ export default function App() {
       )}
 
       <TabBar tab={tab} onTab={setTab} noteCount={notes.length} />
-      <SideMenu open={menuOpen} onClose={() => setMenuOpen(false)} onGo={goMenu} onLogout={logout} onSwitchStudent={handleSwitchStudent} hasMultipleStudents={(auth.students || []).length > 1} name={name} grade={lockedGrade || dailyGrade} unreadNoticeCount={unreadNoticeCount} hasNotices={notices.length > 0} showVacation={vacationInfo?.has_vacation === true} vacationPending={vacationInfo?.pending === true} />
+      <SideMenu open={menuOpen} onClose={() => setMenuOpen(false)} onGo={goMenu} onLogout={logout} onSwitchStudent={handleSwitchStudent} hasMultipleStudents={(auth.students || []).length > 1} name={name} grade={lockedGrade || dailyGrade} unreadNoticeCount={unreadNoticeCount} hasNotices={notices.length > 0} showVacation={vacationInfo?.has_vacation === true} vacationPending={vacationInfo?.pending === true} canResetRange={canResetTestRange(auth)} onResetRange={handleResetLearningRange} rangeResetting={rangeResetting} />
       <VacationCalendar
         open={vacationOpen}
         grade={lockedGrade || dailyGrade}

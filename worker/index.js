@@ -521,6 +521,49 @@ async function saveStudentLearningRange(body, user, env) {
   return json({ ok: true, range: saved?.[0] || null, week_start: weekStart });
 }
 
+// ── 테스트 계정(test0101~test0602) 전용: 단원·장 리셋 ─────────────────────────
+// 테스트 계정이 '이번 주 학습 범위는 한 번만 변경' 잠금을 기다리지 않고 다시 단원·장을
+// 고를 수 있도록, 그 자녀의 학습 범위·오늘 푼 세션·단원 진도만 지웁니다.
+// 지난 날짜에 푼 세션(기록 페이지)과 오답노트는 그대로 두어 학습 기록을 보존합니다.
+const RANGE_RESET_LOGIN_IDS = /^test0[1-6]0[12]$/;
+function canResetStudentRange(user) {
+  const loginId = String(user?.user_metadata?.login_id || "").trim().toLowerCase();
+  if (RANGE_RESET_LOGIN_IDS.test(loginId)) return true;
+  // 로그인 아이디 메타데이터가 비어 있는 예전 계정은 테스트 계정 이메일(test0101@step20.test)로 확인합니다.
+  const email = String(user?.email || "").trim().toLowerCase();
+  const local = email.endsWith("@step20.test") ? email.slice(0, -"@step20.test".length) : "";
+  return RANGE_RESET_LOGIN_IDS.test(local);
+}
+async function resetStudentLearningRange(body, user, env) {
+  // 화면에서 버튼을 숨겨도 서버에서 반드시 다시 확인합니다. 다른 계정이 부르면 403으로 거절합니다.
+  if (!canResetStudentRange(user)) {
+    return json({ error: "테스트 계정(test0101~test0602)에서만 사용할 수 있습니다." }, 403);
+  }
+  const student = await getOwnedStudent(body, user, env);
+  if (!student) return json({ error: "학습할 자녀를 선택해 주세요." }, 403);
+  const scope = `user_id=eq.${user.id}&student_id=eq.${student.id}`;
+  const todayStart = encodeURIComponent(`${seoulDate()}T00:00:00+09:00`);
+  try {
+    const [ranges, sessions, progress] = await Promise.all([
+      supabase(env, `student_learning_ranges?${scope}&select=student_id`, { method: "DELETE", headers: { Prefer: "return=representation" } }),
+      supabase(env, `student_quiz_sessions?${scope}&created_at=gte.${todayStart}&select=id`, { method: "DELETE", headers: { Prefer: "return=representation" } }),
+      supabase(env, `student_unit_progress?student_id=eq.${student.id}&select=student_id`, { method: "DELETE", headers: { Prefer: "return=representation" } }),
+    ]);
+    return json({
+      ok: true,
+      student_id: student.id,
+      cleared: {
+        ranges: Array.isArray(ranges) ? ranges.length : 0,
+        sessions: Array.isArray(sessions) ? sessions.length : 0,
+        progress: Array.isArray(progress) ? progress.length : 0,
+      },
+    });
+  } catch (error) {
+    console.error("Test range reset failed:", error);
+    return json({ error: "단원·장을 리셋하지 못했습니다. 잠시 후 다시 시도해 주세요." }, 500);
+  }
+}
+
 // ── 출판사만 다른 단원 묶기 · 시각자료 붙이기 ─────────────────────────────
 // 같은 학년·학기·과목에서 단원명이 같으면 출판사만 다르고 내용이 같은 단원이다.
 // 문제는 대표 단원에 한 번만 만들고, 어떤 출판사를 고른 학생에게도 같은 문제를 내보낸다.
@@ -1766,6 +1809,7 @@ async function handleApi(request, env, ctx) {
     if (body.action === "records") return await getStudentRecords(body, user, env);
     if (body.action === "get_ranges") return await getStudentLearningRanges(body, user, env);
     if (body.action === "save_range") return await saveStudentLearningRange(body, user, env);
+    if (body.action === "reset_range") return await resetStudentLearningRange(body, user, env);
     if (body.action === "start") return await startQuiz(body, user, env);
     if (body.action === "submit") return await submitAnswer(body, user, env, ctx);
     if (body.action === "discard") return await discardQuizSession(body, user, env);

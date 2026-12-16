@@ -2218,6 +2218,11 @@ textarea:focus-visible){
   font-size:11px;font-weight:700;line-height:18px;text-align:center;flex:0 0 auto;
 }
 .app.v3 .drawer-items button .drawer-badge + .drawer-chevron{margin-left:2px}
+/* 메뉴 맨 아래 고정 블록(단원·장 선택 + 테스트 계정 전용 리셋) — 로그아웃 바로 위 */
+.app.v3 .drawer-last{flex:0 0 auto;margin-top:8px;padding-top:6px;border-top:1px solid #F3F4F6}
+.app.v3 .drawer-reset{color:#B45309;font-weight:600}
+.app.v3 .drawer-reset:active{background:#FFFBEB}
+.app.v3 .drawer-reset:disabled{color:#C4C9D0}
 .app.v3 .drawer-footer{display:flex;padding-top:14px;border-top:1px solid #F3F4F6}
 .app.v3 .drawer-logout{display:flex;align-items:center;gap:8px;margin:0;padding:6px 2px;border:0;border-radius:0;background:none;font-size:13.5px;font-weight:500;color:#8B95A1}
 .app.v3 .drawer-logout .drawer-ico{width:16px;height:16px;color:currentColor}

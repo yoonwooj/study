@@ -78,6 +78,11 @@ export async function saveStudentLearningRange(accessToken, { grade, semester, s
     action: 'save_range', grade, semester, subject, unit_id: unitId, topic_name: topicName, student_id: studentId,
   })
 }
+// 테스트 계정(test0101~test0602) 전용: 학습 범위·오늘 푼 세션·단원 진도를 초기화해
+// 7일(주 단위) 잠금을 기다리지 않고 바로 단원·장을 다시 고를 수 있게 합니다.
+export async function resetStudentLearningRange(accessToken, { studentId }) {
+  return studentQuizRequest(accessToken, { action: 'reset_range', student_id: studentId })
+}
 export async function startStudentDailyQuiz(accessToken, { grade, semester, subject, unitName = '', unitId = null, topicName = '', preview = false, mode = 'daily', studentId }) {
   return studentQuizRequest(accessToken, { action: 'start', grade, semester, subject, unitName, unitId, topicName, preview, mode, student_id: studentId })
 }
