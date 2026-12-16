@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { todayLabel, ymd } from '../lib/date.js'
 import { SUBJECT_THEME } from '../lib/theme.js'
 import { fetchStudentLearningCatalog, fetchStudentLearningRanges, fetchStudentQuizPlan, saveStudentLearningRange } from '../lib/supabase.js'
@@ -40,6 +40,8 @@ export default function DailyPage({
   loading = false,
   error = '',
   planRefreshToken = 0,
+  onOpenVacation,
+  onPromoted,
 }) {
   const activeGrade = onlyGrade ?? grade
   const gradeSubjects = SUBJECTS_BY_GRADE[activeGrade] || SUBJECTS_BY_GRADE[1]
@@ -130,6 +132,18 @@ export default function DailyPage({
       .finally(() => { if (alive) setPlanLoading(false) })
     return () => { alive = false }
   }, [accessToken, studentId, activeGrade, activeSubject, activeSem, planRefreshToken])
+
+  // 방학이 끝나 다음 학기로 넘어갔으면(서버가 알려 줌) 화면의 학년·학기를 새 값으로 맞춥니다.
+  // 같은 전환을 두 번 알리지 않도록 한 번만 부릅니다.
+  const promotedRef = useRef('')
+  useEffect(() => {
+    const promotion = plan?.promotion
+    if (!promotion?.ok || typeof onPromoted !== 'function') return
+    const key = `${promotion.from_grade}-${promotion.from_semester}-${promotion.to_grade}-${promotion.to_semester}`
+    if (promotedRef.current === key) return
+    promotedRef.current = key
+    onPromoted(promotion)
+  }, [plan?.promotion, onPromoted])
 
   // 단원평가·방학 총복습 기간에는 학습 범위 선택 창을 강제로 열지 않습니다.
   useEffect(() => {
@@ -379,16 +393,35 @@ export default function DailyPage({
           </section>
         )}
 
-        {planState === 'vacation_review' && (
-          <section className="card lesson-state lesson-vacation">
-            <div className="lesson-head">
-              <span className="lesson-badge">🎒 {vacationLabel}</span>
-              <span className="lesson-days">{plan?.units_done || 0}/{plan?.units_total || 0}단원</span>
-            </div>
-            <h2>{Number(plan?.semester ?? activeSem) === 1 ? '1학기 전체 복습' : '2학기 전체 복습'}</h2>
-            <p className="sub">이번 학기 모든 단원에서 20문제씩 골고루 나와요.</p>
-          </section>
-        )}
+        {planState === 'vacation_review' && (() => {
+          const period = plan?.vacation?.period || null
+          const periodText = period?.configured
+            ? `${period.start_date} ~ ${period.end_date}`
+            : '방학 기간을 아직 정하지 않았어요.'
+          const daysLeft = period?.configured ? Number(period.days_left) : null
+          return (
+            <section className="card lesson-state lesson-vacation">
+              <div className="lesson-head">
+                <span className="lesson-badge">🎒 {vacationLabel}</span>
+                <span className="lesson-days">{plan?.units_done || 0}/{plan?.units_total || 0}단원</span>
+              </div>
+              <h2>{Number(plan?.semester ?? activeSem) === 1 ? '1학기 전체 복습' : '2학기 전체 복습'}</h2>
+              <p className="sub">이번 학기 모든 단원에서 20문제씩 골고루 나와요.</p>
+              <div className="vacation-period">
+                <span className="vacation-period-text">
+                  🌴 {periodText}
+                  {daysLeft != null && daysLeft >= 0 ? ` · ${daysLeft === 0 ? '오늘까지' : `${daysLeft}일 남음`}` : ''}
+                </span>
+                {typeof onOpenVacation === 'function' && (
+                  <button type="button" className="vacation-period-btn" onClick={onOpenVacation}>
+                    {period?.configured ? '기간 변경' : '기간 설정'}
+                  </button>
+                )}
+              </div>
+              {period?.final && <p className="sub">6학년 2학기는 마지막 학기라 방학이 끝나도 총복습을 이어 가요.</p>}
+            </section>
+          )
+        })()}
 
         {planState === 'daily' && planUnit && (
           <section className="card lesson-state">

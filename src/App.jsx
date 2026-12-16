@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { checkStudentSession, refreshSessionIfNeeded, releaseStudentSession, refreshGuardianProfiles, isKakaoCallbackUrl } from './lib/auth.js'
 import { CORE_N, shuffle, prep, isRight } from './lib/quiz.js'
 import { KEYS, load, save, loadUser, saveUser, migrateLegacyUserData } from './lib/storage.js'
-import { startStudentDailyQuiz, submitStudentDailyAnswer, discardStudentDailyQuizSession, fetchStudentWrongNotes, saveStudentWrongNotes, deleteStudentWrongNote, withdrawAccount, fetchNotices, submitQuestionReport, pingMemberAccess } from './lib/supabase.js'
+import { startStudentDailyQuiz, submitStudentDailyAnswer, discardStudentDailyQuizSession, fetchStudentWrongNotes, saveStudentWrongNotes, deleteStudentWrongNote, withdrawAccount, fetchNotices, submitQuestionReport, pingMemberAccess, fetchStudentVacationOverview, saveStudentVacationPeriod } from './lib/supabase.js'
 import { ymd, streakFrom } from './lib/date.js'
 import { editionsOf } from './curriculum.js'
 import { SUBJECT_THEME } from './lib/theme.js'
@@ -35,6 +35,7 @@ import LegalPage from './components/LegalPage.jsx'
 import InquiryPage from './components/InquiryPage.jsx'
 import NoticesPage from './components/NoticesPage.jsx'
 import ReportPage from './components/ReportPage.jsx'
+import VacationCalendar from './components/VacationCalendar.jsx'
 
 const SHOW_NOTICE = false // 안내 팝업 임시 비활성화 (다시 켜려면 true)
 const HOMEPAGE_URL = 'https://study-homepage.yoonwooj.workers.dev/'
@@ -123,6 +124,14 @@ export default function App() {
   const [noticesLoading, setNoticesLoading] = useState(false)
   const [noticesError, setNoticesError] = useState('')
   const [readNoticeIds, setReadNoticeIds] = useState(() => readStoredNoticeIds(initialAuth?.user?.id))
+  // 방학: 한 학기가 끝난 과목이 있는지(메뉴 「방학」 노출)와 방학 기간을 정했는지(빨간 N 배지)를 서버에서 받아 옵니다.
+  const [vacationInfo, setVacationInfo] = useState(null)
+  const [vacationOpen, setVacationOpen] = useState(false)
+  const [vacationSemester, setVacationSemester] = useState(1)
+  const [vacationSaving, setVacationSaving] = useState(false)
+  const [vacationError, setVacationError] = useState('')
+  // 방학이 끝나 다음 학기로 넘어갔을 때 잠깐 보여 주는 안내입니다.
+  const [promotionNotice, setPromotionNotice] = useState('')
 
   // 로그인하면 공개 공지 목록을 받아 오고, 계정이 바뀌면 그 계정이 읽은 공지 목록을 다시 불러옵니다.
   useEffect(() => {
@@ -153,6 +162,40 @@ export default function App() {
       return next
     })
   }
+
+  // 방학 현황: 한 학기가 끝난 과목이 있으면 메뉴에 「방학」을 보여 주고,
+  // 아직 방학 기간을 정하지 않았으면 빨간 N 배지를 답니다.
+  const vacationGrade = auth?.settings?.grade != null ? Number(auth.settings.grade) : dailyGrade
+  const loadVacationInfo = useCallback(async () => {
+    const token = auth?.access_token
+    const studentId = activeStudent?.id
+    if (!token || !studentId) { setVacationInfo(null); return null }
+    try {
+      const info = await fetchStudentVacationOverview(token, { grade: vacationGrade, studentId })
+      setVacationInfo(info)
+      return info
+    } catch (error) {
+      // 방학 정보를 못 받아도 학습 화면은 그대로 쓸 수 있어야 합니다.
+      setVacationInfo(null)
+      return null
+    }
+  }, [auth?.access_token, activeStudent?.id, vacationGrade])
+
+  useEffect(() => {
+    let alive = true
+    if (!auth?.access_token || !activeStudent?.id) { setVacationInfo(null); return undefined }
+    fetchStudentVacationOverview(auth.access_token, { grade: vacationGrade, studentId: activeStudent.id })
+      .then((info) => { if (alive) setVacationInfo(info) })
+      .catch(() => { if (alive) setVacationInfo(null) })
+    return () => { alive = false }
+  }, [auth?.access_token, activeStudent?.id, vacationGrade, planVersion])
+
+  // 학기 전환 안내는 잠깐만 보여 주고 사라집니다.
+  useEffect(() => {
+    if (!promotionNotice) return undefined
+    const timer = window.setTimeout(() => setPromotionNotice(''), 9000)
+    return () => window.clearTimeout(timer)
+  }, [promotionNotice])
 
   // 공지사항 화면에 들어가면 지금 보이는 공지를 모두 읽음으로 기록해 배지를 바로 지웁니다.
   useEffect(() => {
@@ -573,6 +616,15 @@ export default function App() {
 
   const goMenu = (k) => {
     setMenuOpen(false)
+    if (k === 'vacation') {
+      // 방학 기간 달력: 지금 방학 중인 학기를 골라 열어 줍니다.
+      const primary = vacationInfo?.primary || (Array.isArray(vacationInfo?.periods) ? vacationInfo.periods[0] : null)
+      setVacationError('')
+      setVacationSemester(Number(primary?.semester) || Number(dailySem) || 1)
+      setVacationOpen(true)
+      void loadVacationInfo()
+      return
+    }
     if (k === 'range') {
       const confirmed = window.confirm('단원·장 선택은 일주일에 한 번만 변경할 수 있습니다.\n신중하게 선택해 주세요.\n\n선택 화면으로 이동할까요?')
       if (!confirmed) return
@@ -586,6 +638,48 @@ export default function App() {
     setTab(k)
     window.scrollTo(0, 0)
   }
+
+  // 방학 기간 저장: 종료일이 지나면 서버(plan)가 다음 학기로 넘겨 줍니다.
+  const handleSaveVacation = async ({ startDate, endDate }) => {
+    if (!auth?.access_token || !activeStudent?.id) return
+    setVacationSaving(true)
+    setVacationError('')
+    try {
+      const result = await saveStudentVacationPeriod(auth.access_token, {
+        grade: vacationGrade, semester: vacationSemester, startDate, endDate, studentId: activeStudent.id,
+      })
+      if (result?.overview) setVacationInfo(result.overview)
+      setVacationOpen(false)
+      setPlanVersion((version) => version + 1)
+    } catch (error) {
+      setVacationError(error.message || '방학 기간을 저장하지 못했습니다.')
+    } finally {
+      setVacationSaving(false)
+    }
+  }
+
+  // 방학이 끝나 다음 학기로 넘어갔을 때: 화면의 학년·학기를 새 값으로 맞춥니다.
+  // DailyPage가 plan을 다시 받을 때마다 불릴 수 있어 useCallback으로 고정합니다.
+  const handlePromoted = useCallback((info) => {
+    const nextGrade = Number(info?.to_grade)
+    const nextSemester = Number(info?.to_semester)
+    if (!nextGrade || !nextSemester) return
+    setGrade(nextGrade)
+    setDailyGrade(nextGrade)
+    setSem(nextSemester)
+    setDailySem(nextSemester)
+    setActiveStudent((prev) => (prev ? { ...prev, grade: nextGrade } : prev))
+    setAuth((prev) => {
+      if (!prev) return prev
+      const settings = { ...(prev.settings || {}), grade: nextGrade, semester: nextSemester }
+      const nextStudent = prev.activeStudent ? { ...prev.activeStudent, grade: nextGrade } : prev.activeStudent
+      const updated = { ...prev, settings, activeStudent: nextStudent }
+      save(KEYS.auth, updated)
+      return updated
+    })
+    setPromotionNotice(`방학이 끝나 ${nextGrade}학년 ${nextSemester}학기로 넘어갔어요.`)
+    setPlanVersion((version) => version + 1)
+  }, [])
 
   const begin = (qs, label, kind, retry = false, extra = {}) => {
     setText('')
@@ -1173,6 +1267,7 @@ export default function App() {
         brand={showBrandLogo}
         title={special[tab] || '오늘의 학습'}
         unreadNoticeCount={unreadNoticeCount}
+        vacationPending={vacationInfo?.pending === true}
       />
       {!renewalDismissed && auth.subscription?.is_trial && trialDaysLeft !== null && trialDaysLeft <= 2 && (
         <section className="trial-renewal-notice" role="status">
@@ -1213,6 +1308,8 @@ export default function App() {
           streak={streak}
           onStart={startDaily}
           planRefreshToken={planVersion}
+          onOpenVacation={() => goMenu('vacation')}
+          onPromoted={handlePromoted}
         />
       )}
       {tab === 'note' && (
@@ -1246,7 +1343,24 @@ export default function App() {
       )}
 
       <TabBar tab={tab} onTab={setTab} noteCount={notes.length} />
-      <SideMenu open={menuOpen} onClose={() => setMenuOpen(false)} onGo={goMenu} onLogout={logout} onSwitchStudent={handleSwitchStudent} hasMultipleStudents={(auth.students || []).length > 1} name={name} grade={lockedGrade || dailyGrade} unreadNoticeCount={unreadNoticeCount} hasNotices={notices.length > 0} />
+      <SideMenu open={menuOpen} onClose={() => setMenuOpen(false)} onGo={goMenu} onLogout={logout} onSwitchStudent={handleSwitchStudent} hasMultipleStudents={(auth.students || []).length > 1} name={name} grade={lockedGrade || dailyGrade} unreadNoticeCount={unreadNoticeCount} hasNotices={notices.length > 0} showVacation={vacationInfo?.has_vacation === true} vacationPending={vacationInfo?.pending === true} />
+      <VacationCalendar
+        open={vacationOpen}
+        grade={lockedGrade || dailyGrade}
+        semesters={vacationInfo?.periods || []}
+        activeSemester={vacationSemester}
+        saving={vacationSaving}
+        error={vacationError}
+        onSemester={setVacationSemester}
+        onClose={() => { setVacationOpen(false); setVacationError('') }}
+        onSave={handleSaveVacation}
+      />
+      {promotionNotice && (
+        <div className="promotion-toast" role="status">
+          <span>{promotionNotice}</span>
+          <button type="button" onClick={() => setPromotionNotice('')} aria-label="닫기">확인</button>
+        </div>
+      )}
       {notice && <NoticeModal onHideToday={hideNoticeToday} onClose={() => setNotice(false)} />}
     </div>
   )

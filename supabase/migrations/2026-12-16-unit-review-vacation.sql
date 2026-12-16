@@ -1,5 +1,10 @@
 -- 2026-12-16 단원평가(7일 노출) · 방학 총복습(1학기→여름방학, 2학기→겨울방학)
 --
+-- ※ 이 파일은 최초 적용본입니다. 다시 실행하지 마세요.
+--    이후 2026-12-16-vacation-period.sql 이 단원 진도 키에 학년을 더하고 get_student_quiz_plan 을
+--    get_student_quiz_plan_base 로 이름을 바꿔 감쌉니다. 이 파일만 다시 실행하면 그 변경이 덮어써집니다.
+--    새 환경을 처음부터 만들 때는 이 파일 → 2026-12-16-vacation-period.sql 순서로 실행합니다.
+--
 -- 적용: Supabase SQL Editor에서 이 파일 전체를 실행합니다(재실행 안전).
 -- 쓰는 곳: Worker(/api/student-daily-quiz)만 service_role로 접근합니다.
 --   - 학습 앱은 action:'plan' 으로 오늘의 학습 상태(단원 학습 / 단원평가 / 방학 총복습)를 받습니다.

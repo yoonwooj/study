@@ -59,6 +59,16 @@ export async function fetchStudentQuizPlan(accessToken, { grade, subject, semest
     action: 'plan', grade, subject, semester, student_id: studentId,
   })
 }
+// 방학 현황: 한 학기가 끝난 과목이 있는지, 그 학기의 방학 기간이 저장되어 있는지.
+export async function fetchStudentVacationOverview(accessToken, { grade, studentId }) {
+  return studentQuizRequest(accessToken, { action: 'vacation', grade, student_id: studentId })
+}
+// 방학 기간 저장: 시작일·종료일(YYYY-MM-DD). 종료일이 지나면 다음 학기로 넘어갑니다.
+export async function saveStudentVacationPeriod(accessToken, { grade, semester, startDate, endDate, studentId }) {
+  return studentQuizRequest(accessToken, {
+    action: 'save_vacation', grade, semester, start_date: startDate, end_date: endDate, student_id: studentId,
+  })
+}
 export async function saveStudentLearningRange(accessToken, { grade, semester, subject, unitId, topicName, studentId }) {
   return studentQuizRequest(accessToken, {
     action: 'save_range', grade, semester, subject, unit_id: unitId, topic_name: topicName, student_id: studentId,

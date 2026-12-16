@@ -74,3 +74,50 @@ RLS를 켜고 정책 없이 두어 **Worker(service_role)만** 접근합니다.
 - 7일 만료: `review_missed_at` 기록 후 다음 단원으로 이동
 - 기존 일일 학습: plan `daily` → 20문제 7/7/6 → 채점·이어풀기·저장 안 함 정상, 세션에 `kind`·`unit_key`·`topic_name` 기록
 - 테스트 계정(`test03@test03.com`)의 테스트 세션·진도·통계는 검증 후 원복
+
+## 방학 기간 설정 · 다음 학기 자동 전환 (2026-12-16 추가)
+
+한 학기가 끝나면 오른쪽 메뉴에 `방학`이 나타나고, 달력에서 방학 시작일~종료일을 고를 수 있습니다.
+종료일이 지나면 다음 학기로 자동으로 넘어갑니다.
+
+### 저장 구조
+
+적용 파일: [`supabase/migrations/2026-12-16-vacation-period.sql`](../supabase/migrations/2026-12-16-vacation-period.sql) (실 DB 적용 완료, 재실행 안전)
+
+| 객체 | 역할 |
+|---|---|
+| `student_vacation_periods` | 학생·학년·학기별 방학 `start_date`·`end_date`, `applied_at`(다음 학기로 넘긴 시각). RLS 켜고 정책 없이 Worker만 접근 |
+| `student_subject_semester_complete(student, grade, semester, subject)` | 그 과목·학기의 배포 단원을 모두 끝냈는지(단원평가 미완료가 열려 있으면 false) |
+| `set_student_vacation_period(...)` | 방학 기간 저장(보호자 확인·날짜 검증·upsert). 이미 넘어간 학기의 `applied_at`은 건드리지 않음 |
+| `apply_vacation_promotion(user, student, grade, semester)` | 1학기 → 2학기, 2학기 → 다음 학년 1학기로 학습 범위·학년을 옮기고 `applied_at` 기록. 6학년 2학기는 `last_grade`로 넘기지 않음 |
+| `get_student_vacation_overview(user, student, grade)` | 과목별로 학기가 끝났는지, 방학 기간이 저장되어 있는지(메뉴·배지·달력용) |
+| `get_student_quiz_plan(...)` | 기존 계산(`get_student_quiz_plan_base`)을 감싸 `vacation.period`, `promotion`, `grade_changed`를 더함 |
+
+### 규칙
+
+- **방학 버튼**: `has_vacation`(한 학기라도 끝난 과목이 있음)일 때만 메뉴에 노출합니다. 일반 학습 중에는 숨깁니다.
+- **빨간 `N` 배지**: 방학이 시작됐는데 아직 방학 기간을 정하지 않았을 때(`pending`) 햄버거 버튼과 메뉴의 `방학` 옆에 붙습니다. 공지사항 배지와 같은 스타일이고, 기간을 저장하면 사라집니다.
+- **방학 중**: 시작일~종료일 사이거나 날짜를 정하지 않았으면 지금처럼 `여름방학 기간입니다.`/`겨울방학 기간입니다.`와 그 학기 20문제 총복습이 나옵니다.
+- **종료일 경과(KST)**: 다음 학기로 전환합니다.
+  - 1학기 → 같은 학년 2학기(2학기 1단원·첫 장부터)
+  - 2학기 → 다음 학년 1학기(1단원·첫 장부터), 학생 학년도 함께 올림
+  - 6학년 2학기 → 마지막 학기이므로 6학년 2학기 총복습 유지(`vacation.period.final: true`)
+- **단원 진도 키에 학년 포함**: 예전 키(학생·과목·학기·단원)로는 다음 학년으로 올라간 뒤 지난 학년의 같은 학기 진도가 새 학년 진도처럼 보였습니다. `student_unit_progress` 기본키를 (학생·학년·과목·학기·단원)으로 바꾸고 `record_quiz_completion`·`get_student_quiz_plan_base`도 학년까지 맞춰 읽습니다.
+- 전환이 끝난 뒤 예전 학년·학기로 요청이 와도 plan이 새 학년·학기로 계산해 주고 `grade_changed`로 알려 줍니다(기기에 남은 예전 설정 자동 교정).
+
+### API (`POST /api/student-daily-quiz`)
+
+| action | 요청 | 응답 |
+|---|---|---|
+| `vacation` | `{ student_id, grade }` | `{ ok, grade, has_vacation, pending, subjects[], periods[], primary }` |
+| `save_vacation` | `{ student_id, grade, semester, start_date, end_date }` | `{ saved, overview }` |
+
+`plan` 응답에는 `vacation.period {configured,start_date,end_date,active,ended,days_left,final}`, `promotion`, `grade_changed`가 더해집니다.
+
+### 화면
+
+- `src/components/VacationCalendar.jsx`: 한 달 달력에서 시작일→종료일을 눌러 고르고, 저장된 기간은 범위로 표시·수정. 방학이 끝나면 어느 학기로 넘어가는지 안내
+- `src/components/SideMenu.jsx`: 학습 그룹의 `방학` 항목 + 빨간 `N` 배지
+- `src/components/AppBar.jsx`: 햄버거 버튼 배지(공지 건수 → 없으면 `N`)
+- `src/components/DailyPage.jsx`: 방학 카드에 `🌴 시작일 ~ 종료일 · n일 남음`과 `기간 설정/기간 변경` 버튼, 전환 시 안내
+- `src/components/App.jsx`: 방학 현황 로드, 기간 저장, 학기 전환 시 학년·학기 자동 반영

@@ -230,6 +230,68 @@ async function getStudentQuizPlan(body, user, env) {
   return json(plan);
 }
 
+// ── 방학 기간 ────────────────────────────────────────────────────────────
+// 메뉴의 「방학」 배지와 달력이 쓰는 현황입니다. 한 학기가 끝난 과목이 있는지와,
+// 그 학기의 방학 기간이 저장되어 있는지를 함께 돌려줍니다.
+async function getStudentVacation(body, user, env) {
+  const student = await getOwnedStudent(body, user, env);
+  if (!student) return json({ error: "학습할 자녀를 선택해 주세요." }, 403);
+  const grade = Number(body.grade);
+  if (grade !== Number(student.grade)) return json({ error: "선택한 자녀의 학년 정보와 일치하지 않습니다." }, 403);
+  if (![1, 2, 3, 4, 5, 6].includes(grade)) return json({ error: "학년 값이 올바르지 않습니다." }, 400);
+  const overview = await supabase(env, "rpc/get_student_vacation_overview", {
+    method: "POST",
+    body: JSON.stringify({ p_user_id: user.id, p_student_id: student.id, p_grade: grade }),
+  });
+  if (!overview?.ok) {
+    const messages = {
+      grade_mismatch: `이 계정은 ${overview?.allowed_grade}학년 학습만 이용할 수 있습니다.`,
+      not_found: "학습할 자녀를 선택해 주세요.",
+    };
+    return json({ error: messages[overview?.reason] || "방학 정보를 확인하지 못했습니다." }, 403);
+  }
+  return json(overview);
+}
+
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+async function saveStudentVacation(body, user, env) {
+  const student = await getOwnedStudent(body, user, env);
+  if (!student) return json({ error: "학습할 자녀를 선택해 주세요." }, 403);
+  const grade = Number(body.grade);
+  if (grade !== Number(student.grade)) return json({ error: "선택한 자녀의 학년 정보와 일치하지 않습니다." }, 403);
+  const semester = Number(body.semester);
+  if (![1, 2].includes(semester)) return json({ error: "학기 값이 올바르지 않습니다." }, 400);
+  const startDate = String(body.start_date || "").trim();
+  const endDate = String(body.end_date || "").trim();
+  if (!DATE_ONLY.test(startDate) || !DATE_ONLY.test(endDate)) {
+    return json({ error: "달력에서 방학 시작일과 종료일을 선택해 주세요." }, 400);
+  }
+  if (endDate < startDate) return json({ error: "종료일은 시작일보다 빠를 수 없습니다." }, 400);
+
+  const saved = await supabase(env, "rpc/set_student_vacation_period", {
+    method: "POST",
+    body: JSON.stringify({
+      p_user_id: user.id, p_student_id: student.id, p_grade: grade,
+      p_semester: semester, p_start_date: startDate, p_end_date: endDate,
+    }),
+  });
+  if (!saved?.ok) {
+    const messages = {
+      invalid_range: "방학 기간이 올바르지 않습니다. 시작일과 종료일을 다시 확인해 주세요.",
+      invalid_semester: "학기 값이 올바르지 않습니다.",
+      grade_mismatch: `이 계정은 ${saved?.allowed_grade}학년 학습만 이용할 수 있습니다.`,
+      not_found: "학습할 자녀를 선택해 주세요.",
+    };
+    return json({ error: messages[saved?.reason] || "방학 기간을 저장하지 못했습니다." }, 400);
+  }
+
+  const overview = await supabase(env, "rpc/get_student_vacation_overview", {
+    method: "POST",
+    body: JSON.stringify({ p_user_id: user.id, p_student_id: student.id, p_grade: grade }),
+  });
+  return json({ saved, overview: overview?.ok ? overview : null });
+}
+
 async function getStudentCatalog(body, user, env) {
   const student = await getOwnedStudent(body, user, env);
   if (!student) return json({ error: "학습할 자녀를 선택해 주세요." }, 403);
@@ -1442,6 +1504,8 @@ async function handleApi(request, env, ctx) {
   try {
     if (body.action === "catalog") return await getStudentCatalog(body, user, env);
     if (body.action === "plan") return await getStudentQuizPlan(body, user, env);
+    if (body.action === "vacation") return await getStudentVacation(body, user, env);
+    if (body.action === "save_vacation") return await saveStudentVacation(body, user, env);
     if (body.action === "get_ranges") return await getStudentLearningRanges(body, user, env);
     if (body.action === "save_range") return await saveStudentLearningRange(body, user, env);
     if (body.action === "start") return await startQuiz(body, user, env);

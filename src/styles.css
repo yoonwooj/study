@@ -2222,3 +2222,77 @@ textarea:focus-visible){
   font-size:.72rem;font-weight:700;letter-spacing:-.01em;white-space:nowrap;
 }
 @media (prefers-color-scheme:dark){.app.quiz .qkind{background:var(--soft);color:var(--pri-text)}}
+
+/* ── 방학 기간 달력 · 다음 학기 안내 ───────────────────────────────────── */
+.vacation-card{
+  width:min(100%,430px);max-height:min(88dvh,720px);overflow-y:auto;overscroll-behavior:contain;
+  gap:14px;padding:22px 20px 18px;border-radius:22px;
+}
+.vacation-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.vacation-head>div{display:grid;gap:3px}
+.vacation-head small{font-size:.78rem;font-weight:800;color:var(--pri-text,var(--pri))}
+.vacation-head h2{font-size:1.2rem;letter-spacing:-.01em}
+.vacation-close{
+  display:grid;place-items:center;width:30px;height:30px;border-radius:999px;
+  background:var(--soft);color:var(--sub);flex:0 0 auto;
+}
+.vacation-semesters{grid-template-columns:1fr 1fr}
+.vacation-month{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.vacation-month b{font-size:.98rem;letter-spacing:-.01em}
+.vacation-month button{
+  width:32px;height:32px;border-radius:10px;background:var(--soft);color:var(--ink);
+  font-size:1.05rem;font-weight:800;line-height:1;
+}
+.vacation-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.vacation-week span{
+  display:grid;place-items:center;height:22px;font-size:.72rem;font-weight:700;color:var(--sub);
+}
+.vacation-week .sun{color:#EF4444}
+.vacation-week .sat{color:#3B82F6}
+.vacation-day{
+  display:grid;place-items:center;height:38px;border-radius:10px;
+  background:transparent;color:var(--ink);font-size:.86rem;font-weight:600;
+  transition:background .12s,color .12s;
+}
+.vacation-day.empty{pointer-events:none}
+.vacation-day.today{box-shadow:inset 0 0 0 1.5px var(--line)}
+.vacation-day.in-range{background:var(--soft);border-radius:0}
+.vacation-day.edge{background:var(--pri);color:var(--pri-ink);font-weight:800}
+.vacation-day.edge.start{border-radius:10px 0 0 10px}
+.vacation-day.edge.end{border-radius:0 10px 10px 0}
+.vacation-day.edge.start.end{border-radius:10px}
+@media (hover:hover) and (pointer:fine){
+  .vacation-day:not(.empty):not(.edge):hover{background:var(--soft)}
+}
+.vacation-summary{
+  display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0;
+  padding:11px 12px;border-radius:12px;background:var(--soft);
+  font-size:.86rem;font-weight:600;color:var(--sub);
+}
+.vacation-summary b{color:var(--ink);font-weight:800}
+.vacation-summary span{
+  margin-left:auto;padding:2px 8px;border-radius:999px;background:var(--card);
+  font-size:.76rem;font-weight:800;color:var(--pri-text,var(--pri));
+}
+.vacation-hint{margin:0;font-size:.8rem;line-height:1.55;color:var(--sub)}
+.vacation-actions{margin-top:2px}
+.vacation-period{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  margin-top:2px;padding-top:10px;border-top:1px solid var(--line);
+}
+.vacation-period-text{font-size:.82rem;font-weight:600;color:var(--sub)}
+.vacation-period-btn{
+  flex:0 0 auto;padding:7px 12px;border-radius:999px;background:var(--soft);
+  font-size:.78rem;font-weight:800;color:var(--pri-text,var(--pri));
+}
+.promotion-toast{
+  position:fixed;left:50%;bottom:calc(var(--tab-h,64px) + 18px + env(safe-area-inset-bottom,0px));
+  z-index:45;transform:translateX(-50%);
+  display:flex;align-items:center;gap:10px;max-width:min(92vw,420px);
+  padding:12px 14px;border-radius:14px;background:#111827;color:#FFFFFF;
+  font-size:.86rem;font-weight:700;line-height:1.45;box-shadow:0 12px 30px rgba(0,0,0,.24);
+}
+.promotion-toast button{
+  flex:0 0 auto;padding:6px 10px;border-radius:10px;background:rgba(255,255,255,.16);
+  color:#FFFFFF;font-size:.8rem;font-weight:800;
+}
