@@ -92,6 +92,12 @@ expectPass("[자료] 블록 안에 '사진'이 있어도 시각자료를 요구�
   choice({ question: "다음 자료를 보고, 조선 후기의 변화로 알맞은 것을 고르시오.\n\n[자료]\n- 오래된 사진이 남아 있다.\n- 시장에 쌀이 나온다." }));
 expectPass("객관식 발문 끝 밑줄('? ____.')도 제거", choice({ question: "기준으로 활용할 수 없는 것은? ____." }), (result) =>
   !/_/.test(result.row.question) && !/\?\.$/.test(result.row.question) ? true : `정리 실패: ${result.row.question}`);
+expectPass("'도형'은 개념어일 뿐이라 시각자료를 요구하지 않음",
+  choice({ question: "곤은 선이 다섯 개인 도형은 무엇인가요?" }));
+expectPass("OX의 그래프 일반 원리 문장은 시각자료를 요구하지 않음",
+  ox({ question: "그래프에서는 막대의 길이가 길수록 수가 많다." }));
+expectPass("주관식 숫자 정답이 자·그래프 눈금에 적혀 있는 것은 스포일러 아님",
+  short({ question: "그림의 색 테이프는 몇 cm인가요? 숫자만 쓰세요.", answer: "3", svg_markup: '<svg viewBox="0 0 320 120" xmlns="http://www.w3.org/2000/svg"><line x1="20" y1="60" x2="300" y2="60" stroke="#1F2937"/><text x="60" y="50" font-size="12" fill="#1F2937">1</text><text x="120" y="50" font-size="12" fill="#1F2937">2</text><text x="180" y="50" font-size="12" fill="#1F2937">3</text></svg>' }));
 ok("자동 보정 문항은 fixedCount로 집계", gateQuestions([short({ question: "과정을 ______이라고 한다." })]).fixedCount === 1);
 ok("정상 묶음은 전부 통과", gateQuestions([choice(), ox(), short()]).rejected.length === 0);
 
@@ -113,10 +119,11 @@ expectBlock("⑬ 그림 스포일러 괄호", choice({ question: "다음 (동그
 expectBlock("⑭ 깨진 템플릿 문구", choice({ question: "이 문장은 ___ 이다. 옳은 것을 고르시오." }), "BROKEN_TEMPLATE");
 expectBlock("⑮ 그림을 가리키는데 시각자료 없음", choice({ question: "그림에서 물이 수증기로 변하는 과정을 고르시오." }), "VISUAL_REQUIRED_MISSING");
 expectBlock("⑯ 사진 문제인데 시각자료·그림 생성 정보가 없음", choice({ question: "사진 속 동물의 특징으로 알맞은 것은?" }), "VISUAL_REQUIRED_MISSING");
+expectBlock("⑯-2 OX가 '위의 표'를 가리키는데 표가 없음", ox({ question: "위의 표에서 학교에 간 아이 수가 줄었다는 설명은 옳은가?" }), "VISUAL_REQUIRED_MISSING");
 expectBlock("⑰ SVG에 viewBox 없음", choice({ question: "그림에서 색이 칠해진 칸의 수를 고르시오.", svg_markup: '<svg xmlns="http://www.w3.org/2000/svg"><rect x="10" y="10" width="20" height="20" fill="#10B981"/></svg>' }), "SVG_NO_VIEWBOX");
 expectBlock("⑱ SVG 태그가 닫히지 않음", choice({ question: "그림을 보고 칸의 수를 고르시오.", svg_markup: '<svg viewBox="0 0 320 200"><g><rect x="10" y="10" width="20" height="20" fill="#10B981"></svg>' }), "SVG_UNBALANCED");
 expectBlock("⑲ SVG에 정답을 빨간 글씨로 표시", short({ question: "그림의 빈칸에 들어갈 값을 쓰시오.", answer: "12", svg_markup: '<svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg"><text x="10" y="40" font-size="14" fill="red">12</text></svg>' }), "SVG_ANSWER_SPOILER");
-expectBlock("⑳ SVG 안 주관식 정답 그대로 노출", short({ question: "그림에서 색이 칠해진 칸의 수를 쓰시오.", answer: "3", svg_markup: '<svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg"><rect x="10" y="10" width="60" height="40" fill="#10B981"/><text x="20" y="40" font-size="14" fill="#1F2937">3</text></svg>' }), "SVG_ANSWER_SPOILER");
+expectBlock("⑳ SVG 안 주관식 정답 그대로 노출", short({ question: "그림에서 가장 위층에 깔린 것을 쓰시오.", answer: "자갈", svg_markup: '<svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg"><rect x="10" y="10" width="60" height="40" fill="#10B981"/><text x="20" y="40" font-size="14" fill="#1F2937">자갈</text></svg>' }), "SVG_ANSWER_SPOILER");
 expectPass("표 칸의 값을 라벨에 적는 것은 스포일러 아님", short({ question: "표에서 색이 칠해진 칸의 수를 쓰시오.", answer: "3", svg_markup: SVG }));
 expectBlock("㉑ SVG 빈칸과 정답 글자 수 불일치", short({ question: "그림의 빈칸에 들어갈 말을 쓰시오.", answer: "광합성", svg_markup: '<svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg"><text x="10" y="40" font-size="14" fill="#1F2937">____</text></svg>' }), "SVG_BLANK_MISMATCH");
 expectBlock("㉒ 정답 없음", ox({ answer: "" }), "ANSWER_MISSING");

@@ -17,7 +17,7 @@ import {
   sanitizeSvgMarkup,
 } from "./question-rules.js";
 
-export const GATE_VERSION = "2026-12-16-gate-v1";
+export const GATE_VERSION = "2026-12-16-gate-v2";
 export const CHOICE_OPTION_COUNT = 5;
 
 // ── 정규화 도우미 ────────────────────────────────────────────────────
@@ -31,19 +31,26 @@ const blankRuns = (text) => [...String(text ?? "").matchAll(BLANK_RUN)].map((m) 
 const hasBoxChars = (text) => /[┌┐└┘├┤┬┴┼─│━┃┏┓┗┛┣┫┳┻╋╔╗╚╝╠╣╦╩╬]/.test(text);
 
 // 발문이 시각자료를 가리키는지. '그림자'·'대표'·'투표'처럼 같은 글자가 들어간 낱말은 걸러냅니다.
-// '자료'는 [자료] 블록처럼 글로 주는 자료에도 쓰이므로 시각자료 판정에서 뺐습니다.
-const VISUAL_REFERENCE = [
+// '자료'는 [자료] 블록처럼 글로 주는 자료에도 쓰이고, '도형'은 개념어로도 쓰여서 뺐습니다.
+// 그림·사진처럼 '그 자체가 있어야 하는 것'은 낱말만 나와도 인정하고,
+// 그래프·표는 '다음/위' 같은 지시어나 '~를 보고/~에서'가 붙을 때만 특정 자료를 가리키는 것으로 봅니다.
+const VISUAL_CORE = [
   /그림(?!자)/,
   /사진/,
-  /그래프/,
-  /도표/,
   /삽화/,
   /도해/,
-  /도형/,
+  /도표/,
   /시각\s*자료/,
   /(?:^|[^가-힣])지도\s*(?:를|을|의|에서|에는|에|와|과|가|는|로)/,
-  /(?:^|[^가-힣])표\s*(?:를|을|의|에서|와|과|에|는|은|이|가|로|처럼)/,
 ];
+const VISUAL_DEICTIC = [
+  /(?:다음|위|아래|앞)\s*의?\s*(?:그래프|표)/,
+  /(?:그래프|표)\s*(?:를|을)?\s*보고/,
+  /(?:그래프|표)\s*에서(?!\s*는)/,
+];
+// OX는 '그래프에서는 막대가 길수록 수가 많다'처럼 일반 원리를 묻는 문장이 많아,
+// 특정 자료를 가리키는 지시어가 있을 때만 시각자료를 요구합니다.
+const VISUAL_DEICTIC_OX = [/(?:다음|위|아래|앞)\s*의?\s*(?:그래프|표)/];
 
 // 시각자료 참조는 '지시문'에서만 봅니다. [자료]·[안내문]·[책 차례] 같은 인용 블록 안에
 // '사진'·'지도'가 나오는 것은 그림을 가리키는 것이 아닙니다.
@@ -53,10 +60,17 @@ function instructionOf(question) {
   const label = /\s*\[([^\]]{0,15})\]/g;
   let match;
   while ((match = label.exec(text)) !== null) {
-    if (/그림|사진|표|그래프|지도|도형/.test(match[1])) continue;
+    if (/그림|사진|표|그래프|지도/.test(match[1])) continue;
     return text.slice(0, match.index);
   }
   return text;
+}
+
+function needsVisual(question, questionType) {
+  const instruction = instructionOf(question);
+  if (VISUAL_CORE.some((pattern) => pattern.test(instruction))) return true;
+  const patterns = questionType === "OX" ? VISUAL_DEICTIC_OX : VISUAL_DEICTIC;
+  return patterns.some((pattern) => pattern.test(instruction));
 }
 
 // 그림 내용을 괄호로 대신 적은 문구: "(동그라미 6개 그림)" — 그림이 없으면 문제가 성립하지 않고,
@@ -73,7 +87,7 @@ const BROKEN_TEMPLATES = [
 
 // SVG 결함 검사용
 const SVG_RED_COLOR = /(?:fill|stroke|color)\s*[:=]\s*["']?\s*(?:red|#f00|#ff0000|#ef4444|#dc2626|#e11d48|#b91c1c)\b/i;
-const SVG_TEXT_BLOCK = /<text\b[^>]*>([\s\S]*?)<\/text>/gi;
+const SVG_TEXT_BLOCK = /<text\b([^>]*)>([\s\S]*?)<\/text>/gi;
 const stripTags = (markup) => String(markup ?? "").replace(/<[^>]*>/g, "");
 
 /**
@@ -255,10 +269,10 @@ function gateVisual(row, { reject, fixes, allowPendingImages }) {
   const imageUrl = String(row.image_url ?? "").trim();
   const imageAlt = String(row.image_alt ?? "").trim();
   const question = String(row.question ?? "");
-  const needsVisual = VISUAL_REFERENCE.some((pattern) => pattern.test(instructionOf(question)));
+  const requireVisual = needsVisual(question, row.question_type);
   const hasVisual = Boolean(svg) || Boolean(imageUrl) || (allowPendingImages && !svg && Boolean(imageAlt) && !imageUrl);
 
-  if (needsVisual && !hasVisual) {
+  if (requireVisual && !hasVisual) {
     reject("VISUAL_REQUIRED_MISSING", "발문이 그림·사진·표·그래프를 가리키는데 시각자료(image_url/svg_markup)가 없음");
     return;
   }
@@ -276,13 +290,16 @@ function gateVisual(row, { reject, fixes, allowPendingImages }) {
   if (!svgTagsBalanced(cleaned)) { reject("SVG_UNBALANCED", "SVG 태그가 닫히지 않음"); return; }
   if (cleaned !== svg) { row.svg_markup = cleaned; fixes.push("SVG 안전 정리"); }
 
-  const texts = [...cleaned.matchAll(SVG_TEXT_BLOCK)].map((match) => squeeze(stripTags(match[1])));
+  const textElements = [...cleaned.matchAll(SVG_TEXT_BLOCK)].map((match) => ({ attrs: match[1] || "", text: squeeze(stripTags(match[2])) }));
+  const texts = textElements.map((item) => item.text);
   const answer = squeeze(row.answer);
 
-  // ② 정답 스포일러: 빨간 글씨로 정답을 적어 둔 경우(모든 유형), 주관식은 정답 글자 자체가 보이는 경우.
-  const redSpoiler = SVG_RED_COLOR.test(cleaned) && answer && texts.some((text) => text && compact(text) === compact(answer));
+  // ② 정답 스포일러: 빨간 글씨로 정답을 적어 둔 경우(모든 유형),
+  //    주관식은 정답 글자가 그대로 보이는 경우. 단, 숫자 정답은 표·자·그래프의 눈금처럼 자료 자체에
+  //    적혀 있는 것이 정상이므로 글자 정답만 봅니다.
+  const redSpoiler = answer && textElements.some((item) => item.text && compact(item.text) === compact(answer) && SVG_RED_COLOR.test(item.attrs));
   if (redSpoiler) { reject("SVG_ANSWER_SPOILER", "SVG에 정답을 표시한 빨간 텍스트"); return; }
-  if (row.question_type === "주관식" && answer) {
+  if (row.question_type === "주관식" && answer && !/^[\d.,]+$/.test(answer)) {
     const leaks = texts.some((text) => compact(text) === compact(answer));
     if (leaks) { reject("SVG_ANSWER_SPOILER", `SVG 안에 주관식 정답(${answer})이 그대로 보임`); return; }
   }
