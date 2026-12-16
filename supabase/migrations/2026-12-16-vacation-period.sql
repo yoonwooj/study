@@ -137,7 +137,8 @@ begin
           review_expires_at = now() + interval '7 days',
           review_total = 20,
           updated_at = now()
-      where student_id = v_progress.student_id and subject = v_progress.subject
+      where student_id = v_progress.student_id and grade = v_progress.grade
+        and subject = v_progress.subject
         and semester = v_progress.semester and unit_key = v_progress.unit_key;
       v_review_opened := true;
     end if;
@@ -298,7 +299,7 @@ begin
       elsif v_progress.review_started_at is not null and v_progress.review_expires_at <= now() then
         update public.student_unit_progress
         set review_missed_at = review_expires_at, updated_at = now()
-        where student_id = p_student_id and subject = p_subject
+        where student_id = p_student_id and grade = p_grade and subject = p_subject
           and semester = v_sem and unit_key = v_progress.unit_key;
         v_progress.review_missed_at := v_progress.review_expires_at;
         v_finished := true;

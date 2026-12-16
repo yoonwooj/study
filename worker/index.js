@@ -575,6 +575,20 @@ function questionTypeKey(row) {
   return ["객관식", "multiple_choice"].includes(row.question_type) ? "choice" :
     row.question_type === "OX" ? "ox" : "short";
 }
+// 단원·주제 키는 숫자(단원 번호)면 숫자 순, 글자면 사전 순으로 고정합니다.
+// 뽑기 순서가 요청마다 달라지지 않게 항상 같은 순서를 씁니다.
+function compareBucketKey(a, b) {
+  const textA = String(a);
+  const textB = String(b);
+  const numA = textA.trim() === "" ? NaN : Number(textA);
+  const numB = textB.trim() === "" ? NaN : Number(textB);
+  const aIsNum = Number.isFinite(numA);
+  const bIsNum = Number.isFinite(numB);
+  if (aIsNum && bIsNum) return numA - numB;
+  if (aIsNum) return -1;
+  if (bIsNum) return 1;
+  return textA.localeCompare(textB, "ko", { numeric: true });
+}
 
 async function getQuizPlan(env, userId, studentId, grade, subject, semester) {
   return supabase(env, "rpc/get_student_quiz_plan", {
@@ -622,8 +636,16 @@ async function pickReviewQuestions(env, rows, { studentId, count = 20, groupOf }
   const typeOf = (row) => questionTypeKey(row);
   const groupKey = (row) => (groupOf ? groupOf(row) : String(row.unit_id));
 
+  // 버킷(단원·주제) 순서는 유형과 상관없이 문제 풀 전체로 한 번만 정합니다.
+  // 유형마다 자기 목록의 등장 순서로 버킷을 만들면 유형끼리 순서가 달라져 회전이 어긋납니다.
+  const bucketKeys = [...new Set(rows.map(groupKey))].sort(compareBucketKey);
+
   // 주제·단원을 번갈아 가며 뽑아 한 곳에 몰리지 않게 합니다.
-  const takeSpread = (list, n, pickedIds) => {
+  // startIndex는 유형별로 이어 받는 회전 커서입니다. 유형마다 0에서 다시 시작하면
+  // 버킷 수가 유형 쿼터(7·7·6)보다 많을 때 뒤쪽 단원이 통째로 0문제가 되고,
+  // 6단원처럼 적을 때는 여분이 같은 단원에 몰립니다.
+  // (8단원 → 3·3·3·3·2·2·2·2, 6단원 → 4·4·3·3·3·3, 4단원 → 5·5·5·5)
+  const takeSpread = (list, n, pickedIds, startIndex = 0) => {
     const buckets = new Map();
     for (const row of list) {
       if (pickedIds.has(String(row.id))) continue;
@@ -631,24 +653,28 @@ async function pickReviewQuestions(env, rows, { studentId, count = 20, groupOf }
       if (!buckets.has(key)) buckets.set(key, []);
       buckets.get(key).push(row);
     }
-    const keys = [...buckets.keys()];
     const out = [];
+    const total = bucketKeys.length;
+    if (!total || n <= 0) return { picked: out, next: 0 };
+    let pos = ((startIndex % total) + total) % total;
+    let next = pos;
     let round = 0;
-    while (out.length < n && keys.length && round < 50) {
+    while (out.length < n && round < 50) {
       let added = false;
-      for (let i = 0; i < keys.length && out.length < n; i += 1) {
-        const bucket = buckets.get(keys[(round + i) % keys.length]);
-        const row = bucket.shift();
+      for (let step = 0; step < total && out.length < n; step += 1) {
+        const row = buckets.get(bucketKeys[pos])?.shift();
         if (row) {
           out.push(row);
           pickedIds.add(String(row.id));
+          next = (pos + 1) % total;
           added = true;
         }
+        pos = (pos + 1) % total;
       }
       round += 1;
       if (!added) break;
     }
-    return out;
+    return { picked: out, next };
   };
 
   const byType = { choice: [], ox: [], short: [] };
@@ -658,8 +684,12 @@ async function pickReviewQuestions(env, rows, { studentId, count = 20, groupOf }
   const picked = [];
   const pickedIds = new Set();
   const quota = { choice: 7, ox: 7, short: 6 };
+  // 회전 커서를 유형에서 유형으로 넘겨, 20문제 전체가 단원을 한 바퀴 돌며 채워지게 합니다.
+  let cursor = 0;
   for (const type of ["choice", "ox", "short"]) {
-    picked.push(...takeSpread(byType[type], quota[type], pickedIds));
+    const taken = takeSpread(byType[type], quota[type], pickedIds, cursor);
+    picked.push(...taken.picked);
+    cursor = taken.next;
   }
   if (picked.length < count) {
     const rest = [...rows].filter((row) => !pickedIds.has(String(row.id))).sort((a, b) => scoreOf(b) - scoreOf(a));
@@ -725,12 +755,12 @@ async function startReviewQuiz({ user, env, student, grade, semester, subject, u
   } else {
     const todayStart = encodeURIComponent(`${seoulDate()}T00:00:00+09:00`);
     const doneRows = await supabase(env,
-      `student_quiz_sessions?select=id&user_id=eq.${user.id}&student_id=eq.${student.id}&kind=eq.vacation_review&semester=eq.${Number(plan.semester) || semester}&subject=eq.${encodeURIComponent(subject)}&current_index=eq.20&created_at=gte.${todayStart}&limit=1`);
+      `student_quiz_sessions?select=id&user_id=eq.${user.id}&student_id=eq.${student.id}&grade=eq.${grade}&kind=eq.vacation_review&semester=eq.${Number(plan.semester) || semester}&subject=eq.${encodeURIComponent(subject)}&current_index=eq.20&created_at=gte.${todayStart}&limit=1`);
     if (doneRows?.length) {
       return json({ completed: true, kind, message: `오늘의 ${label} 문제는 다 풀었습니다.` });
     }
     const resumeRows = await supabase(env,
-      `student_quiz_sessions?select=id,questions,current_index,correct_count,answers&user_id=eq.${user.id}&student_id=eq.${student.id}&kind=eq.vacation_review&semester=eq.${Number(plan.semester) || semester}&subject=eq.${encodeURIComponent(subject)}&current_index=gte.0&current_index=lt.20&expires_at=gt.${nowIso}&order=created_at.desc&limit=3`);
+      `student_quiz_sessions?select=id,questions,current_index,correct_count,answers&user_id=eq.${user.id}&student_id=eq.${student.id}&grade=eq.${grade}&kind=eq.vacation_review&semester=eq.${Number(plan.semester) || semester}&subject=eq.${encodeURIComponent(subject)}&current_index=gte.0&current_index=lt.20&expires_at=gt.${nowIso}&order=created_at.desc&limit=3`);
     if (resumeRows?.length) return json(resumeSessionPayload(resumeRows[0], { kind, unitName: label, vacation: plan.vacation }));
   }
 
@@ -742,9 +772,19 @@ async function startReviewQuiz({ user, env, student, grade, semester, subject, u
   if (valid.length < 10) {
     return json({ error: "이 단원의 문제가 아직 준비되지 않았습니다. 잠시 후 다시 시도해 주세요." }, 409);
   }
+  // 방학 총복습은 출판사(unit_id)가 아니라 단원 번호로 묶습니다.
+  // 한 단원에 출판사가 둘이면(예: 과학 3단원) unit_id 기준 버킷은 그 단원만 슬롯을 두 배 받아
+  // 9·5·3·3처럼 쏠리고, 단원평가는 주제(topic_name) 단위로 묶습니다.
+  const unitNumberById = new Map(units
+    .filter((unit) => unit.unit_number != null && String(unit.unit_number) !== "")
+    .map((unit) => [String(unit.id), String(unit.unit_number)]));
   const groupOf = mode === "unit_review"
     ? (row) => String(row.topic_name || row.unit_id)
-    : (row) => String(row.unit_id);
+    : (row) => {
+        const number = unitNumberById.get(String(row.unit_id)) ??
+          (row.unit_number != null && String(row.unit_number) !== "" ? String(row.unit_number) : "");
+        return number ? `unit:${number}` : `unit_id:${row.unit_id}`;
+      };
   const pickedRows = await pickReviewQuestions(env, valid, { studentId: student.id, count: 20, groupOf });
 
   const unitNameById = new Map(units.map((unit) => [String(unit.id), unit.unit_name]));
@@ -2782,7 +2822,7 @@ export default {
       try { return json(await testQuestionStorage(env)); }
       catch (error) { return json({ status: "failed", error: error.message || String(error) }, 500); }
     }
-    if (url.pathname === "/api/health") return json({ status: "ok", service: "study-worker", build: "2026-12-15-member-access-v1" });
+    if (url.pathname === "/api/health") return json({ status: "ok", service: "study-worker", build: "2026-12-16-review-spread-v1" });
     if (url.pathname === "/api/env-check" && request.method === "GET") {
       return json({
         worker: "study",
