@@ -9,8 +9,13 @@
   --pri:#6c8cff;--pri-ink:#0b1020;--soft:#222c4a;--ok:#3ccf91;--okbg:#17352a;--no:#ff7a7f;--nobg:#3a1f22;color-scheme:dark}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0}
+/* 확대·축소 방지: 더블탭 확대를 끄고(iOS 13+는 touch-action 지원), 글자 크기 자동 확대를 막는다 */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html,body,button,input,select,textarea,a{touch-action:manipulation}
 body{background:var(--bg);color:var(--ink);font-family:"Pretendard","Noto Sans KR",sans-serif;font-synthesis:none;line-height:1.5}
 input,select,textarea{font-family:inherit}
+/* iOS는 입력칸 글자가 16px 미만이면 포커스 때 화면을 확대하므로 입력칸은 16px 이상 유지 */
+@media(max-width:699px){input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:16px}}
 button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 button:disabled{cursor:default}
 button:focus-visible,input:focus-visible{outline:3px solid var(--pri);outline-offset:2px}
@@ -1265,7 +1270,7 @@ textarea:focus-visible){
 .inquiry-page .btn:not(.ghost):not(.no):not(:disabled):active{background:#059669}
 .inquiry-page .signup-section-title>span{background:#10b981;color:#fff}
 .inquiry-form{padding:20px 18px;display:grid;gap:12px}
-.inquiry-form textarea{width:100%;min-height:150px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:.9rem;line-height:1.6;resize:vertical}
+.inquiry-form textarea{width:100%;min-height:150px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:1rem;line-height:1.6;resize:vertical}
 .inquiry-form textarea:focus{outline:none;border-color:var(--pri);box-shadow:0 0 0 3px var(--soft)}
 .inquiry-consent{display:grid;gap:8px;padding:14px 16px;border-radius:14px;background:var(--bg);border:1px solid var(--line)}
 .inquiry-consent h3{font-size:.88rem;font-weight:800}
