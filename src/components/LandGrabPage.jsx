@@ -283,6 +283,11 @@ export default function LandGrabPage({ accessToken, studentId, userId }) {
   const board = state?.board || null
   const me = state?.me || null
   const flags = state?.flags || { available: 0, today_studied: false, today_flag_earned: false }
+  // 테스트 계정(test0101~test0602)은 매일 15개 깃발을 받아요(일반 계정은 하루 1개).
+  const isTestFlagAccount = state?.can_test === true
+  const noFlagMessage = isTestFlagAccount
+    ? '오늘의 테스트 깃발 15개를 모두 썼어요. 내일 다시 15개가 채워져요.'
+    : '깃발이 없어요. 오늘 학습을 완료하면 깃발 1개를 받아요.'
 
   const tileByKey = useMemo(() => {
     const map = new Map()
@@ -339,7 +344,7 @@ export default function LandGrabPage({ accessToken, studentId, userId }) {
   async function openQuiz() {
     if (!selected || !selectedTile || askBusy) return
     if (board?.status !== 'open') { setToast('이번 주 보드가 끝났어요.'); return }
-    if (flags.available < 1) { setToast('깃발이 없어요. 오늘 학습을 완료하면 깃발 1개를 받아요.'); return }
+    if (flags.available < 1) { setToast(noFlagMessage); return }
     setAskBusy(true)
     setSheetError('')
     setPicked(null)
@@ -471,15 +476,17 @@ export default function LandGrabPage({ accessToken, studentId, userId }) {
     const adjacentMine = [[selectedTile.row - 1, selectedTile.col], [selectedTile.row + 1, selectedTile.col],
       [selectedTile.row, selectedTile.col - 1], [selectedTile.row, selectedTile.col + 1]]
       .some(([r, c]) => tileByKey.get(`${r},${c}`)?.owner_slot === 0)
-    if (flags.available < 1) dockSub = '깃발이 없어요. 오늘 학습을 완료하면 깃발 1개를 받아요.'
+    if (flags.available < 1) dockSub = noFlagMessage
     else if (adjacentMine) dockSub = '점령하면 내 땅과 이어져 연결 보너스가 커져요'
     else if (selectedTile.is_star) dockSub = '점령하면 4점! ★ 2배 칸이에요'
     else dockSub = '점령하면 2점 · 내 땅과 이으면 연결 보너스!'
   }
 
-  const rewardSub = flags.today_studied
-    ? '오늘 학습 완료! 깃발 1개를 받았어요'
-    : '오늘 학습 완료 시 1개 지급'
+  const rewardSub = isTestFlagAccount
+    ? '테스트 계정 · 매일 깃발 15개 지급'
+    : flags.today_studied
+      ? '오늘 학습 완료! 깃발 1개를 받았어요'
+      : '오늘 학습 완료 시 1개 지급'
 
   return (
     <main className="page lg-page">
@@ -620,7 +627,7 @@ export default function LandGrabPage({ accessToken, studentId, userId }) {
                 : !selected
                   ? '빈 칸을 먼저 선택해 주세요'
                   : flags.available < 1
-                    ? '깃발이 없어요 · 오늘 학습 완료 시 1개 지급'
+                    ? (isTestFlagAccount ? '깃발 없음 · 내일 다시 15개 채워짐' : '깃발이 없어요 · 오늘 학습 완료 시 1개 지급')
                     : <>문제 맞히고 땅 차지하기 <span className="flag-use">(🚩 1개 사용)</span></>}
             </button>
           )}

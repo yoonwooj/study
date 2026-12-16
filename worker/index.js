@@ -3415,7 +3415,8 @@ async function lgCreateBoard(env, user, student, weekStart) {
 
 // 깃발: 이번 주(월~오늘) 학습 세션을 20문제까지 마친 날마다 1개씩 지급합니다.
 // 오늘 이미 1과목 이상 끝낸 학생도 페이지에 들어오는 순간 오늘 치 깃발을 받습니다.
-async function lgSyncFlags(env, user, student, weekStart, today) {
+const LG_TEST_DAILY_FLAGS = 15;
+async function lgSyncFlags(env, user, student, weekStart, today, isTestAccount = false) {
   const startIso = encodeURIComponent(`${weekStart}T00:00:00+09:00`);
   const endIso = encodeURIComponent(`${lgAddDays(today, 1)}T00:00:00+09:00`);
   let sessions = [];
@@ -3431,18 +3432,37 @@ async function lgSyncFlags(env, user, student, weekStart, today) {
     if (day >= weekStart && day <= today) dates.add(day);
   }
   const existing = await supabase(env,
-    `land_grab_flags?select=flag_date&student_id=eq.${student.id}&flag_date=gte.${weekStart}&flag_date=lte.${today}`);
-  const have = new Set((existing || []).map((row) => row.flag_date));
-  const missing = [...dates].filter((day) => !have.has(day));
+    `land_grab_flags?select=flag_date,flag_seq&student_id=eq.${student.id}&flag_date=gte.${weekStart}&flag_date=lte.${today}`);
+  const haveDays = new Set((existing || []).map((row) => row.flag_date));
+  const missing = [...dates].filter((day) => !haveDays.has(day));
   if (missing.length) {
-    await supabase(env, "land_grab_flags?on_conflict=student_id,flag_date", {
+    await supabase(env, "land_grab_flags?on_conflict=student_id,flag_date,flag_seq", {
       method: "POST",
       headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
-      body: JSON.stringify(missing.map((day) => ({ student_id: student.id, flag_date: day, source: "daily_study" }))),
+      body: JSON.stringify(missing.map((day) => ({ student_id: student.id, flag_date: day, flag_seq: 1, source: "daily_study" }))),
     });
   }
+  // 테스트 계정(test0101~test0602)은 학습 완료 여부와 상관없이 오늘 몫을 15개까지 자동으로 채웁니다.
+  // 오늘 이미 발급된 깃발(사용한 것 포함)이 15개가 될 때까지 부족한 순번(flag_seq)만 발급하고,
+  // 15개를 다 쓴 뒤에는 다시 채우지 않습니다. 다음 날이 되면 새 날짜로 15개가 다시 채워집니다.
+  if (isTestAccount) {
+    const todaySeqs = new Set(
+      (existing || []).filter((row) => row.flag_date === today).map((row) => Number(row.flag_seq ?? 1)),
+    );
+    const toIssue = [];
+    for (let seq = 1; seq <= LG_TEST_DAILY_FLAGS; seq += 1) {
+      if (!todaySeqs.has(seq)) toIssue.push({ student_id: student.id, flag_date: today, flag_seq: seq, source: "test_daily" });
+    }
+    if (toIssue.length) {
+      await supabase(env, "land_grab_flags?on_conflict=student_id,flag_date,flag_seq", {
+        method: "POST",
+        headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
+        body: JSON.stringify(toIssue),
+      });
+    }
+  }
   const flags = await supabase(env,
-    `land_grab_flags?select=id,flag_date,used_at&student_id=eq.${student.id}&flag_date=gte.${weekStart}&order=flag_date.asc`);
+    `land_grab_flags?select=id,flag_date,flag_seq,used_at&student_id=eq.${student.id}&flag_date=gte.${weekStart}&order=flag_date.asc`);
   const list = flags || [];
   const unused = list.filter((flag) => !flag.used_at);
   return {
@@ -3451,7 +3471,7 @@ async function lgSyncFlags(env, user, student, weekStart, today) {
     used: list.length - unused.length,
     today_studied: dates.has(today),
     today_flag_earned: list.some((flag) => flag.flag_date === today),
-    unused_dates: unused.map((flag) => flag.flag_date),
+    unused_dates: [...new Set(unused.map((flag) => flag.flag_date))],
   };
 }
 
@@ -3496,7 +3516,7 @@ async function lgBuildState(env, user, student, { forceLastWeekRollover = false 
     board = await lgFinishBoard(env, board, "board_full");
   }
 
-  const flags = await lgSyncFlags(env, user, student, weekStart, today);
+  const flags = await lgSyncFlags(env, user, student, weekStart, today, canResetStudentRange(user));
   const lastWeek = await lgLastWeekResult(env, student, prevWeekStart);
   const boardPayload = lgBoardPayload(board, loaded.participants, loaded.tiles);
   const boardResult = board.status === "finished" ? lgResultPayload(board, loaded.participants, loaded.tiles) : null;
@@ -3532,7 +3552,11 @@ async function lgAsk(env, user, student, body) {
     return json({ error: "이번 주 보드가 끝났어요. 결과를 확인해 주세요.", board_finished: true }, 409);
   }
   if (state.flags.available < 1) {
-    return json({ error: "깃발이 없어요. 오늘 학습을 완료하면 깃발 1개를 받아요." }, 409);
+    return json({
+      error: canResetStudentRange(user)
+        ? "오늘의 테스트 깃발 15개를 모두 썼어요. 내일 다시 15개가 채워져요."
+        : "깃발이 없어요. 오늘 학습을 완료하면 깃발 1개를 받아요.",
+    }, 409);
   }
   const tile = state.board.tiles.find((item) => item.row === row && item.col === col);
   if (!tile) return json({ error: "칸을 찾지 못했습니다." }, 404);
@@ -3623,7 +3647,11 @@ async function lgAnswer(env, user, student, body) {
     await supabase(env, `land_grab_attempts?id=eq.${attempt.id}`, {
       method: "PATCH", body: JSON.stringify({ status: "pending", is_correct: null, answered_at: null }),
     });
-    return json({ error: "깃발이 없어요. 오늘 학습을 완료하면 깃발 1개를 받아요." }, 409);
+    return json({
+      error: canResetStudentRange(user)
+        ? "오늘의 테스트 깃발 15개를 모두 썼어요. 내일 다시 15개가 채워져요."
+        : "깃발이 없어요. 오늘 학습을 완료하면 깃발 1개를 받아요.",
+    }, 409);
   }
   await supabase(env, `land_grab_flags?id=eq.${unused[0].id}`, {
     method: "PATCH",
@@ -3660,14 +3688,20 @@ async function lgAnswer(env, user, student, body) {
 }
 
 // ── 테스트 계정(test0101~test0602) 전용: 지식 땅따먹기 데모/리셋 도구 ──────────
-async function lgTestReset(env, student) {
+async function lgTestReset(env, user, student) {
   const boards = await supabase(env, `land_grab_boards?student_id=eq.${student.id}&select=id`, {
     method: "DELETE", headers: { Prefer: "return=representation" },
   });
-  const flags = await supabase(env, `land_grab_flags?student_id=eq.${student.id}&select=id`, {
+  const clearedFlags = await supabase(env, `land_grab_flags?student_id=eq.${student.id}&select=id`, {
     method: "DELETE", headers: { Prefer: "return=representation" },
   });
-  return { ok: true, cleared: { boards: Array.isArray(boards) ? boards.length : 0, flags: Array.isArray(flags) ? flags.length : 0 } };
+  // 리셋 직후에도 테스트 계정은 오늘 15개 깃발을 바로 받습니다.
+  const flags = await lgSyncFlags(env, user, student, mondayOfSeoulWeek(), seoulDate(), true);
+  return {
+    ok: true,
+    cleared: { boards: Array.isArray(boards) ? boards.length : 0, flags: Array.isArray(clearedFlags) ? clearedFlags.length : 0 },
+    flags,
+  };
 }
 
 async function lgTestDemoResult(env, user, student) {
@@ -3757,7 +3791,7 @@ async function handleLandGrab(request, env) {
     if (action === "answer") return await lgAnswer(env, user, student, body);
     if (action === "test_reset" || action === "test_demo_result" || action === "test_fill_board") {
       if (!canResetStudentRange(user)) return json({ error: "테스트 계정(test0101~test0602)에서만 사용할 수 있습니다." }, 403);
-      if (action === "test_reset") return json(await lgTestReset(env, student));
+      if (action === "test_reset") return json(await lgTestReset(env, user, student));
       if (action === "test_demo_result") return json(await lgTestDemoResult(env, user, student));
       return json(await lgTestFillBoard(env, user, student));
     }
@@ -3810,7 +3844,7 @@ export default {
       try { return json(await testQuestionStorage(env)); }
       catch (error) { return json({ status: "failed", error: error.message || String(error) }, 500); }
     }
-    if (url.pathname === "/api/health") return json({ status: "ok", service: "study-worker", build: "2026-12-16-land-grab-v1", question_gate: GATE_VERSION });
+    if (url.pathname === "/api/health") return json({ status: "ok", service: "study-worker", build: "2026-12-16-land-grab-v2", question_gate: GATE_VERSION });
     if (url.pathname === "/api/env-check" && request.method === "GET") {
       return json({
         worker: "study",
