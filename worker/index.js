@@ -3355,10 +3355,11 @@ async function lgCreateBoard(env, user, student, weekStart) {
   if (!board?.id) throw new Error("지식 땅따먹기 보드를 만들지 못했습니다.");
 
   const personas = lgPickPersonas();
+  // PostgREST 일괄 INSERT는 모든 객체의 키가 같아야 하므로 빈 값도 null로 맞춰 넣습니다.
   const participantRows = [
-    { board_id: board.id, slot: 0, display_name: "나", is_ai: false, student_id: student.id },
-    { board_id: board.id, slot: 1, display_name: personas[0].name, is_ai: true, accuracy: personas[0].accuracy, study_rate: personas[0].studyRate },
-    { board_id: board.id, slot: 2, display_name: personas[1].name, is_ai: true, accuracy: personas[1].accuracy, study_rate: personas[1].studyRate },
+    { board_id: board.id, slot: 0, display_name: "나", is_ai: false, student_id: student.id, accuracy: null, study_rate: null },
+    { board_id: board.id, slot: 1, display_name: personas[0].name, is_ai: true, student_id: null, accuracy: personas[0].accuracy, study_rate: personas[0].studyRate },
+    { board_id: board.id, slot: 2, display_name: personas[1].name, is_ai: true, student_id: null, accuracy: personas[1].accuracy, study_rate: personas[1].studyRate },
   ];
   const insertedParticipants = await supabase(env, `land_grab_participants?select=${LG_PARTICIPANT_FIELDS}`, {
     method: "POST",
@@ -3687,10 +3688,11 @@ async function lgTestDemoResult(env, user, student) {
   const board = Array.isArray(boardRows) ? boardRows[0] : null;
   if (!board?.id) throw new Error("샘플 보드를 만들지 못했습니다.");
   const personas = lgPickPersonas();
+  // PostgREST 일괄 INSERT는 모든 객체의 키가 같아야 하므로 빈 값도 null로 맞춰 넣습니다.
   const participantRows = [
-    { board_id: board.id, slot: 0, display_name: "나", is_ai: false, student_id: student.id },
-    { board_id: board.id, slot: 1, display_name: personas[0].name, is_ai: true, accuracy: personas[0].accuracy, study_rate: personas[0].studyRate },
-    { board_id: board.id, slot: 2, display_name: personas[1].name, is_ai: true, accuracy: personas[1].accuracy, study_rate: personas[1].studyRate },
+    { board_id: board.id, slot: 0, display_name: "나", is_ai: false, student_id: student.id, accuracy: null, study_rate: null },
+    { board_id: board.id, slot: 1, display_name: personas[0].name, is_ai: true, student_id: null, accuracy: personas[0].accuracy, study_rate: personas[0].studyRate },
+    { board_id: board.id, slot: 2, display_name: personas[1].name, is_ai: true, student_id: null, accuracy: personas[1].accuracy, study_rate: personas[1].studyRate },
   ];
   const parts = await supabase(env, `land_grab_participants?select=${LG_PARTICIPANT_FIELDS}`, {
     method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(participantRows),
