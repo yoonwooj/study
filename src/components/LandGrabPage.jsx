@@ -119,18 +119,18 @@ function RankingTable({ participants }) {
   const medals = ['🥇', '🥈', '🥉']
   return (
     <div className="lg-rank-table" role="table" aria-label="최종 순위표">
-      <div className="lg-rank-head" role="row">
+      <div className="lg-result-head" role="row">
         <span role="columnheader">참가자</span>
         <span role="columnheader">땅 수</span>
         <span role="columnheader">연결 보너스</span>
         <span role="columnheader">총점</span>
       </div>
       {participants.map((p) => (
-        <div key={p.slot} className={'lg-rank-row' + (p.is_me ? ' me' : '')} role="row">
-          <span className="lg-rank-name" role="cell">
+        <div key={p.slot} className={'lg-result-row' + (p.is_me ? ' me' : '')} role="row">
+          <span className="lg-result-name" role="cell">
             {p.rank <= 3
-              ? <span className="lg-rank-medal" aria-hidden="true">{medals[p.rank - 1]}</span>
-              : <span className="lg-rank-medal num" aria-hidden="true">{p.rank}</span>}
+              ? <span className="lg-result-medal" aria-hidden="true">{medals[p.rank - 1]}</span>
+              : <span className="lg-result-medal num" aria-hidden="true">{p.rank}</span>}
             <b>{p.is_me ? '나' : p.name}</b>
           </span>
           <span className="num" role="cell">{p.tiles}칸<small>기본 {p.base}점</small></span>
