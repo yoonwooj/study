@@ -653,6 +653,14 @@ grant execute on function public.set_student_vacation_period(uuid, uuid, integer
 
 -- ── 4) 방학이 끝난 뒤 다음 학기로 전환 ──────────────────────────────────
 -- 1학기 → 2학기, 2학기 → 다음 학년 1학기. 6학년 2학기는 마지막 학기라 그대로 둡니다.
+-- ※ 진급할 때 그 학년의 과목 전체를 다시 세웁니다(2026-12-16 보완).
+--    1~2학년은 국어·수학·통합, 3~6학년은 국어·사회·과학이라 2학년 2학기 → 3학년 1학기에서 과목이 바뀝니다.
+--    기존 코드는 지금 학습 범위에 있는 과목만 옮겨서, 수학·통합을 3학년 단원으로 찾지 못해 unit_id를 NULL로
+--    덮어썼고(student_learning_ranges.unit_id는 NOT NULL) 2→3학년 진급이 통째로 실패했으며,
+--    새 과목인 사회·과학 범위는 아예 만들어지지 않았습니다.
+--    이제 다음 학년·학기의 교과서 단원이 있는 과목을 기준으로,
+--      · 다음 학년에 없는 과목(수학·통합 등)의 학습 범위 행은 지우고,
+--      · 모든 과목을 그 학년 첫 단원·첫 장으로 UPSERT합니다.
 create or replace function public.apply_vacation_promotion(
   p_user_id uuid,
   p_student_id uuid,
@@ -669,11 +677,13 @@ declare
   v_next_grade integer;
   v_next_sem integer;
   v_subject text;
+  v_subjects text[];
   v_next_unit_id bigint;
   v_next_topic text;
   v_week_start date;
   v_complete boolean := false;
   v_moved integer := 0;
+  v_removed integer := 0;
 begin
   select grade into v_grade
   from public.student_profiles
@@ -711,14 +721,31 @@ begin
     return jsonb_build_object('ok', false, 'reason', 'not_complete');
   end if;
 
+  -- 다음 학년·학기의 필수 과목(교과서 단원이 있는 과목).
+  -- 1~2학년은 국어·수학·통합, 3~6학년은 국어·사회·과학이라 2→3학년에서 과목이 바뀝니다.
+  select array_agg(t.subject order by t.subject) into v_subjects
+  from (
+    select distinct tu.subject
+    from public.textbook_units tu
+    where tu.grade = v_next_grade and tu.semester = v_next_sem
+      and tu.publisher not in ('TEST-SEED', '테스트용(임시)')
+  ) t;
+
+  if coalesce(array_length(v_subjects, 1), 0) = 0 then
+    return jsonb_build_object('ok', false, 'reason', 'no_next_subjects', 'grade', v_next_grade, 'semester', v_next_sem);
+  end if;
+
   v_week_start := ((now() at time zone 'Asia/Seoul')::date
                    - (extract(isodow from (now() at time zone 'Asia/Seoul')::date)::integer - 1))::date;
 
-  -- 과목별 학습 범위를 다음 학기의 첫 단원·첫 장으로 옮깁니다.
-  for v_subject in
-    select distinct r.subject from public.student_learning_ranges r
-    where r.student_id = p_student_id and r.semester = p_semester
-  loop
+  -- 다음 학년에 없는 과목(2→3학년의 수학·통합 등)은 학습 범위에서 정리합니다.
+  delete from public.student_learning_ranges r
+  where r.student_id = p_student_id
+    and not (r.subject = any (v_subjects));
+  get diagnostics v_removed = row_count;
+
+  -- 다음 학년·학기의 모든 과목을 첫 단원·첫 장으로 UPSERT합니다.
+  foreach v_subject in array v_subjects loop
     v_next_unit_id := null;
     v_next_topic := null;
     select tu.id,
@@ -737,14 +764,23 @@ begin
     order by tu.unit_number, tu.id
     limit 1;
 
-    update public.student_learning_ranges
-    set grade = v_next_grade,
-        semester = v_next_sem,
-        unit_id = v_next_unit_id,
-        topic_name = v_next_topic,
-        week_start = v_week_start,
-        updated_at = now()
-    where student_id = p_student_id and subject = v_subject;
+    -- 단원이 아직 없는 과목은 행을 만들지 않습니다(unit_id NOT NULL).
+    if v_next_unit_id is null then
+      continue;
+    end if;
+
+    insert into public.student_learning_ranges
+      (user_id, student_id, grade, semester, subject, unit_id, topic_name, week_start, updated_at)
+    values
+      (p_user_id, p_student_id, v_next_grade, v_next_sem, v_subject, v_next_unit_id, v_next_topic, v_week_start, now())
+    on conflict (student_id, subject) do update
+      set user_id = excluded.user_id,
+          grade = excluded.grade,
+          semester = excluded.semester,
+          unit_id = excluded.unit_id,
+          topic_name = excluded.topic_name,
+          week_start = excluded.week_start,
+          updated_at = now();
 
     v_moved := v_moved + 1;
   end loop;
@@ -766,7 +802,9 @@ begin
     'from_semester', p_semester,
     'to_grade', v_next_grade,
     'to_semester', v_next_sem,
+    'subjects', to_jsonb(v_subjects),
     'subjects_moved', v_moved,
+    'subjects_removed', v_removed,
     'applied_at', now()
   );
 end;

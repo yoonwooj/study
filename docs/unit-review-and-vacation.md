@@ -89,7 +89,7 @@ RLS를 켜고 정책 없이 두어 **Worker(service_role)만** 접근합니다.
 | `student_vacation_periods` | 학생·학년·학기별 방학 `start_date`·`end_date`, `applied_at`(다음 학기로 넘긴 시각). RLS 켜고 정책 없이 Worker만 접근 |
 | `student_subject_semester_complete(student, grade, semester, subject)` | 그 과목·학기의 배포 단원을 모두 끝냈는지(단원평가 미완료가 열려 있으면 false) |
 | `set_student_vacation_period(...)` | 방학 기간 저장(보호자 확인·날짜 검증·upsert). 이미 넘어간 학기의 `applied_at`은 건드리지 않음 |
-| `apply_vacation_promotion(user, student, grade, semester)` | 1학기 → 2학기, 2학기 → 다음 학년 1학기로 학습 범위·학년을 옮기고 `applied_at` 기록. 6학년 2학기는 `last_grade`로 넘기지 않음 |
+| `apply_vacation_promotion(user, student, grade, semester)` | 1학기 → 2학기, 2학기 → 다음 학년 1학기로 학습 범위·학년을 옮기고 `applied_at` 기록. 다음 학년의 **모든 필수 과목**을 첫 단원·첫 장으로 다시 세움(2026-12-16 보완). 6학년 2학기는 `last_grade`로 넘기지 않음 |
 | `get_student_vacation_overview(user, student, grade)` | 과목별로 학기가 끝났는지, 방학 기간이 저장되어 있는지(메뉴·배지·달력용) |
 | `get_student_quiz_plan(...)` | 기존 계산(`get_student_quiz_plan_base`)을 감싸 `vacation.period`, `promotion`, `grade_changed`를 더함 |
 
@@ -102,6 +102,10 @@ RLS를 켜고 정책 없이 두어 **Worker(service_role)만** 접근합니다.
   - 1학기 → 같은 학년 2학기(2학기 1단원·첫 장부터)
   - 2학기 → 다음 학년 1학기(1단원·첫 장부터), 학생 학년도 함께 올림
   - 6학년 2학기 → 마지막 학기이므로 6학년 2학기 총복습 유지(`vacation.period.final: true`)
+- **진급 시 과목 전환(2026-12-16 보완)**: 1~2학년은 `국어·수학·통합`, 3~6학년은 `국어·사회·과학`이라 **2학년 2학기 → 3학년 1학기**에서 과목이 바뀝니다. 전환은 다음 학년·학기의 `textbook_units`에 있는 과목을 기준으로,
+  - 다음 학년에 없는 과목(`수학`·`통합` 등)의 `student_learning_ranges` 행은 **삭제**하고,
+  - 그 학년의 모든 과목을 첫 단원·첫 장으로 **UPSERT**(`on conflict (student_id, subject)`)합니다.
+  - 이전 코드는 지금 범위에 있는 과목만 옮겨서, 3학년에 없는 `수학`·`통합`의 `unit_id`를 NULL로 덮어썼고(`unit_id`는 NOT NULL) **2→3학년 진급이 통째로 실패**했으며 `사회`·`과학` 범위는 만들어지지 않았습니다. 응답에 `subjects`(다음 학년 과목), `subjects_moved`, `subjects_removed`가 더해집니다.
 - **단원 진도 키에 학년 포함**: 예전 키(학생·과목·학기·단원)로는 다음 학년으로 올라간 뒤 지난 학년의 같은 학기 진도가 새 학년 진도처럼 보였습니다. `student_unit_progress` 기본키를 (학생·학년·과목·학기·단원)으로 바꾸고 `record_quiz_completion`·`get_student_quiz_plan_base`도 학년까지 맞춰 읽습니다.
 - 전환이 끝난 뒤 예전 학년·학기로 요청이 와도 plan이 새 학년·학기로 계산해 주고 `grade_changed`로 알려 줍니다(기기에 남은 예전 설정 자동 교정).
 
