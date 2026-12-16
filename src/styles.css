@@ -2143,6 +2143,13 @@ textarea:focus-visible){
 .app.v3 .ahn-note,
 .app.v3 .wnote{color:#6B7280}
 
+/* ── 하루한자 써 보기: v3에서 초록(#16A34A)으로 바뀐 획순·따라쓰기 색을 v3 이전(ec0f84a~1) 원래 색으로 되돌립니다.
+   - 획순 안내선(.order polyline)·화살표(polygon)·번호 배지(circle)·따라쓰기 안내 글자(.gshape/.gline .seen/.cur)가 모두 --pri를 씁니다.
+   - 쓰기 영역(.write) 안에서만 색 토큰을 되돌려, 페이지의 v3 카드·레이아웃과 급수 배지 등 다른 v3 요소는 그대로 둡니다.
+   - 원래 하루한자 색: --pri #e5384b · --pri2 #ff7a88 · --soft #ffe4e8 · --pri-text #bf1f33 · --pri-ink #fff */
+.app.v3[data-subject=hanja] .write,
+.app.v3 .page[data-subject=hanja] .write{--pri:#e5384b;--pri2:#ff7a88;--soft:#ffe4e8;--pri-text:#bf1f33;--pri-ink:#fff}
+
 /* ── 오른쪽 메뉴(서랍) ── */
 .app.v3 .drawer{
   width:min(84%,320px);
