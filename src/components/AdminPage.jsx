@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import './AdminPage.css'
 import AdminQuestionInspect from './AdminQuestionInspect.jsx'
 import './AdminQuestionInspect.css'
@@ -27,6 +27,16 @@ const monthChoices = (count = 12) => {
   return list
 }
 const dayLabel = (value) => `${Number(String(value).slice(5, 7))}/${Number(String(value).slice(8, 10))}`
+// 회원 목록은 1페이지에 10명씩 보여 주고, 아래 페이징 버튼으로 넘깁니다.
+const MEMBER_PAGE_SIZE = 10
+// 현재 페이지 주변만 보여 주고 떨어진 페이지는 …로 줄입니다(1 … 4 5 6 … 9).
+const memberPageWindow = (page, pageCount) => {
+  const last = Math.max(1, pageCount)
+  const pages = new Set([1, last, page, page - 1, page + 1])
+  if (page <= 3) [2, 3].forEach((n) => pages.add(n))
+  if (page >= last - 2) [last - 1, last - 2].forEach((n) => pages.add(n))
+  return [...pages].filter((n) => n >= 1 && n <= last).sort((a, b) => a - b)
+}
 const minutesAgo = (minutes) => (Number(minutes) <= 0 ? '방금' : `${Number(minutes)}분 전`)
 const ADMIN_SUBJECTS_BY_GRADE = (grade) => (Number(grade) <= 2 ? ['국어', '수학', '통합'] : ['국어', '사회', '과학'])
 const adminTypeLabel = (type) => (type === 'multiple_choice' ? '5지선다' : type === '객관식' ? '5지선다' : type === 'OX' ? 'OX' : '주관식')
@@ -93,6 +103,8 @@ export default function AdminPage() {
   const [members, setMembers] = useState([])
   const [deletedMembers, setDeletedMembers] = useState([])
   const [memberView, setMemberView] = useState('active')
+  const [memberPage, setMemberPage] = useState(1)
+  const memberListRef = useRef(null)
   // 접속 현황: 현재 접속 중인 회원과 이번 달 회원별 접속 기록.
   const [access, setAccess] = useState(null)
   const [accessMonth, setAccessMonth] = useState(() => kstMonthOf())
@@ -393,6 +405,18 @@ export default function AdminPage() {
     const statusMatch = filter === 'all' || (filter === 'active' && s?.status === 'active' && new Date(s.ends_at) >= new Date()) || (filter === 'expired' && s && new Date(s.ends_at) < new Date()) || (filter === 'none' && !s)
     return match && statusMatch
   }), [members, search, filter])
+  // 검색어나 필터가 바뀌면 페이징을 1페이지로 되돌리고, 10명씩 잘라서 보여 줍니다.
+  const memberPageCount = Math.max(1, Math.ceil(filtered.length / MEMBER_PAGE_SIZE))
+  const memberPageSafe = Math.min(Math.max(1, memberPage), memberPageCount)
+  const pagedMembers = filtered.slice((memberPageSafe - 1) * MEMBER_PAGE_SIZE, memberPageSafe * MEMBER_PAGE_SIZE)
+  const memberRangeStart = filtered.length ? (memberPageSafe - 1) * MEMBER_PAGE_SIZE + 1 : 0
+  const memberRangeEnd = Math.min(memberPageSafe * MEMBER_PAGE_SIZE, filtered.length)
+  const goMemberPage = (page) => {
+    setMemberPage(Math.min(Math.max(1, page), memberPageCount))
+    // 페이지를 넘기면 목록 맨 위로 돌아가 새로 나온 회원부터 보이게 합니다.
+    window.requestAnimationFrame(() => { try { memberListRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }) } catch {} })
+  }
+  useEffect(() => { setMemberPage(1) }, [search, filter, memberView])
   // 답변 대기(pending) 문의만 탭의 빨간 배지에 표시합니다. 답변 완료로 바꾸면 숫자가 줄고 0건이면 사라집니다.
   const pendingInquiryCount = useMemo(() => inquiries.filter((item) => item.status === 'pending').length, [inquiries])
   const visibleInquiries = useMemo(() => {
@@ -768,9 +792,24 @@ export default function AdminPage() {
         <div className="admin-table-wrap"><table><thead><tr><th>회원</th><th>학년</th><th>접속 일수</th><th>방문</th><th>최근 접속</th><th>접속 날짜</th><th>관리</th></tr></thead><tbody>{visibleAccessMembers.map((m) => <tr key={m.user_id}><td className="admin-member-cell"><b>{m.name || '이름 미등록'}{m.is_test && <em className="test-tag">테스트</em>}</b><small>{m.login_id ? `아이디: ${m.login_id}` : (m.email || m.user_id)}</small></td><td>{m.grade ? `${m.grade}학년` : '—'}</td><td><b className="admin-access-days">{m.days}일</b></td><td>{m.visits}회</td><td>{kstDateTime(m.last_seen_at)}</td><td className="admin-access-days-cell">{m.dates.slice(0, 12).map((day) => <i key={day.date}>{dayLabel(day.date)}</i>)}{m.dates.length > 12 && <i className="more">+{m.dates.length - 12}</i>}</td><td><button className="small" onClick={() => setSelectedAccess(m)}>날짜별 보기</button></td></tr>)}{!visibleAccessMembers.length && <tr><td colSpan="7" className="empty">{accessLoading ? '불러오는 중…' : access?.members?.length ? '조건에 맞는 회원이 없습니다.' : `${monthLabel(accessMonth)}에는 아직 접속 기록이 없습니다.`}</td></tr>}</tbody></table></div>
         <p className="admin-footnote">접속 일수는 앱을 켜 둔 날 수, 방문은 30분 이상 끊겼다가 다시 들어온 횟수입니다. 날짜별 보기에서 그날 처음·마지막 접속 시각을 확인할 수 있습니다.</p>
       </> : memberView === 'active' ? <>
-        <div className="admin-toolbar"><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="이메일 또는 이름 검색"/><select value={filter} onChange={(e) => setFilter(e.target.value)}><option value="all">전체 회원</option><option value="active">구독 이용 중</option><option value="expired">기간 만료</option><option value="none">미구독</option></select><span>{filtered.length}명</span></div>
+        <div className="admin-toolbar" ref={memberListRef}><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="이메일 또는 이름 검색"/><select value={filter} onChange={(e) => setFilter(e.target.value)}><option value="all">전체 회원</option><option value="active">구독 이용 중</option><option value="expired">기간 만료</option><option value="none">미구독</option></select><span>{filtered.length}명</span></div>
         {error && <div className="admin-error wide">{error}</div>}
-        <div className="admin-table-wrap"><table><thead><tr><th>회원</th><th>자녀별 학년</th><th>가입일</th><th>구독 상품</th><th>이용 기간</th><th>결제 상태</th><th>관리</th></tr></thead><tbody>{filtered.map((m) => { const s = m.subscription; const active = s?.status === 'active' && new Date(s.ends_at) >= new Date(); return <tr key={m.id}><td className="admin-member-cell"><b>{m.profile?.display_name || '보호자 이름 미등록'}</b>{m.is_test && <em className="test-tag">테스트</em>}{(m.guardian?.is_family || (m.students || []).length > 1) && <em className="family-tag">패밀리</em>}<small>{m.email || m.phone || m.id}</small><small className="admin-login-id">아이디: {m.login_id || '미등록'}</small></td><td>{(m.students || []).length > 1 ? `자녀 ${m.students.length}명` : (m.students || []).length === 1 ? `${m.students[0].grade || "미설정"}학년` : (m.profile?.grade ? `${m.profile.grade}학년` : '미설정')}</td><td>{date(m.created_at)}</td><td>{s ? (s.is_trial ? '2주 체험' : `${s.plan_months}개월`) : '미구독'}</td><td>{s ? `${date(s.starts_at)} ~ ${date(s.ends_at)}` : '—'}</td><td><i className={`status ${active ? 'on' : s ? 'off' : 'none'}`}>{active ? '이용 중' : s ? '만료/중지' : '미구독'}</i><small>{s?.payment_status === 'paid' ? '결제 완료' : s?.payment_status === 'pending' ? '결제 대기' : s?.payment_status === 'refunded' ? '환불' : s ? '수동 등록' : ''}</small></td><td><button className="small" onClick={() => openEdit(m)}>회원정보</button> <button className="small" onClick={() => openSubscription(m)}>구독 관리</button> <button className="small" onClick={() => toggleTestAccount(m)}>{m.is_test ? '테스트 해제' : '테스트 지정'}</button> {m.is_test && <button className="small danger" onClick={() => deleteTestAccount(m)} disabled={loading}>테스트 삭제</button>}</td></tr> })}{!filtered.length && <tr><td colSpan="7" className="empty">{loading ? '불러오는 중…' : '표시할 회원이 없습니다.'}</td></tr>}</tbody></table></div>
+        <div className="admin-table-wrap"><table><thead><tr><th>회원</th><th>자녀별 학년</th><th>가입일</th><th>구독 상품</th><th>이용 기간</th><th>결제 상태</th><th>관리</th></tr></thead><tbody>{pagedMembers.map((m) => { const s = m.subscription; const active = s?.status === 'active' && new Date(s.ends_at) >= new Date(); return <tr key={m.id}><td className="admin-member-cell"><b>{m.profile?.display_name || '보호자 이름 미등록'}</b>{m.is_test && <em className="test-tag">테스트</em>}{(m.guardian?.is_family || (m.students || []).length > 1) && <em className="family-tag">패밀리</em>}<small>{m.email || m.phone || m.id}</small><small className="admin-login-id">아이디: {m.login_id || '미등록'}</small></td><td>{(m.students || []).length > 1 ? `자녀 ${m.students.length}명` : (m.students || []).length === 1 ? `${m.students[0].grade || "미설정"}학년` : (m.profile?.grade ? `${m.profile.grade}학년` : '미설정')}</td><td>{date(m.created_at)}</td><td>{s ? (s.is_trial ? '2주 체험' : `${s.plan_months}개월`) : '미구독'}</td><td>{s ? `${date(s.starts_at)} ~ ${date(s.ends_at)}` : '—'}</td><td><i className={`status ${active ? 'on' : s ? 'off' : 'none'}`}>{active ? '이용 중' : s ? '만료/중지' : '미구독'}</i><small>{s?.payment_status === 'paid' ? '결제 완료' : s?.payment_status === 'pending' ? '결제 대기' : s?.payment_status === 'refunded' ? '환불' : s ? '수동 등록' : ''}</small></td><td><button className="small" onClick={() => openEdit(m)}>회원정보</button> <button className="small" onClick={() => openSubscription(m)}>구독 관리</button> <button className="small" onClick={() => toggleTestAccount(m)}>{m.is_test ? '테스트 해제' : '테스트 지정'}</button> {m.is_test && <button className="small danger" onClick={() => deleteTestAccount(m)} disabled={loading}>테스트 삭제</button>}</td></tr> })}{!pagedMembers.length && <tr><td colSpan="7" className="empty">{loading ? '불러오는 중…' : '표시할 회원이 없습니다.'}</td></tr>}</tbody></table></div>
+        {memberPageCount > 1 && (
+          <nav className="admin-pager" aria-label="회원 목록 페이지 이동">
+            <div className="admin-pager-buttons">
+              <button type="button" onClick={() => goMemberPage(memberPageSafe - 1)} disabled={memberPageSafe <= 1}>이전</button>
+              {memberPageWindow(memberPageSafe, memberPageCount).map((pageNo, index, list) => (
+                <Fragment key={pageNo}>
+                  {index > 0 && pageNo - list[index - 1] > 1 && <span className="admin-pager-ellipsis">…</span>}
+                  <button type="button" className={pageNo === memberPageSafe ? 'on' : ''} aria-current={pageNo === memberPageSafe ? 'page' : undefined} onClick={() => goMemberPage(pageNo)}>{pageNo}</button>
+                </Fragment>
+              ))}
+              <button type="button" onClick={() => goMemberPage(memberPageSafe + 1)} disabled={memberPageSafe >= memberPageCount}>다음</button>
+            </div>
+            <p className="admin-pager-range">총 <b>{filtered.length.toLocaleString()}명</b> 중 {memberRangeStart}–{memberRangeEnd} 표시</p>
+          </nav>
+        )}
       </> : memberView === 'inspect' ? <AdminQuestionInspect workerRequest={workerRequest} onReported={loadQuestionReports} /> : <>
         <div className="admin-toolbar"><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="삭제된 이메일 또는 이름 검색"/><span>{deletedMembers.filter((m) => `${m.email || ''} ${m.display_name || ''}`.toLowerCase().includes(search.toLowerCase())).length}명</span></div>
         {error && <div className="admin-error wide">{error}</div>}
