@@ -57,6 +57,15 @@ function answerText(q) {
   if (q.t === "ox") return q.a ? "O" : "X";
   return Array.isArray(q.a) ? String(q.a[0] ?? "") : String(q.a ?? "");
 }
+// 주관식 주 정답이 공백을 뺀 순수 정수/소수일 때만 모바일 숫자 키패드 힌트(im)를 붙입니다.
+// 정답 원문은 내려주지 않고 입력 칸의 inputmode만 고르게 하며, 단위·분수·음수·한글·영문 등은 비워 둡니다.
+// 허용 답안(acceptable_answers)이 섞여 있어도 주 정답(a[0]) 기준으로 판단합니다.
+function shortInputMode(answer) {
+  const text = String(answer ?? "").replace(/\s+/g, "");
+  if (/^\d+$/.test(text)) return "numeric";
+  if (/^\d+\.\d+$/.test(text)) return "decimal";
+  return "";
+}
 // Supabase project URL is a public endpoint, not a secret. Keep the known project URL
 // as a safe fallback so a missing Cloudflare variable does not block student requests.
 const DEFAULT_SUPABASE_URL = "https://bcrpgtvrvlqfadiqryif.supabase.co";
@@ -515,10 +524,18 @@ async function startQuiz(body, user, env) {
       }
       return json({
         session_id: resume.id,
-        // 이 변경 전에 만들어진 세션에는 초성 힌트(h)가 없으므로 저장된 정답으로 다시 계산합니다.
-        questions: resume.questions.map(({ a, e, _unit_id, ...question }) => (
-          question.t === "s" && !question.h ? { ...question, h: chosungHint(Array.isArray(a) ? a[0] : a) } : question
-        )),
+        // 이 변경 전에 만들어진 세션에는 초성 힌트(h)·입력 모드(im)가 없으므로 저장된 정답으로 다시 계산합니다.
+        questions: resume.questions.map(({ a, e, _unit_id, ...question }) => {
+          if (question.t !== "s") return question;
+          const primary = Array.isArray(a) ? a[0] : a;
+          const next = { ...question };
+          if (!next.h) next.h = chosungHint(primary);
+          if (!next.im) {
+            const im = shortInputMode(primary);
+            if (im) next.im = im;
+          }
+          return next;
+        }),
         current_index: actualIndex,
         correct_count: correctCount,
         resumed: true,
@@ -650,8 +667,9 @@ async function startQuiz(body, user, env) {
     const options = isChoice ? shuffle(row.options) : isOx ? ["O", "X"] : undefined;
     const extra = extrasById.get(String(row.id)) || {};
     const svg = extra.svg_markup ? sanitizeSvgMarkup(extra.svg_markup) : "";
-    // 주관식은 정답을 내려주지 않고 입력칸에 표시할 초성 힌트만 함께 보냅니다.
+    // 주관식은 정답을 내려주지 않고 입력칸에 표시할 초성 힌트와 숫자 키패드 힌트만 함께 보냅니다.
     const hint = isChoice || isOx ? "" : chosungHint(row.answer);
+    const inputMode = isChoice || isOx ? "" : shortInputMode(row.answer);
     return {
       id: String(row.id),
       _unit_id: Number(row.unit_id),
@@ -659,6 +677,7 @@ async function startQuiz(body, user, env) {
       q: row.question,
       ...(options ? { o: options } : {}),
       ...(hint ? { h: hint } : {}),
+      ...(inputMode ? { im: inputMode } : {}),
       // 주관식은 정답 자체 + 허용 복수 정답을 함께 저장합니다(서버가 모두 정답으로 인정).
       a: isChoice ? options.indexOf(row.answer) : isOx ? row.answer === "O" : answerCandidates(row.answer, extra.acceptable_answers),
       e: row.explanation || "",
@@ -1028,6 +1047,9 @@ async function testQuestionStorage(env) {
 }
 
 function wrongNoteForClient(row) {
+  const question = row.question || {};
+  // 오답노트 복습에서도 주관식 주 정답이 순수 숫자면 숫자 키패드가 뜨도록 입력 모드 힌트를 붙입니다.
+  const inputMode = question.t === "s" ? shortInputMode(Array.isArray(question.a) ? question.a[0] : question.a) : "";
   return {
     key: row.note_key,
     subj: row.subject,
@@ -1036,7 +1058,7 @@ function wrongNoteForClient(row) {
     ...(row.edition ? { ed: row.edition } : {}),
     unit: row.unit || "",
     at: row.created_at ? Date.parse(row.created_at) : Date.now(),
-    q: row.question || {},
+    q: inputMode ? { ...question, im: inputMode } : question,
   };
 }
 

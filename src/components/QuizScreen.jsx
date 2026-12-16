@@ -202,8 +202,8 @@ export default function QuizScreen({ run, subj, text, onText, onSubmit, onNext, 
           </div>
         )}
         {q.t === 's' && (
-          <form className="short" onSubmit={(e) => { e.preventDefault(); if (!answered && !submitting && text.trim()) sendShortAnswer() }}>
-            <input ref={inputRef} value={text} onChange={(e) => onText(e.target.value)} disabled={answered || submitting} placeholder={answerPlaceholder(shortHint)} aria-label="정답 입력" autoFocus enterKeyHint="done" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} />
+          <form className="short" noValidate onSubmit={(e) => { e.preventDefault(); if (!answered && !submitting && text.trim()) sendShortAnswer() }}>
+            <input ref={inputRef} value={text} onChange={(e) => onText(e.target.value)} disabled={answered || submitting} placeholder={answerPlaceholder(shortHint)} aria-label="정답 입력" inputMode={q.im || 'text'} {...(q.im === 'numeric' ? { pattern: '[0-9]*' } : {})} autoFocus enterKeyHint="done" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} />
             <button className="btn" type="submit" disabled={answered || submitting || !text.trim()}>확인</button>
           </form>
         )}
