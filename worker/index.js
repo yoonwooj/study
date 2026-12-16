@@ -3095,7 +3095,7 @@ export default {
       try { return json(await testQuestionStorage(env)); }
       catch (error) { return json({ status: "failed", error: error.message || String(error) }, 500); }
     }
-    if (url.pathname === "/api/health") return json({ status: "ok", service: "study-worker", build: "2026-12-16-weekly-review-v1", question_gate: GATE_VERSION });
+    if (url.pathname === "/api/health") return json({ status: "ok", service: "study-worker", build: "2026-12-16-weekly-review-v2", question_gate: GATE_VERSION });
     if (url.pathname === "/api/env-check" && request.method === "GET") {
       return json({
         worker: "study",

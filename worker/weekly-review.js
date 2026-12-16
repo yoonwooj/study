@@ -118,6 +118,7 @@ export async function collectYesterdayWrongReview({
     "kind=eq.daily",
     `created_at=gte.${encodeURIComponent(`${yesterday}T00:00:00+09:00`)}`,
     `created_at=lt.${encodeURIComponent(`${today}T00:00:00+09:00`)}`,
+    "current_index=eq.20",
   ];
   if (semester != null) filters.push(`semester=eq.${semester}`);
   const sessions = await db(

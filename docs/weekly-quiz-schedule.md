@@ -6,7 +6,7 @@
 
 ## 화~목: 어제 틀린 문제 최대 3개
 
-- **대상**: 어제(KST 달력 날짜) 완료한 같은 자녀·학년·학기·과목의 일반 학습(`kind='daily'`) 세션에서
+- **대상**: 어제(KST 달력 날짜) 완료한(`current_index=20`) 같은 자녀·학년·학기·과목의 일반 학습(`kind='daily'`) 세션에서
   실제로 답안을 제출해 **틀린 문제**.
 - **무한 반복 방지**: 어제 그 문제가 복습 배지(`is_yesterday_review` 또는 `is_friday_review`)가 붙은
   복습 문항이었으면 제외합니다. 즉 "처음 출제된 신규 문항 중 어제 틀린 것"만 다시 냅니다.
@@ -43,7 +43,7 @@
 - 구현: `worker/weekly-review.js`의 `collectYesterdayWrongReview`·`pickFridayWeeklyReview`,
   `worker/index.js`의 `startQuiz` 일일 분기. DB 스키마 변경은 없습니다.
 - 화면: `src/components/QuizScreen.jsx`의 `.qflag` 배지, `src/App.jsx`의 금요일 상단 배지, `src/styles.css`.
-- `/api/health` build 문자열을 `2026-12-16-weekly-review-v1`로 올려 배포 확인에 씁니다.
+- `/api/health` build 문자열을 `2026-12-16-weekly-review-v2`로 올려 배포 확인에 씁니다.
 
 ## 검증(로컬 워커 + 실 DB, 2026-12-16)
 
