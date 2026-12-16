@@ -461,13 +461,13 @@ h1,h2,h3,p{margin:0}
    과목 선택 버튼(--pc) · 하단 CTA · 문제 풀이 화면(--pri)이 모두 이 값만 씁니다.
    색을 바꿀 때는 여기 한 곳만 고치면 세 화면이 함께 바뀝니다.
    1·2학년: 국어 #2f6df6 · 수학 #0f9d8a · 통합 #ef4f91 (이전 색 복원)
-   3~6학년: 국어 #2f6df6 · 사회 #D97706 · 과학 #7C3AED
+   3~6학년: 국어 #2f6df6 · 사회 #10B981 · 과학 #7C3AED
    ──────────────────────────────────────────────────────────────── */
 :root{
   --c-kor:#2f6df6;--c-kor-2:#6ea6ff;--c-kor-soft:#e8f0ff;--c-kor-text:#1f56d8;
   --c-math:#0f9d8a;--c-math-2:#58c9b8;--c-math-soft:#def7f3;--c-math-text:#08796b;
   --c-int:#ef4f91;--c-int-2:#ff8fbd;--c-int-soft:#ffe6f1;--c-int-text:#c42b72;
-  --c-soc:#D97706;--c-soc-2:#F59E0B;--c-soc-soft:#FEF3C7;--c-soc-text:#B45309;
+  --c-soc:#10B981;--c-soc-2:#34D399;--c-soc-soft:#D1FAE5;--c-soc-text:#047857;
   --c-sci:#7C3AED;--c-sci-2:#A78BFA;--c-sci-soft:#EDE9FE;--c-sci-text:#6D28D9;
   --c-eth:#12a55a;--c-eth-2:#55d68f;--c-eth-soft:#def7e9;--c-eth-text:#0b7a40;
   --c-eng:#0ea5b7;--c-eng-2:#4fd1e0;--c-eng-soft:#dcf6fa;--c-eng-text:#0a7a89;
@@ -492,7 +492,7 @@ h1,h2,h3,p{margin:0}
   .app[data-subject=kor]{--pri:#6ea0ff;--pri2:#9cc0ff;--soft:#1c2a4d;--pri-text:#9cc0ff;--pri-ink:#07142e}
    .app[data-subject=math]{--pri:#58c9b8;--pri2:#83dfd2;--soft:#173a36;--pri-text:#83dfd2;--pri-ink:#062522}
   .app[data-subject=int]{--pri:#ff7fb2;--pri2:#ffa8cb;--soft:#42202f;--pri-text:#ffa8cb;--pri-ink:#2a0a18}
-  .app[data-subject=soc]{--pri:#ff9a45;--pri2:#ffc085;--soft:#40281a;--pri-text:#ffbd80;--pri-ink:#2a1400}
+  .app[data-subject=soc]{--pri:#34D399;--pri2:#6EE7B7;--soft:#064E3B;--pri-text:#6EE7B7;--pri-ink:#022C22}
   .app[data-subject=sci]{--pri:#a58aff;--pri2:#c6b6ff;--soft:#2b2448;--pri-text:#c6b6ff;--pri-ink:#150a33}
   .app[data-subject=eth],
   .app[data-subject=mor]{--pri:#3fdc8a;--pri2:#7aeab0;--soft:#163a28;--pri-text:#7aeab0;--pri-ink:#04210f}
@@ -514,7 +514,7 @@ h1,h2,h3,p{margin:0}
   .page[data-subject=kor]{--pri:#6ea0ff;--pri2:#9cc0ff;--soft:#1c2a4d;--pri-text:#9cc0ff;--pri-ink:#07142e}
    .page[data-subject=math]{--pri:#58c9b8;--pri2:#83dfd2;--soft:#173a36;--pri-text:#83dfd2;--pri-ink:#062522}
   .page[data-subject=int]{--pri:#ff7fb2;--pri2:#ffa8cb;--soft:#42202f;--pri-text:#ffa8cb;--pri-ink:#2a0a18}
-  .page[data-subject=soc]{--pri:#ff9a45;--pri2:#ffc085;--soft:#40281a;--pri-text:#ffbd80;--pri-ink:#2a1400}
+  .page[data-subject=soc]{--pri:#34D399;--pri2:#6EE7B7;--soft:#064E3B;--pri-text:#6EE7B7;--pri-ink:#022C22}
   .page[data-subject=sci]{--pri:#a58aff;--pri2:#c6b6ff;--soft:#2b2448;--pri-text:#c6b6ff;--pri-ink:#150a33}
   .page[data-subject=eth],.page[data-subject=mor]{--pri:#3fdc8a;--pri2:#7aeab0;--soft:#163a28;--pri-text:#7aeab0;--pri-ink:#04210f}
   .page[data-subject=eng]{--pri:#3fd0e0;--pri2:#7fe3ee;--soft:#12363c;--pri-text:#7fe3ee;--pri-ink:#04262c}
@@ -713,7 +713,7 @@ h1,h2,h3,p{margin:0}
 @media (prefers-color-scheme:dark){
   .cta[data-subject=kor]{--pri:#6ea0ff;--pri2:#9cc0ff;--soft:#1c2a4d;--pri-text:#9cc0ff;--pri-ink:#07142e}
   .cta[data-subject=int]{--pri:#ff7fb2;--pri2:#ffa8cb;--soft:#42202f;--pri-text:#ffa8cb;--pri-ink:#2a0a18}
-  .cta[data-subject=soc]{--pri:#ff9a45;--pri2:#ffc085;--soft:#40281a;--pri-text:#ffbd80;--pri-ink:#2a1400}
+  .cta[data-subject=soc]{--pri:#34D399;--pri2:#6EE7B7;--soft:#064E3B;--pri-text:#6EE7B7;--pri-ink:#022C22}
   .cta[data-subject=sci]{--pri:#a58aff;--pri2:#c6b6ff;--soft:#2b2448;--pri-text:#c6b6ff;--pri-ink:#150a33}
   .cta[data-subject=eth],.cta[data-subject=mor]{--pri:#3fdc8a;--pri2:#7aeab0;--soft:#163a28;--pri-text:#7aeab0;--pri-ink:#04210f}
   .cta[data-subject=eng]{--pri:#3fd0e0;--pri2:#7fe3ee;--soft:#12363c;--pri-text:#7fe3ee;--pri-ink:#04262c}
