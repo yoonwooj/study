@@ -204,6 +204,26 @@ expectPass("빈칸을 가리키는 (_) 는 '빈칸'으로 자동 정리", short(
   answer: "흙",
 }), (result) => (result.row.question.includes("빈칸(_)") ? "(_) 가 그대로 남았습니다." : true));
 
+// 2026-12-16 사회 전수검수에서 드러난 결함 유형
+expectBlock("한자·가나가 섞인 발문(권力)", short({
+  question: "민주주의에서 시민이 대표를 뽑을 수 있는 권力을 무엇이라고 하나요?", answer: "참정권",
+}), "NON_HANGUL_SCRIPT");
+expectBlock("옛 용어 '문화재' 사용(유형문화재)", choice({
+  question: "조상들이 남긴 건물과 탑처럼 눈으로 볼 수 있는 국가유산의 갈래는?",
+  options: ["무형문화재", "천연기념물", "유형문화재", "세계유산", "사적지"],
+  answer: "유형문화재",
+}), "LEGACY_HERITAGE_TERM");
+expectBlock("정답 보기만 다른 보기보다 2배 이상 길어 답이 드러남", choice({
+  question: "학교 앞 교차로 사고 원인을 조사하려고 합니다. 자료를 여러 가지에서 고르게 모으는 방법은?",
+  options: ["한 시간만 관찰한다.", "학생에게만 묻는다.", "아침, 점심, 저녁으로 나누어 여러 날 동안 관찰하고, 학생과 학부모, 운전자에게 모두 설문을 한다.", "친구 한 명에게만 묻는다.", "가게 주인에게만 묻는다."],
+  answer: "아침, 점심, 저녁으로 나누어 여러 날 동안 관찰하고, 학생과 학부모, 운전자에게 모두 설문을 한다.",
+}), "CHOICE_ANSWER_OVERLONG");
+expectPass("국가유산 용어로 쓴 정상 문항은 통과", choice({
+  question: "나라가 지정해 보호하는 역사적인 장소를 무엇이라고 하나요?",
+  options: ["무형유산", "사적", "천연기념물", "국보", "보물"],
+  answer: "사적",
+}));
+
 // 묶음 판정: 통과·차단이 섞여도 통과분만 남는지
 const mixed = gateQuestions([choice(), ox({ options: ["맞다", "틀리다"] }), short({ answer: "변한다" }), short()]);
 ok("묶음에서 불량 2건만 걸러지고 정상 2건은 남음", mixed.accepted.length === 2 && mixed.rejected.length === 2,

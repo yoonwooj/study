@@ -17,7 +17,7 @@ import {
   sanitizeSvgMarkup,
 } from "./question-rules.js";
 
-export const GATE_VERSION = "2026-12-16-gate-v5";
+export const GATE_VERSION = "2026-12-16-gate-v6";
 export const CHOICE_OPTION_COUNT = 5;
 
 // ── 지문 밑줄(<u>) 표시 ─────────────────────────────────────────────
@@ -111,6 +111,13 @@ const BROKEN_TEMPLATES = [
   { test: /^(?:[_\s.,!?]*)$/, reason: "발문이 빈칸·기호만 있음" },
 ];
 
+// ── 2026-12-16 사회(3~6학년) 전수검수에서 드러난 결함 ───────────────
+// (1) 옛 용어 '문화재': 2022 개정 교육과정·국가유산 체계는 '국가유산·유형유산·무형유산'을 씁니다.
+//     같은 단원 안에서 '유형문화재'와 '유형유산'이 섞이면 학생이 다른 개념으로 읽습니다.
+const LEGACY_HERITAGE_TERM = /(?:유형|무형|등록|지정)?\s*문화재/;
+// (2) 발문·보기·정답에 섞인 한자·가나 문자(예: '권力'). 한글-only 표기 원칙.
+const NON_HANGUL_SCRIPT = /[\u3400-\u4DBF\u4E00-\u9FFF\u3040-\u30FF]/;
+
 // SVG 결함 검사용
 const SVG_RED_COLOR = /(?:fill|stroke|color)\s*[:=]\s*["']?\s*(?:red|#f00|#ff0000|#ef4444|#dc2626|#e11d48|#b91c1c)\b/i;
 const SVG_TEXT_BLOCK = /<text\b([^>]*)>([\s\S]*?)<\/text>/gi;
@@ -163,6 +170,16 @@ export function gateQuestion(input, options = {}) {
   }
   for (const template of BROKEN_TEMPLATES) {
     if (template.test.test(question)) { reject("BROKEN_TEMPLATE", template.reason); break; }
+  }
+  // 한자·가나가 섞이면 학생이 읽을 수 없는 표기가 됩니다('권力').
+  const scriptText = [row.question, String(row.answer ?? ""), ...(Array.isArray(row.options) ? row.options : [])].join(" ");
+  if (NON_HANGUL_SCRIPT.test(scriptText)) {
+    reject("NON_HANGUL_SCRIPT", "발문·보기·정답에 한자·가나 문자 섞임(예: '권力')");
+  }
+  // 국가유산 체계 이후 '문화재' 용어 사용
+  if (LEGACY_HERITAGE_TERM.test(question) ||
+      (Array.isArray(row.options) && row.options.some((option) => LEGACY_HERITAGE_TERM.test(String(option ?? ""))))) {
+    reject("LEGACY_HERITAGE_TERM", "옛 용어 '문화재' — '국가유산·유형유산·무형유산'으로 표기해야 함");
   }
 
   // ── 2-0. 빈칸을 가리키는 괄호 표시 ──
@@ -241,6 +258,15 @@ function gateChoice(row, { reject, fixes }) {
   if (sameShape.length > 1) { reject("CHOICE_ANSWER_AMBIGUOUS", "같은 정답 보기가 2개 이상"); return; }
   if (row.answer !== sameShape[0]) row.answer = sameShape[0];
   row.options = options;
+
+  // ── 정답 보기만 길게 늘어나 답이 눈에 띄는지(2026-12-16 사회 검수) ──
+  // 사회 문항은 정답 진술이 길어지기 쉬운데, 다른 보기보다 2.2배 이상 길면 읽지 않고도 답을 고를 수 있습니다.
+  const lengths = options.map((option) => option.length).sort((a, b) => b - a);
+  const answerLength = options.find((option) => compact(option) === compact(row.answer))?.length ?? 0;
+  if (answerLength >= 40 && lengths[0] === answerLength && answerLength >= 2.2 * Math.max(1, lengths[1] || 0)) {
+    reject("CHOICE_ANSWER_OVERLONG", `정답 보기만 ${answerLength}자로 다른 보기(${lengths[1]}자)보다 지나치게 길어 답이 드러남`);
+    return;
+  }
 
   // ── 보기·정답이 발문에 그대로 있는지(2026-12-16 윤우님 지적) ──
   // "문제 안에 있는 내용이 그대로 보기에 1번으로 있는 경우" — 아이가 발문만 읽고 답을 고를 수 있습니다.
