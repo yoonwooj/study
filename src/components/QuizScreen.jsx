@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { TYPE, answerText } from '../lib/quiz.js'
-import { answerPlaceholder, chosungOf } from '../lib/hint.js'
+import { answerPlaceholder, chosungOf, hintLength, blankLengthOf, normalizeBlank } from '../lib/hint.js'
 import { visualOf } from '../lib/visual.js'
 
 export default function QuizScreen({ run, subj, theme, text, onText, onSubmit, onNext, onQuit, onQuitSave, onReport, submitting = false, submitError = '', badge = '' }) {
@@ -76,6 +76,13 @@ export default function QuizScreen({ run, subj, theme, text, onText, onSubmit, o
     ? (run.serverBacked ? (q.h || '') : chosungOf(Array.isArray(q.a) ? q.a[0] : q.a))
     : ''
   const mark = (right, picked) => (answered ? (right ? ' right' : picked ? ' wrong' : '') : '')
+  // 주관식 본문 빈칸(밑줄) 길이는 정답 글자 수와 같아야 합니다(서버가 맞춰 내려주고,
+  // 브라우저에 남은 예전 응답·오답노트는 화면에서 한 번 더 맞춥니다). 힌트 글자 수를 우선 쓰고,
+  // 숫자 정답처럼 힌트가 없는 경우 정답으로 계산합니다.
+  const blankCount = q.t === 's'
+    ? (hintLength(shortHint) || blankLengthOf(Array.isArray(q.a) ? q.a[0] : q.a))
+    : 0
+  const questionText = blankCount ? normalizeBlank(q.q, blankCount) : q.q
   // 채점 요청 전에 키보드를 먼저 내립니다. iOS는 사용자 탭 안에서 호출한 blur()는 즉시 반영합니다.
   const sendShortAnswer = () => {
     try { inputRef.current?.blur() } catch { /* 포커스가 없으면 무시 */ }
@@ -180,7 +187,7 @@ export default function QuizScreen({ run, subj, theme, text, onText, onSubmit, o
             </div>
           </form>
         )}
-        <h2 className="qtext">{q.q}</h2>
+        <h2 className="qtext">{questionText}</h2>
         {visual && (
           <figure className="qvisual">
             {visual.kind === 'image'

@@ -4,7 +4,7 @@ import { requestPasswordReset } from '../lib/auth.js'
 import { fetchAdminNotices, createAdminNotice, updateAdminNotice, deleteAdminNotice } from '../lib/supabase.js'
 import { visualOf } from '../lib/visual.js'
 import { TYPE, isRight, prep } from '../lib/quiz.js'
-import { answerPlaceholder, chosungOf } from '../lib/hint.js'
+import { answerPlaceholder, chosungOf, blankLengthOf, normalizeBlank } from '../lib/hint.js'
 
 const URL = import.meta.env.VITE_SUPABASE_URL
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -673,6 +673,10 @@ export default function AdminPage() {
               const visual = visualOf(row)
               const acceptable = Array.isArray(row.acceptable_answers) ? row.acceptable_answers.filter(Boolean) : []
               const rightIndex = adminAnswerIndex(row)
+              // 검수 화면도 학생 화면과 같은 밑줄 길이로 보여 줍니다.
+              const questionText = row.question_type === '주관식'
+                ? normalizeBlank(row.question, blankLengthOf(row.answer))
+                : row.question
               return (
                 <article className="admin-q-card" key={row.id}>
                   <div className="admin-q-head">
@@ -680,7 +684,7 @@ export default function AdminPage() {
                     <i className={`admin-q-badge ${adminTypeClass(row.question_type)}`}>{adminTypeLabel(row.question_type)}</i>
                     <span className="admin-q-meta">{row.topic_name || '주제 미지정'} · 난이도 {row.difficulty || '—'}{row.set_no ? ` · ${row.set_no}세트` : ''}</span>
                   </div>
-                  <p className="admin-q-text">{row.question}</p>
+                  <p className="admin-q-text">{questionText}</p>
                   {visual && (visual.kind === 'image'
                     ? <figure className="admin-q-visual"><img src={visual.url} alt={visual.alt} loading="lazy" /></figure>
                     : <figure className="admin-q-visual" role="img" aria-label={visual.alt} dangerouslySetInnerHTML={{ __html: visual.svg }} />)}

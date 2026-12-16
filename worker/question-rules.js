@@ -78,6 +78,44 @@ export function chosungHint(answer) {
   return syllables ? out : "";
 }
 
+// ── 주관식 본문 빈칸(밑줄) 자동 보정 ───────────────────────────────────
+// 문제 생성 모델은 밑줄 길이를 제각각(정답 '작은' 2글자인데 '____' 4개)으로 쓰고, 저장된 뒤
+// 정답이 바뀌어 글자 수가 어긋나는 문제도 있습니다. 학생 화면으로 나가는 모든 경로(일일 학습·
+// 단원평가·방학 총복습·미리보기·이어풀기·오답노트·어드민 검수)에서 밑줄을 정확히
+// '_'.repeat(정답 글자 수)로 맞춰, 빈칸 길이만 보고 몇 글자를 채울지 알 수 있게 합니다.
+// src/lib/hint.js 의 normalizeBlank()·blankLengthOf() 와 반드시 같은 규칙을 유지해야 합니다.
+const BLANK_RUN = /_+/g;
+const BLANK_MAX_LENGTH = 20; // 주관식 정답 검증 상한(10자)을 넘는 예전 데이터까지만 맞추고, 말도 안 되게 긴 밑줄은 두지 않습니다.
+const BLANK_SHARED_HINT = /공통/; // '빈칸에 공통으로 들어갈 말'은 여러 밑줄이 같은 정답입니다.
+const BLANK_TAIL_BEFORE = /[?？.!。]\s*$/; // 물음표·마침표 뒤에 꼬리처럼 붙은 밑줄(':' 뒤는 초성·모음처럼 다른 빈칸일 수 있어 남깁니다)
+
+// 정답에서 공백·문장부호를 뺀 글자 수 = 빈칸 밑줄 개수.
+export function blankLengthOf(answer) {
+  return compactOf(answer).length;
+}
+
+// 문제 본문의 밑줄을 정답 글자 수에 맞춰 돌려줍니다. 손댈 필요가 없으면 원문 그대로 돌려줍니다.
+export function normalizeShortBlank(text, answer) {
+  const source = String(text ?? "");
+  const target = blankLengthOf(answer);
+  if (!source || target < 1 || target > BLANK_MAX_LENGTH) return source;
+  const runs = [...source.matchAll(new RegExp(BLANK_RUN.source, "g"))];
+  if (!runs.length) return source;
+
+  // 문장 끝 '? ____' 처럼 남은 빈칸은 바로 아래 정답 입력칸이 그 자리를 맡으므로 지웁니다.
+  let body = source;
+  const last = runs[runs.length - 1];
+  const tail = body.slice(last.index + last[0].length);
+  if (!tail.trim() && BLANK_TAIL_BEFORE.test(body.slice(0, last.index))) {
+    body = body.slice(0, last.index).replace(/\s+$/, "");
+  }
+  const rest = [...body.matchAll(new RegExp(BLANK_RUN.source, "g"))];
+  if (!rest.length) return body;
+  // 빈칸이 여러 개면 빈칸마다 답이 다를 수 있으므로, '공통' 정답 문제일 때만 한 길이로 맞춥니다.
+  if (rest.length > 1 && !BLANK_SHARED_HINT.test(source)) return body;
+  return body.replace(new RegExp(BLANK_RUN.source, "g"), "_".repeat(target));
+}
+
 // ── 주관식 채점·검증 규칙 ─────────────────────────────────────────────
 // 서버(student_quiz 세션 채점 RPC)와 브라우저(lib/quiz.js)는 공백·기호를 무시하고 비교합니다.
 // 그래서 '빈칸에 들어갈 정답'이 글자 하나까지 같아야 하는데, 조사·관형사(~적, ~의)에 따라

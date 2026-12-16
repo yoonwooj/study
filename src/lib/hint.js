@@ -26,6 +26,38 @@ export const chosungOf = (value) => {
 /** 힌트 문자열의 글자 수(공백 제외) — 본문 빈칸 길이와 같은 값입니다. */
 export const hintLength = (hint) => String(hint ?? '').replace(/\s/g, '').length
 
+// ── 주관식 본문 빈칸(밑줄) 자동 보정 ───────────────────────────────
+// worker/question-rules.js 의 blankLengthOf()·normalizeShortBlank() 와 반드시 같은 규칙이어야 합니다.
+// 서버가 밑줄을 맞춰 내려주지만, 브라우저에 남아 있는 예전 응답·오답노트도 한 번 더 맞춥니다.
+const BLANK_RUN = /_+/g
+const BLANK_MAX_LENGTH = 20
+const BLANK_SHARED_HINT = /공통/
+const BLANK_TAIL_BEFORE = /[?？.!。]\s*$/
+
+/** 정답에서 공백·문장부호를 뺀 글자 수 = 빈칸에 쓸 글자 수. */
+export const blankLengthOf = (value) => String(value ?? '')
+  .replace(/[\s.,!?·・、"'’‘(){}\[\]<>~\-–—]/g, '').length
+
+/** 문제 본문의 밑줄을 정답 글자 수(count)에 맞춘다. */
+export const normalizeBlank = (text, count) => {
+  const source = String(text ?? '')
+  const target = Number(count) || 0
+  if (!source || target < 1 || target > BLANK_MAX_LENGTH) return source
+  const runs = [...source.matchAll(new RegExp(BLANK_RUN.source, 'g'))]
+  if (!runs.length) return source
+  // 문장 끝 '? ____' 처럼 남은 빈칸은 바로 아래 정답 입력칸이 그 자리를 맡으므로 지웁니다.
+  let body = source
+  const last = runs[runs.length - 1]
+  const tail = body.slice(last.index + last[0].length)
+  if (!tail.trim() && BLANK_TAIL_BEFORE.test(body.slice(0, last.index))) {
+    body = body.slice(0, last.index).replace(/\s+$/, '')
+  }
+  const rest = [...body.matchAll(new RegExp(BLANK_RUN.source, 'g'))]
+  if (!rest.length) return body
+  if (rest.length > 1 && !BLANK_SHARED_HINT.test(source)) return body
+  return body.replace(new RegExp(BLANK_RUN.source, 'g'), '_'.repeat(target))
+}
+
 /** 주관식 입력칸 placeholder. 초성만 보여 주고, 힌트를 줄 수 없으면 기본 문구. */
 export const answerPlaceholder = (hint) => {
   const text = String(hint ?? '').trim()

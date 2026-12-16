@@ -3,6 +3,7 @@ import {
   buildQuestionPrompt,
   chosungHint,
   modelForGrade,
+  normalizeShortBlank,
   normalizeUnitName,
   questionJsonSchema,
   sanitizeSvgMarkup,
@@ -761,7 +762,8 @@ async function startReviewQuiz({ user, env, student, grade, semester, subject, u
       id: String(row.id),
       _unit_id: Number(row.unit_id),
       t: isChoice ? "c" : isOx ? "ox" : "s",
-      q: row.question,
+      // 주관식 밑줄은 정답 글자 수와 항상 같게 맞춰 내려 줍니다(객관식·OX 문장은 건드리지 않음).
+      q: isChoice || isOx ? row.question : normalizeShortBlank(row.question, row.answer),
       ...(options ? { o: options } : {}),
       ...(hint ? { h: hint } : {}),
       ...(inputMode ? { im: inputMode } : {}),
@@ -808,7 +810,8 @@ function resumeSessionPayload(row, extra = {}) {
     questions: (row.questions || []).map(({ a, e, _unit_id, ...question }) => {
       if (question.t !== "s") return question;
       const primary = Array.isArray(a) ? a[0] : a;
-      const next = { ...question };
+      // 예전에 만들어진 세션도 화면에 나가기 전에 밑줄을 정답 글자 수에 맞춥니다.
+      const next = { ...question, q: normalizeShortBlank(question.q, primary) };
       if (!next.h) next.h = chosungHint(primary);
       if (!next.im) {
         const im = shortInputMode(primary);
@@ -951,7 +954,8 @@ async function startQuiz(body, user, env) {
         questions: resume.questions.map(({ a, e, _unit_id, ...question }) => {
           if (question.t !== "s") return question;
           const primary = Array.isArray(a) ? a[0] : a;
-          const next = { ...question };
+          // 이어풀기 세션도 저장된 정답으로 밑줄을 다시 맞춰 화면에 내보냅니다.
+          const next = { ...question, q: normalizeShortBlank(question.q, primary) };
           if (!next.h) next.h = chosungHint(primary);
           if (!next.im) {
             const im = shortInputMode(primary);
@@ -1115,7 +1119,8 @@ async function startQuiz(body, user, env) {
       id: String(row.id),
       _unit_id: Number(row.unit_id),
       t: isChoice ? "c" : isOx ? "ox" : "s",
-      q: row.question,
+      // 주관식 밑줄은 정답 글자 수와 항상 같게 맞춰 내려 줍니다(객관식·OX 문장은 건드리지 않음).
+      q: isChoice || isOx ? row.question : normalizeShortBlank(row.question, row.answer),
       ...(options ? { o: options } : {}),
       ...(hint ? { h: hint } : {}),
       ...(inputMode ? { im: inputMode } : {}),
@@ -1499,6 +1504,8 @@ function wrongNoteForClient(row) {
   const question = row.question || {};
   // 오답노트 복습에서도 주관식 주 정답이 순수 숫자면 숫자 키패드가 뜨도록 입력 모드 힌트를 붙입니다.
   const inputMode = question.t === "s" ? shortInputMode(Array.isArray(question.a) ? question.a[0] : question.a) : "";
+  // 오답노트 복습 화면도 같은 규칙으로 밑줄을 맞춥니다.
+  if (question.t === "s") question.q = normalizeShortBlank(question.q, Array.isArray(question.a) ? question.a[0] : question.a);
   return {
     key: row.note_key,
     subj: row.subject,
@@ -2068,7 +2075,12 @@ async function handleAdminQuestions(request, env) {
       },
       sets,
       set_no: setNo,
-      questions: Array.isArray(questions) ? questions : [],
+      questions: Array.isArray(questions)
+        // 어드민 검수 화면도 학생 화면과 같은 밑줄 길이로 보여 줘야 지적할 것이 없다.
+        ? questions.map((row) => (row?.question_type === "주관식"
+          ? { ...row, question: normalizeShortBlank(row.question, row.answer) }
+          : row))
+        : [],
       total: group.question_count,
     });
   } catch (error) {
