@@ -21,16 +21,28 @@ export function modelForGrade(grade) {
   return MODEL_BY_GRADE[Number(grade)] || "gpt-4.1-mini";
 }
 
+// 출판사 교과서 차례에 인쇄된 단원명이 조사·어순 하나만 다르게 적힌 경우(2022 개정 검정 교과서
+// 공식 차례 원문 확인), 같은 단원으로 묶이도록 정규화 결과를 하나로 맞춥니다.
+// textbook_units.unit_name 원문은 그대로 두고 묶음 키에만 씁니다.
+const UNIT_NAME_VARIANTS = {
+  // 6-1 사회: YBM '민주주의와 시민의 참여' ↔ 나머지 7개 출판사 '민주주의와 시민 참여'
+  "민주주의와시민의참여": "민주주의와시민참여",
+  // 4-2 사회: 미래엔 '지역문제 해결과 지역을 알리는 노력' ↔ 나머지 7개 출판사 '지역문제를 해결하고 지역을 알리는 노력'
+  "지역문제해결과지역을알리는노력": "지역문제를해결하고지역을알리는노력",
+};
+
 // 출판사만 다른 같은 단원을 묶을 때 쓰는 이름 정규화.
 // 예: "2. 일상에서 만나는 과거", "일상에서 만나는 과거" → "일상에서만나는과거"
 export function normalizeUnitName(name) {
-  return String(name ?? "")
+  const normalized = String(name ?? "")
     .replace(/^\s*\d+\s*[.)]\s*/, "")
     .replace(/[\s.·ㆍ\-–—(){}[\]"'’‘,:;!?]/g, "")
     .toLowerCase();
+  return UNIT_NAME_VARIANTS[normalized] || normalized;
 }
 
 // 단원 묶음 키: 같은 학년·학기·과목에서 단원명이 같은 출판사 단원은 내용이 같다고 봅니다.
+// 5-2 과학처럼 출판사마다 2·3단원 번호가 서로 바뀐 단원도 이름으로 묶이도록 단원 번호는 키에 넣지 않습니다.
 export function unitGroupKey(unit) {
   return [unit.grade, unit.semester, unit.subject, normalizeUnitName(unit.unit_name)].join("|");
 }

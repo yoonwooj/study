@@ -2313,10 +2313,11 @@ async function handleAdminInquiries(request, env) {
 const ADMIN_QUESTION_FIELDS = "id,unit_id,question,question_type,options,answer,acceptable_answers,explanation,difficulty,topic_name,image_url,image_alt,svg_markup,set_no,created_at";
 
 // 같은 학년·학기·과목에서 단원명이 같은 단원을 한 묶음으로 돌려 줍니다(앱과 같은 기준).
+// 5-2 과학처럼 출판사마다 2·3단원 번호가 서로 바뀐 단원도 이름으로 묶이도록 단원 번호는 키에 넣지 않습니다.
 function groupAdminUnits(units, countByUnit) {
   const groups = new Map();
   for (const unit of units || []) {
-    const key = `${unit.unit_number}|${normalizeUnitName(unit.unit_name)}`;
+    const key = normalizeUnitName(unit.unit_name);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(unit);
   }
@@ -2440,10 +2441,14 @@ function inspectTopicTitles(units) {
 }
 function inspectTopicBreakdown(units, rows) {
   const titles = inspectTopicTitles(units);
-  const topics = titles.map((title) => ({
-    title,
-    count: rows.filter((row) => String(row.topic_name || "") === title).length,
-  }));
+  // 출판사별 장 이름을 모두 합치면 띄어쓰기·문장부호만 다른 제목과 0문제 장이 수십 줄씩 보여
+  // 검수 필터가 지저분해집니다. 실제 활성 문제가 있는 장만 장 목록에 남깁니다.
+  const topics = titles
+    .map((title) => ({
+      title,
+      count: rows.filter((row) => String(row.topic_name || "") === title).length,
+    }))
+    .filter((item) => item.count > 0);
   // 장이 비어 있는 문제(옛 세트)는 어느 장에도 안 들어가므로 따로 세어 둡니다.
   const untopiced_count = rows.filter((row) => !titles.includes(String(row.topic_name || ""))).length;
   return { topics, untopiced_count };

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { todayLabel, ymd } from '../lib/date.js'
 import { SUBJECT_THEME } from '../lib/theme.js'
 import { fetchStudentLearningCatalog, fetchStudentLearningRanges, fetchStudentQuizPlan, saveStudentLearningRange } from '../lib/supabase.js'
+import { unitGroupName } from '../lib/unitName.js'
 
 const DAILY_N = 20
 
@@ -186,7 +187,9 @@ export default function DailyPage({
   const activeCatalogKey = catalogKey(activeSubject)
   // 같은 학년·학기에 같은 번호·이름의 단원을 출판사별로 여러 개 배포합니다.
   // (예: 3학년 1학기 사회 '2. 일상에서 만나는 과거' – 아이스크림미디어·비상교육)
-  // 목록에는 단원명당 한 번만 보여 주고, 대표 단원은 문제가 가장 많이 준비된 것을 고릅니다.
+  // 출판사마다 단원명 표기(띄어쓰기·조사)나 단원 번호가 조금씩 달라도(6-1 사회 2단원, 5-2 과학 2·3단원)
+  // 단원명을 정규화한 하나의 묶음으로 보고, 목록에는 단원당 한 번만 보여 줍니다.
+  // 대표 단원은 문제가 가장 많이 준비된 것을 고릅니다.
   const catalogUnits = (() => {
     const source = catalogByKey[activeCatalogKey] || []
     const seen = new Set()
@@ -198,7 +201,7 @@ export default function DailyPage({
     })
     const groups = new Map()
     unique.forEach((unit) => {
-      const key = `${unit.unit_number}|${unit.unit_name}`
+      const key = unitGroupName(unit)
       const current = groups.get(key)
       if (!current || Number(unit.question_count || 0) > Number(current.question_count || 0)) groups.set(key, unit)
     })
