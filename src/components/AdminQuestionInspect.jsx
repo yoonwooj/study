@@ -14,6 +14,13 @@ const isNewQuestion = (row) => {
   const created = Date.parse(row?.created_at || '')
   return Number.isFinite(created) && Date.now() - created <= NEW_QUESTION_WINDOW_MS
 }
+// 검수에서 고친 횟수: 수정할 때마다 DB 트리거가 edit_count를 1씩 올려 둡니다.
+// edit_count가 아직 없는 옛 행은 edited_at만 있어도 '수정 1회'로 보여 줍니다.
+const editCountOf = (row) => {
+  const count = Number(row?.edit_count) || 0
+  if (count > 0) return count
+  return row?.edited_at ? 1 : 0
+}
 // 옛 문제는 정답을 보기 번호("1")로 저장해 둔 경우가 있어 보기 위치로 바꿔 줍니다.
 const answerIndexOf = (row) => {
   const options = Array.isArray(row.options) ? row.options : []
@@ -221,8 +228,9 @@ export default function AdminQuestionInspect({ workerRequest, onReported }) {
             const acceptable = Array.isArray(row.acceptable_answers) ? row.acceptable_answers.filter(Boolean) : []
             const rightIndex = answerIndexOf(row)
             const isReported = reportedSet.has(Number(row.id))
-            // 검수에서 문구·보기·정답을 고친 문제(questions.edited_at)는 빨간 보더로 표시합니다.
-            const isEdited = Boolean(row.edited_at)
+            // 검수에서 문구·보기·정답을 고친 문제(questions.edited_at, edit_count)는 빨간 보더와 수정 횟수 배지로 표시합니다.
+            const editCount = editCountOf(row)
+            const isEdited = editCount > 0
             const isNew = isNewQuestion(row)
             const questionText = row.question_type === '주관식'
               ? normalizeBlank(row.question, blankLengthOf(row.answer))
@@ -239,7 +247,7 @@ export default function AdminQuestionInspect({ workerRequest, onReported }) {
                     {row.set_no ? ` · ${row.set_no}세트` : ''}
                   </span>
                   <div className="admin-qi-actions">
-                    {isEdited && <em className="admin-qi-edited" title="검수에서 고친 문제">✏️ 수정한 문제</em>}
+                    {isEdited && <em className="admin-qi-edited" title={`검수에서 ${editCount}번 수정한 문제`} aria-label={`수정 ${editCount}회`}>✏️ 수정 {editCount}회</em>}
                     {isReported && <em className="admin-qi-reported">신고 접수됨</em>}
                     <button
                       type="button"

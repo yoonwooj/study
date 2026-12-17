@@ -39,12 +39,17 @@
 - 목록(`🚨 문제 신고` 탭)의 `사유` 칸: 200~340px 폭 안에서 줄바꿈되어 표(table)가 옆으로 늘어나지 않습니다.
 - 상세 모달: `신고 사유` 아래에 사유 전문이 여러 줄로 그대로 보이고, 구분점 `·`는 사유 끝에 붙어 상태 배지 앞에서 줄바꿈되지 않습니다(`.admin-report-reason-text::after`).
 
-## 수정한 문제 표시 (2026-12-16)
+## 수정한 문제 표시 (2026-12-16, 2026-12-18 수정 횟수 추가)
 
 검수에서 문구·보기·정답을 고친 문제를 `📚 문제 검수` 목록에서 바로 찾을 수 있게 했습니다.
 
 - `questions.edited_at`(timestamptz), `questions.edit_note`(text) 컬럼 — `supabase/migrations/2026-12-16-question-edits.sql`.
-- `/api/admin/question-inspect` 응답에 두 컬럼이 함께 내려가고, 카드에 **빨간 보더(2px #dc2626)** 와 `✏️ 수정한 문제` 배지, `수정 내용 ·` 메모가 붙습니다.
+- `questions.edit_count`(integer not null default 0) 컬럼과 자동 증가 트리거 `questions_bump_edit_count` — `supabase/migrations/2026-12-18-question-edit-count.sql`.
+  - `edited_at`이 새로 바뀔 때(처음 수정이거나 다시 수정) `edit_count`가 1씩 올라갑니다. 어드민·워커·스크립트·SQL Editor 어느 경로로 `edited_at`을 갱신해도 자동으로 적용됩니다.
+  - 호출한 쪽이 `edit_count`를 함께 지정하면 그 값을 그대로 둡니다(이력 복원·마이그레이션용).
+  - 2026-12-18 초기값: `edited_at`이 있는 3,527건에 작업 기록·백업의 이전 `edited_at` 시각을 모아 실제 수정 횟수(1~7회)를 채웠습니다(1회 1,886 · 2회 934 · 3회 443 · 4회 178 · 5회 65 · 6회 19 · 7회 2).
+- `/api/admin/question-inspect` 응답에 `edited_at`·`edit_note`·`edit_count`가 함께 내려가고, 카드에 **빨간 보더(2px #dc2626)**, `✏️ 수정 N회` 배지, `수정 내용 ·` 메모가 붙습니다.
+  - `edit_count`가 0이어도 `edited_at`이 있으면 옛 행 호환으로 `수정 1회`로 보여 줍니다.
 - 신고 없이 전수 점검에서 고친 문제도, 예전에 신고가 `resolved`로 처리된 문제도 `edited_at`을 채워 빨간 보더로 보입니다.
 
 ## 2026-12-16 전수 처리 기록
