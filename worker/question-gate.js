@@ -17,7 +17,7 @@ import {
   sanitizeSvgMarkup,
 } from "./question-rules.js";
 
-export const GATE_VERSION = "2026-12-17-gate-v7";
+export const GATE_VERSION = "2026-12-17-gate-v8";
 export const CHOICE_OPTION_COUNT = 5;
 
 // ── 지문 밑줄(<u>) 표시 ─────────────────────────────────────────────
@@ -122,6 +122,56 @@ const NON_HANGUL_SCRIPT = /[\u3400-\u4DBF\u4E00-\u9FFF\u3040-\u30FF]/;
 const SVG_RED_COLOR = /(?:fill|stroke|color)\s*[:=]\s*["']?\s*(?:red|#f00|#ff0000|#ef4444|#dc2626|#e11d48|#b91c1c)\b/i;
 const SVG_TEXT_BLOCK = /<text\b([^>]*)>([\s\S]*?)<\/text>/gi;
 const stripTags = (markup) => String(markup ?? "").replace(/<[^>]*>/g, "");
+const svgNumber = (tag, name) => {
+  const m = String(tag).match(new RegExp(`${name}\\s*=\\s*["']([-\\d.]+)["']`));
+  return m ? Number(m[1]) : null;
+};
+
+// 표(SVG) 안의 데이터 칸 글자는 '정답 노출'이 아닙니다.
+// 표를 읽고 답을 찾는 문항("표에서 바나나를 가장 좋아하는 학생은?")은 표에 그 값이 적혀 있는 것이 정상입니다.
+// 2026-12-17 사회·과학 삽화 정비 중 9건(2278·3792·5733·5786·6182·6659·7060·8338·11878)이
+// 이 오탐으로 게이트를 통과하지 못해, 격자 표 안쪽 글자만 스포일러 검사에서 빼 줍니다.
+function svgTableBox(cleaned, textCount) {
+  if (textCount < 6) return null;
+  const hx = [];
+  const vx = [];
+  for (const match of String(cleaned).matchAll(/<line\b([^>]*)\/?>/gi)) {
+    const tag = match[1] || "";
+    const x1 = svgNumber(tag, "x1");
+    const y1 = svgNumber(tag, "y1");
+    const x2 = svgNumber(tag, "x2");
+    const y2 = svgNumber(tag, "y2");
+    if ([x1, y1, x2, y2].some((v) => v === null)) continue;
+    if (Math.abs(y1 - y2) < 0.8 && Math.abs(x2 - x1) > 60) hx.push({ y: y1, x0: Math.min(x1, x2), x1: Math.max(x1, x2) });
+    if (Math.abs(x1 - x2) < 0.8 && Math.abs(y2 - y1) > 20) vx.push({ x: x1, y0: Math.min(y1, y2), y1: Math.max(y1, y2) });
+  }
+  // 한 줄짜리 표(머리글 + 값 한 줄)도 표로 봅니다: 가로선 2개 + 세로선 2개 이상.
+  if (hx.length < 2 || vx.length < 2) return null;
+  let x0 = Math.min(...vx.map((v) => v.x)) - 1;
+  let x1 = Math.max(...vx.map((v) => v.x)) + 1;
+  let y0 = Math.min(...hx.map((h) => h.y)) - 1;
+  let y1 = Math.max(...hx.map((h) => h.y)) + 1;
+  // 바깥 테두리는 <rect>로 그리는 경우가 많아, 격자와 겹치는 테두리 사각형만큼 범위를 넓힙니다.
+  for (const match of String(cleaned).matchAll(/<rect\b([^>]*)\/?>/gi)) {
+    const tag = match[1] || "";
+    if (!/stroke\s*=\s*["'](?!#?none)/i.test(tag)) continue;
+    const x = svgNumber(tag, "x");
+    const y = svgNumber(tag, "y");
+    const w = svgNumber(tag, "width");
+    const h = svgNumber(tag, "height");
+    if ([x, y, w, h].some((v) => v === null)) continue;
+    const overlapY = Math.min(y + h, y1) - Math.max(y, y0);
+    const overlapX = Math.min(x + w, x1) - Math.max(x, x0);
+    if (overlapY > 10 && overlapX > 10) {
+      x0 = Math.min(x0, x - 1);
+      x1 = Math.max(x1, x + w + 1);
+      y0 = Math.min(y0, y - 1);
+      y1 = Math.max(y1, y + h + 1);
+    }
+  }
+  return { x0, x1, y0, y1 };
+}
+const insideBox = (box, x, y) => box && x >= box.x0 - 2 && x <= box.x1 + 2 && y >= box.y0 - 2 && y <= box.y1 + 2;
 
 /**
  * 문제 한 건을 저장 가능 여부로 판정합니다.
@@ -553,7 +603,17 @@ function gateVisual(row, { reject, fixes, allowPendingImages }) {
   const redSpoiler = answer && textElements.some((item) => item.text && compact(item.text) === compact(answer) && SVG_RED_COLOR.test(item.attrs));
   if (redSpoiler) { reject("SVG_ANSWER_SPOILER", "SVG에 정답을 표시한 빨간 텍스트"); return; }
   if (row.question_type === "주관식" && answer && !/^[\d.,]+$/.test(answer)) {
-    const leaks = texts.some((text) => compact(text) === compact(answer));
+    const tableBox = svgTableBox(cleaned, textElements.length);
+    const leaks = textElements.some((item) => {
+      if (!item.text || compact(item.text) !== compact(answer)) return false;
+      // 표 격자 안의 값(행·열 이름, 데이터)은 자료 자체이므로 노출로 보지 않습니다.
+      if (tableBox) {
+        const x = svgNumber(item.attrs, "x");
+        const y = svgNumber(item.attrs, "y");
+        if (x !== null && y !== null && insideBox(tableBox, x, y)) return false;
+      }
+      return true;
+    });
     if (leaks) { reject("SVG_ANSWER_SPOILER", `SVG 안에 주관식 정답(${answer})이 그대로 보임`); return; }
   }
 

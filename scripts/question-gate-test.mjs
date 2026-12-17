@@ -327,3 +327,23 @@ if (failed) {
   console.log("게이트 규칙이 깨졌습니다. worker/question-gate.js 를 확인하세요.");
   process.exitCode = 1;
 }
+
+// ── 2026-12-17 삽화 정비: 표 안 데이터 글자는 주관식 정답 노출로 보지 않음 ──
+{
+  const tableRow = {
+    question: '다음 표에서 사과를 가장 많이 좋아하는 학생은 누구인가요?',
+    question_type: '주관식',
+    answer: '지훈',
+    options: [],
+    explanation: '표를 보고 값을 비교한다.',
+    svg_markup: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 120"><title>좋아하는 과일 표</title><rect x="12" y="0" width="296" height="30" fill="#EDF2FA"/><line x1="12" y1="0" x2="12" y2="110" stroke="#CBD5E1"/><line x1="120" y1="0" x2="120" y2="110" stroke="#CBD5E1"/><line x1="220" y1="0" x2="220" y2="110" stroke="#CBD5E1"/><line x1="308" y1="0" x2="308" y2="110" stroke="#CBD5E1"/><line x1="12" y1="30" x2="308" y2="30" stroke="#8FA3BF"/><line x1="12" y1="70" x2="308" y2="70" stroke="#CBD5E1"/><line x1="12" y1="110" x2="308" y2="110" stroke="#CBD5E1"/><rect x="12" y="0" width="296" height="110" fill="none" stroke="#8FA3BF"/><text x="66" y="20">학생</text><text x="170" y="20">사과</text><text x="264" y="20">배</text><text x="66" y="90">지훈</text><text x="170" y="50">5</text><text x="264" y="50">3</text></svg>',
+  };
+  const good = gateQuestion(tableRow);
+  ok('표 안 값(행 이름)이 주관식 정답과 같아도 통과', good.ok, good.ok ? '' : `막힘: ${good.codes.join('/')}`);
+  const leaky = { ...tableRow, svg_markup: tableRow.svg_markup.replace('<text x="66" y="90">지훈</text>', '<text x="66" y="90">민수</text>').replace('</svg>', '<text x="150" y="118">지훈</text></svg>') };
+  const bad = gateQuestion(leaky);
+  ok('표 밖에 적은 정답은 계속 차단', !bad.ok && (bad.codes || []).includes('SVG_ANSWER_SPOILER'), bad.ok ? '통과해 버림' : '');
+}
+
+console.log(`\n결과: ${passed} 통과 / ${failed} 실패`);
+process.exit(failed ? 1 : 0);
