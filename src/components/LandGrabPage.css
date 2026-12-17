@@ -322,6 +322,64 @@
   font-size:12.5px;font-weight:700;line-height:1.45;box-shadow:0 12px 30px rgba(0,0,0,.24);text-align:center;letter-spacing:-.015em;
 }
 
+/* ══ 태블릿·PC(768px 이상): 왼쪽 지도 · 오른쪽 레일 2단 ══
+   아래 두 끝(보드 카드 하단 = '문제 맞히고 땅 차지하기' 버튼 하단)이 같은 수평선에 오도록
+   main.lg-page 를 grid 로 두고, 보드는 오른쪽 레일의 모든 행을 가로질러 늘어나게 합니다.
+   오른쪽 맨 아래(도크) 행만 1fr 로 남겨 두어 남는 높이를 그 행이 흡수하고,
+   도크는 align-self:end 로 그 행의 맨 아래에 붙습니다. */
+@media (min-width:768px){
+  /* 화면 높이가 낮은 노트북에서도 보드·버튼이 하단 탭에 가리지 않도록 폭을 높이에 맞춰 줄입니다 */
+  .app.v3:has(main.lg-page){max-width:min(940px,calc(100dvh * 1.09));padding-bottom:0}
+  .app.v3:has(main.lg-page) .tabbar{max-width:min(940px,calc(100dvh * 1.09))}
+  .app.v3 main.lg-page{
+    display:grid;
+    max-width:min(940px,calc(100dvh * 1.09));
+    padding:12px 24px calc(var(--tab-h) + 24px);
+    column-gap:20px;row-gap:10px;
+    grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);
+    grid-template-rows:auto auto auto auto auto 1fr;
+    grid-template-areas:
+      "head head"
+      "reward reward"
+      "board summary"
+      "board hint"
+      "board tools"
+      "board dock";
+    align-content:start;
+    align-items:start;
+  }
+  .app.v3 main.lg-page > .lg-state-card{grid-column:1/-1}
+  .app.v3 main.lg-page > .lg-headrow{grid-area:head}
+  .app.v3 main.lg-page > .lg-reward{grid-area:reward}
+  .app.v3 main.lg-page > .lg-summary{grid-area:summary}
+  .app.v3 main.lg-page > .lg-board-card{grid-area:board;align-self:stretch}
+  .app.v3 main.lg-page > .lg-rule-hint{grid-area:hint}
+  .app.v3 main.lg-page > .lg-test-tools{grid-area:tools}
+  .app.v3 main.lg-page > .lg-dock{
+    grid-area:dock;align-self:end;position:static;padding:0;background:none;
+  }
+  .app.v3 main.lg-page > .lg-dock .lg-dock-in{max-width:none}
+
+  /* 좌우 여백이 넓어진 만큼 보드 글자·아이콘을 조금 키웁니다 */
+  .app.v3 main.lg-page .lg-board-card{padding:14px 14px 12px}
+  .app.v3 main.lg-page .lg-axis{height:14px;font-size:10px}
+  .app.v3 main.lg-page .lg-grid{grid-template-columns:14px repeat(5,minmax(0,1fr));gap:7px}
+  .app.v3 main.lg-page .lg-cell{border-radius:15px;gap:2px;min-width:0;min-height:0}
+  .app.v3 main.lg-page .lg-cell .c-ico{font-size:19px}
+  .app.v3 main.lg-page .lg-cell .c-lab{font-size:11.5px}
+  .app.v3 main.lg-page .lg-cell .hanja-glyph{font-size:18px}
+  .app.v3 main.lg-page .lg-cell .c-star .star{font-size:15px}
+  .app.v3 main.lg-page .lg-cell .c-star .x2{font-size:9.5px;padding:2px 4px}
+  .app.v3 main.lg-page .lg-board-title{font-size:15px}
+  .app.v3 main.lg-page .lg-legend{font-size:11.5px}
+  .app.v3 main.lg-page .lg-summary{padding:14px 18px 12px}
+  .app.v3 main.lg-page .lg-sum-v{font-size:21px}
+  .app.v3 main.lg-page .lg-selected-card{padding:12px 14px;gap:12px}
+  .app.v3 main.lg-page .lg-sel-ico{width:44px;height:44px;border-radius:13px;font-size:20px}
+  .app.v3 main.lg-page .lg-sel-copy b{font-size:14.5px}
+  .app.v3 main.lg-page .lg-cta-btn{min-height:56px;font-size:16px;border-radius:16px}
+}
+
 @media (max-width:359px){
   .lg-tutorial-step{gap:8px;padding:8px}
   .lg-tutorial-step svg{width:76px}
