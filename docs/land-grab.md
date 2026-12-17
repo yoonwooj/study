@@ -59,6 +59,10 @@
 - 오른쪽 맨 아래 `dock` 행만 `1fr` 이라 남는 높이를 그 행이 흡수하고, 도크는 `align-self:end` 로 그 행의 맨 아래에 붙습니다. 그래서 **보드 카드 하단과 '문제 맞히고 땅 차지하기' 버튼 하단이 항상 같은 수평선**에 옵니다(768·1024·1280·1366·1440·1920px 뷰포트에서 `getBoundingClientRect` 차이 0px 실측).
 - 높이가 낮은 노트북(예: 1366×768)에서도 하단 탭에 가리지 않도록 페이지 폭을 `min(940px, 100dvh × 1.09)` 로 높이에 맞춰 줄입니다.
 
+2026-12-17 하단 여백 정리: 이 화면에서는 `.app` 의 `padding-bottom` 을 0으로 두고 `main.lg-page` 한 곳에서만 확보합니다.
+모바일은 `calc(var(--tab-h) + 140px + 12px + env(safe-area-inset-bottom))`(고정 도크 140px + 탭바 + 12px 간격), 768px 이상은 `calc(var(--tab-h) + 4px)` 입니다.
+이전에는 `.app` 100px + `main` 120px 에 safe-area 가 두 번 더해져 아이폰에서 필요보다 40px 이상 남았고, 700px 높이 창에서 96px 패딩 때문에 17px 스크롤이 생겼습니다(수정 후 0).
+
 ## 화면
 
 - `src/components/LandGrabPage.jsx` · `LandGrabPage.css` — 보드·퀴즈 바텀시트·결과 모달·튜토리얼
