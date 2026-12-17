@@ -858,7 +858,7 @@ h1,h2,h3,p{margin:0}
 .app.login .login-form button.btn[type="submit"],
 .app.login .school-search-button,
 .app.login .school-search-button:focus-visible{
-  background:#10B981;
+  background:linear-gradient(135deg,#10B981 0%,#2BC48F 55%,#34D399 100%);
   color:#fff;
 }
 .app.login .login-form button.btn[type="submit"]:hover:not(:disabled),
