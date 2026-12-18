@@ -2170,8 +2170,10 @@ textarea:focus-visible){
 .app.v3 .quote-favorite-item .quote-favorite-delete:active{transform:scale(.96)}
 .app.v3 .quote-favorites .quote-section-heading{justify-content:flex-start}
 .app.v3 .quote-favorites .quote-section-heading>div{justify-items:start;gap:3px}
-.app.v3 .quote-favorites .quote-section-heading>div>small{
-  display:block;margin-top:1px;color:#9CA3AF;font-size:12px;font-weight:600;line-height:1.4;
+.app.v3 .quote-favorites-title-row{display:flex;align-items:center;gap:9px}
+.app.v3 .quote-favorites-title-row h2{margin:0}
+.app.v3 .quote-favorites-title-row>small{
+  display:block;margin:2px 0 0;color:#9CA3AF;font-size:12px;font-weight:600;line-height:1.4;
 }
 .app.v3 .quote-favorite-item .quote-favorite-delete:focus-visible{outline:2px solid #F3A0A8;outline-offset:2px}
 
