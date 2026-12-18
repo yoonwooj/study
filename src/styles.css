@@ -2160,20 +2160,21 @@ textarea:focus-visible){
 .app.v3 .quote-favorite-item{border:1px solid #E2E8F0;border-radius:14px;background:#F8FAFC}
 .app.v3 .quote-favorite-item .quote-favorite-delete{
   position:absolute;top:9px;right:9px;
-  display:grid;place-items:center;width:30px;height:30px;padding:0;
-  border:1px solid #FDE68A;border-radius:9px;
-  background:#FFF5D7;color:#A16207;
-  font-size:19px;font-weight:900;line-height:1;
-  transition:background .15s ease,color .15s ease,transform .15s ease;
+  display:grid;place-items:center;width:26px;height:26px;padding:0;
+  border:0;border-radius:0;
+  background:transparent;color:#F06B78;
+  font-size:17px;font-weight:900;line-height:1;
+  box-shadow:none;
+  transition:color .15s ease,transform .15s ease;
 }
-.app.v3 .quote-favorite-item .quote-favorite-delete:hover{background:#FDE68A;color:#854D0E}
+.app.v3 .quote-favorite-item .quote-favorite-delete:hover{background:transparent;color:#E85A69}
 .app.v3 .quote-favorite-item .quote-favorite-delete:active{transform:scale(.96)}
 .app.v3 .quote-favorites .quote-section-heading{justify-content:flex-start}
-.app.v3 .quote-favorites .quote-section-heading>div{justify-items:start;gap:3px}
-.app.v3 .quote-favorites-title-row{display:flex;align-items:center;gap:9px}
+.app.v3 .quote-favorites .quote-section-heading>div{justify-items:start;gap:3px;width:100%}
+.app.v3 .quote-favorites-title-row{display:flex;align-items:center;justify-content:space-between;gap:9px;width:100%}
 .app.v3 .quote-favorites-title-row h2{margin:0}
 .app.v3 .quote-favorites-title-row>small{
-  display:block;margin:2px 0 0;color:#9CA3AF;font-size:12px;font-weight:600;line-height:1.4;
+  display:block;flex:0 0 auto;margin:0;color:#9CA3AF;font-size:12px;font-weight:600;line-height:1.4;text-align:right;
 }
 .app.v3 .quote-favorite-item .quote-favorite-delete:focus-visible{outline:2px solid #F3A0A8;outline-offset:2px}
 
