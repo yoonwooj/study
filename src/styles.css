@@ -1195,11 +1195,12 @@ textarea:focus-visible){
 .quote-favorite-item small{font-size:.76rem;color:var(--sub)}
 .quote-favorite-item>div{display:flex;gap:8px;margin-top:4px}
 .quote-favorite-item>div button{padding:7px 11px;border:1px solid var(--line);border-radius:9px;background:var(--card);font-size:.78rem;font-weight:700}
-.quote-favorite-item .quote-favorite-delete{position:absolute;top:9px;right:9px;display:grid;place-items:center;width:30px;height:34px;padding:4px;border:0;border-radius:0;background:transparent;color:var(--no)}
-.quote-favorite-delete svg{display:block;width:23px;height:27px;overflow:visible}
-.quote-favorite-delete svg path:first-child{fill:color-mix(in srgb,var(--no) 10%,transparent);stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
-.quote-favorite-delete svg path:last-child{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round}
-.quote-favorite-item .quote-favorite-delete:focus-visible{outline:2px solid var(--pri);outline-offset:2px;border-radius:5px}
+.quote-favorite-item .quote-favorite-delete{position:absolute;top:10px;right:10px;display:grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:8px;background:transparent;color:#94A3B8;transition:background .15s ease,color .15s ease}
+.quote-favorite-delete svg{display:block;width:16px;height:19px;overflow:visible}
+.quote-favorite-delete svg path:first-child{fill:transparent;stroke:currentColor;stroke-width:1.55;stroke-linejoin:round}
+.quote-favorite-delete svg path:last-child{fill:none;stroke:currentColor;stroke-width:1.35;stroke-linecap:round}
+.quote-favorite-item .quote-favorite-delete:hover{background:#F1F5F9;color:#64748B}
+.quote-favorite-item .quote-favorite-delete:focus-visible{outline:2px solid #CBD5E1;outline-offset:1px;border-radius:7px}
 .quote-favorites-list::-webkit-scrollbar{width:6px}
 .quote-favorites-list::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:99px}
 @media (max-width:767px){
@@ -2157,6 +2158,11 @@ textarea:focus-visible){
 .app.v3 .quote-puzzle-answer.incorrect{border-color:#E59A3C;background:#FFF8ED}
 .app.v3 .btn.quote-puzzle-check{background:#191F28;color:#FFFFFF;border-radius:14px;box-shadow:none}
 .app.v3 .quote-favorite-item{border:1px solid #E2E8F0;border-radius:14px;background:#F8FAFC}
+.app.v3 .quote-favorite-item .quote-favorite-delete{top:9px;right:9px;width:25px;height:25px;border-radius:8px;background:transparent;color:#94A3B8}
+.app.v3 .quote-favorite-item .quote-favorite-delete:hover{background:#EEF2F6;color:#64748B}
+.app.v3 .quote-favorite-item .quote-favorite-delete svg{width:15px;height:18px}
+.app.v3 .quote-favorite-item .quote-favorite-delete svg path:first-child{fill:transparent;stroke:currentColor;stroke-width:1.55}
+.app.v3 .quote-favorite-item .quote-favorite-delete svg path:last-child{stroke:currentColor;stroke-width:1.3}
 
 /* ── 하루한자 ── */
 .app.v3 .card.center{justify-items:stretch;align-items:start;text-align:left;padding:22px 18px;gap:8px}
