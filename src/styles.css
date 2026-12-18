@@ -1199,13 +1199,13 @@ textarea:focus-visible){
 .quote-favorites-list::-webkit-scrollbar{width:6px}
 .quote-favorites-list::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:99px}
 @media (max-width:767px){
-  .quote-favorites-list:has(>.quote-favorite-item:nth-child(6)){
+  .quote-favorites-list:has(>.quote-favorite-item:nth-child(5)){
     max-height:560px;overflow-y:auto;overscroll-behavior:contain;
     -webkit-overflow-scrolling:touch;padding-right:4px;
   }
 }
 @media (min-width:768px){
-  .quote-favorites-list:has(>.quote-favorite-item:nth-child(11)){
+  .quote-favorites-list:has(>.quote-favorite-item:nth-child(10)){
     max-height:1120px;overflow-y:auto;overscroll-behavior:contain;
     -webkit-overflow-scrolling:touch;padding-right:6px;
   }
