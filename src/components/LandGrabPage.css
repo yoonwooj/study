@@ -174,9 +174,11 @@
 /* 퀴즈 바텀시트 */
 .lg-sheet-scrim{position:fixed;inset:0;z-index:50;background:rgba(15,23,42,.48)}
 .lg-sheet{
-  position:fixed;left:0;right:0;bottom:0;z-index:51;max-width:480px;margin:0 auto;max-height:90dvh;overflow-y:auto;overscroll-behavior:contain;
-  background:#FFFFFF;border-radius:26px 26px 0 0;padding:16px 20px calc(18px + env(safe-area-inset-bottom,0px));
-  display:flex;flex-direction:column;gap:12px;box-shadow:0 -12px 40px rgba(15,23,42,.22);
+  position:fixed;left:50%;top:50%;right:auto;bottom:auto;z-index:51;
+  width:min(calc(100vw - 32px),480px);max-width:480px;max-height:90dvh;
+  margin:0;transform:translate(-50%,-50%);overflow-y:auto;overscroll-behavior:contain;
+  background:#FFFFFF;border-radius:26px;padding:16px 20px calc(18px + env(safe-area-inset-bottom,0px));
+  display:flex;flex-direction:column;gap:12px;box-shadow:0 12px 40px rgba(15,23,42,.22);
 }
 .lg-sheet-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .lg-sheet-tags{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap}
