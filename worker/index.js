@@ -79,7 +79,7 @@ function shuffle(values) {
 
 // 주관식 정답 비교용: 공백·유니코드 표기 차이만 정리해 같은 답을 묶습니다.
 function shortAnswerKey(row) {
-  return String(row?.answer ?? "").normalize("NFKC").replace(/\\s+/g, "").toLocaleLowerCase();
+  return String(row?.answer ?? "").normalize("NFKC").replace(/\s+/g, "").toLocaleLowerCase();
 }
 
 // 주관식은 가능한 한 서로 다른 정답을 먼저 고르고, 중복이 불가피하면 같은 정답이 이웃하지 않게 섞습니다.
