@@ -3112,7 +3112,36 @@ async function handleAdminQuestionReports(request, env) {
         if (row.status in counts) counts[row.status] += 1;
         counts.total += 1;
       }
-      return json({ reports: Array.isArray(reports) ? reports : [], counts });
+      const reportRows = Array.isArray(reports) ? reports : [];
+      // 신고 목록의 문제 제목(발문)을 누르면 원본 문제 전체(발문·밑줄·그림·보기·정답·해설·
+      // 수정 이력)를 팝업으로 바로 보여 줍니다. 목록에 나온 문제를 한 번에 읽어
+      // 각 신고 행의 question 필드에 붙여 돌려줍니다(신고 스냅샷만으로는 해설·그림이 없음).
+      const questionIds = [...new Set(reportRows
+        .map((row) => Number(row.question_id))
+        .filter((id) => Number.isInteger(id) && id > 0))];
+      const questionMap = new Map();
+      if (questionIds.length) {
+        const [questionRows, adminOnlyIds] = await Promise.all([
+          supabase(env, `questions?select=${INSPECT_QUESTION_FIELDS}&id=in.(${questionIds.join(",")})&limit=${Math.min(questionIds.length, 500)}`).catch(() => []),
+          adminOnlyRunIds(env).catch(() => []),
+        ]);
+        for (const row of Array.isArray(questionRows) ? questionRows : []) {
+          const { generation_run_id, ...question } = row || {};
+          const shaped = question.question_type === "주관식"
+            ? { ...question, question: normalizeShortBlank(question.question, question.answer) }
+            : question;
+          questionMap.set(Number(row.id), {
+            ...shaped,
+            // 🙈 학생 출제 제외(어드민 전용 보관)와 신고로 숨긴 문제(격리)를 구분해 표시합니다.
+            student_hidden: adminOnlyIds.includes(generation_run_id),
+            quarantined: generation_run_id === QUESTION_REPORT_QUARANTINE_RUN,
+          });
+        }
+      }
+      return json({
+        reports: reportRows.map((row) => ({ ...row, question: questionMap.get(Number(row.question_id)) || null })),
+        counts,
+      });
     }
     if (request.method === "PATCH" && afterAdmin) {
       const id = decodeURIComponent(afterAdmin);

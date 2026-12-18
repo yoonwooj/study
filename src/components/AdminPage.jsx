@@ -1,13 +1,14 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './AdminPage.css'
 import AdminQuestionInspect from './AdminQuestionInspect.jsx'
 import './AdminQuestionInspect.css'
+import AdminReportQuestionModal from './AdminReportQuestionModal.jsx'
 import { requestPasswordReset } from '../lib/auth.js'
 import { fetchAdminNotices, createAdminNotice, updateAdminNotice, deleteAdminNotice } from '../lib/supabase.js'
 import { visualOf } from '../lib/visual.js'
 import { TYPE, isRight, prep } from '../lib/quiz.js'
 import { answerPlaceholder, chosungOf, blankLengthOf, normalizeBlank } from '../lib/hint.js'
-import { richText } from '../lib/richText.jsx'
+import { richText, plainText } from '../lib/richText.jsx'
 
 const URL = import.meta.env.VITE_SUPABASE_URL
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -41,6 +42,12 @@ const memberPageWindow = (page, pageCount) => {
 const minutesAgo = (minutes) => (Number(minutes) <= 0 ? '방금' : `${Number(minutes)}분 전`)
 const ADMIN_SUBJECTS_BY_GRADE = (grade) => (Number(grade) <= 2 ? ['국어', '수학', '통합'] : ['국어', '사회', '과학'])
 const adminTypeLabel = (type) => (type === 'multiple_choice' ? '5지선다' : type === '객관식' ? '5지선다' : type === 'OX' ? 'OX' : '주관식')
+// 신고 목록의 문제 제목(발문) 한 줄 미리보기: 밑줄 태그를 뺀 순한 글자로 80자까지만 자릅니다.
+const reportPreviewText = (item) => {
+  const source = plainText(item?.question?.question || item?.question_text || '').replace(/\s+/g, ' ').trim()
+  if (!source) return '문제 원문 없음'
+  return source.length > 80 ? `${source.slice(0, 80)}…` : source
+}
 const adminTypeClass = (type) => (type === 'OX' ? 'ox' : type === '주관식' ? 'short' : 'choice')
 // 옛 문제(multiple_choice)는 정답을 보기 번호("1")로 저장해 둔 경우가 있어 보기 위치로 바꿔 줍니다.
 const adminAnswerIndex = (row) => {
@@ -123,6 +130,8 @@ export default function AdminPage() {
   const [reportCounts, setReportCounts] = useState({ pending: 0, resolved: 0, quarantined: 0, total: 0 })
   const [reportFilter, setReportFilter] = useState('pending')
   const [selectedReport, setSelectedReport] = useState(null)
+  const [previewReport, setPreviewReport] = useState(null)
+  const closePreviewReport = useCallback(() => setPreviewReport(null), [])
   const [reportSaving, setReportSaving] = useState(false)
   // 공지사항 관리: 작성할 공지와 전체(비공개 포함) 공지 목록.
   const [notices, setNotices] = useState([])
@@ -770,7 +779,7 @@ export default function AdminPage() {
           <span>{visibleReports.length}건</span>
         </div>
         {error && <div className="admin-error wide">{error}</div>}
-        <div className="admin-table-wrap"><table><thead><tr><th>신고일</th><th>상태</th><th>문제</th><th>사유</th><th>관리</th></tr></thead><tbody>{visibleReports.map((item) => <tr key={item.id}><td>{date(item.created_at)}</td><td><i className={`status ${item.status === 'pending' ? 'off' : 'on'}`}>{item.status === 'resolved' ? '해결됨' : item.status === 'quarantined' ? '문제 숨김' : '미처리'}</i></td><td className="admin-report-cell"><b>{[item.grade ? `${item.grade}학년` : '', item.subject, item.unit_name].filter(Boolean).join(' · ') || '문제 정보 없음'}</b><small>#{item.question_id ?? '—'} · {String(item.question_text || '').slice(0, 80)}{String(item.question_text || '').length > 80 ? '…' : ''}</small></td><td className="admin-report-reason">{item.reason || '오류 신고'}</td><td><button className="small" onClick={() => { setError(''); setSelectedReport(item) }}>내용 보기</button></td></tr>)}{!visibleReports.length && <tr><td colSpan="5" className="empty">{loading ? '불러오는 중…' : questionReports.length ? '조건에 맞는 신고가 없습니다.' : '아직 접수된 신고가 없습니다.'}</td></tr>}</tbody></table></div>
+        <div className="admin-table-wrap"><table><thead><tr><th>신고일</th><th>상태</th><th>문제</th><th>사유</th><th>관리</th></tr></thead><tbody>{visibleReports.map((item) => <tr key={item.id}><td>{date(item.created_at)}</td><td><i className={`status ${item.status === 'pending' ? 'off' : 'on'}`}>{item.status === 'resolved' ? '해결됨' : item.status === 'quarantined' ? '문제 숨김' : '미처리'}</i></td><td className="admin-report-cell"><b>{[item.grade ? `${item.grade}학년` : '', item.subject, item.unit_name].filter(Boolean).join(' · ') || '문제 정보 없음'}</b><button type="button" className="admin-report-qbtn" onClick={() => { setError(''); setPreviewReport(item) }} aria-haspopup="dialog" title="문제 전체 보기"><span className="admin-report-qno">#{item.question_id ?? '—'}</span><span className="admin-report-qtitle">{reportPreviewText(item)}</span></button></td><td className="admin-report-reason">{item.reason || '오류 신고'}</td><td><button className="small" onClick={() => { setError(''); setSelectedReport(item) }}>내용 보기</button></td></tr>)}{!visibleReports.length && <tr><td colSpan="5" className="empty">{loading ? '불러오는 중…' : questionReports.length ? '조건에 맞는 신고가 없습니다.' : '아직 접수된 신고가 없습니다.'}</td></tr>}</tbody></table></div>
       </> : memberView === 'audio' ? <>
         <section className="admin-q-panel">
           <h2>신규 영어 명언 MP3 미리 생성</h2>
@@ -851,6 +860,7 @@ export default function AdminPage() {
       <p className="admin-footnote">테스트 지정은 관리자만 할 수 있으며, 지정된 계정만 무료 체험 중복 제한을 예외 적용합니다. 일반 회원의 이메일·휴대폰 중복 제한은 유지됩니다. 실제 카드 결제 및 자동 갱신은 결제 PG 연동 후 활성화해야 합니다.</p>
     </section>
     {selectedInquiry && <div className="admin-modal-bg" onClick={() => !inquirySaving && setSelectedInquiry(null)}><form className="admin-modal admin-inquiry-modal" onSubmit={saveInquiry} onClick={(e) => e.stopPropagation()}><button type="button" className="modal-x" onClick={() => !inquirySaving && setSelectedInquiry(null)}>×</button><h2>{selectedInquiry.title}</h2><p>{selectedInquiry.name} · {selectedInquiry.email} · {date(selectedInquiry.created_at)}</p><div className="admin-inquiry-content">{selectedInquiry.content}</div>{selectedInquiry.answered_at && <p className="admin-inquiry-answered">답변 완료일 {date(selectedInquiry.answered_at)}</p>}<label>상태<select value={inquiryStatus} onChange={(e) => setInquiryStatus(e.target.value)}><option value="pending">답변 대기</option><option value="answered">답변 완료</option></select></label><label>관리자 메모 / 답변 내용<textarea value={inquiryNote} onChange={(e) => setInquiryNote(e.target.value.slice(0, 2000))} placeholder="답변 내용이나 처리 메모를 남겨 주세요." maxLength={2000} rows={6} /></label>{error && <div className="admin-error" role="alert">{error}</div>}<button disabled={inquirySaving}>{inquirySaving ? '저장 중…' : '저장'}</button></form></div>}
+    {previewReport && <AdminReportQuestionModal report={previewReport} onClose={closePreviewReport} />}
     {selectedReport && <div className="admin-modal-bg" onClick={() => !reportSaving && setSelectedReport(null)}><div className="admin-modal admin-report-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true"><button type="button" className="modal-x" onClick={() => !reportSaving && setSelectedReport(null)}>×</button><h2>문제 신고 #{selectedReport.question_id ?? '—'}</h2><p>{[selectedReport.grade ? `${selectedReport.grade}학년` : '', selectedReport.semester ? `${selectedReport.semester}학기` : '', selectedReport.subject, selectedReport.unit_name].filter(Boolean).join(' · ') || '문제 정보 없음'} · {date(selectedReport.created_at)}</p><p className="admin-report-meta">신고 사유 <b className="admin-report-reason-text">{selectedReport.reason || '오류 신고'}</b><i className={`status ${selectedReport.status === 'pending' ? 'off' : 'on'}`}>{selectedReport.status === 'resolved' ? '해결됨' : selectedReport.status === 'quarantined' ? '문제 숨김' : '미처리'}</i></p><div className="admin-report-question"><b>문제 원문</b><p>{richText(selectedReport.question_text || '문제 원문을 저장하지 못했습니다.')}</p>{Array.isArray(selectedReport.question_options) && selectedReport.question_options.length > 0 && <ol>{selectedReport.question_options.map((option, index) => <li key={index}>{richText(option)}</li>)}</ol>}<small>정답: {selectedReport.question_answer || '—'}</small></div>{error && <div className="admin-error" role="alert">{error}</div>}<div className="admin-report-actions"><button type="button" className="danger" disabled={reportSaving || !selectedReport.question_id || selectedReport.status === 'quarantined'} onClick={() => updateReport(selectedReport, { status: 'quarantined' })}>문제 숨기기(격리)</button><button type="button" disabled={reportSaving || !selectedReport.question_id} onClick={() => updateReport(selectedReport, { status: 'resolved' })}>해결됨</button>{selectedReport.status === 'quarantined' && <button type="button" className="light" disabled={reportSaving} onClick={() => updateReport(selectedReport, { action: 'restore' })}>숨김 되돌리기</button>}</div><p className="admin-report-hint">문제 숨기기를 누르면 이 문제가 앱 출제에서 바로 빠지고 신고는 '문제 숨김'으로 바뀝니다. 삭제하지 않고 숨기기만 하며 '숨김 되돌리기'로 언제든 복구할 수 있습니다.</p></div></div>}
     {selectedAccess && <div className="admin-modal-bg" onClick={() => setSelectedAccess(null)}><div className="admin-modal admin-access-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true"><button type="button" className="modal-x" onClick={() => setSelectedAccess(null)}>×</button><h2>{selectedAccess.name || selectedAccess.email || '회원'} 접속 기록</h2><p>{monthLabel(accessMonth)} · 접속 {selectedAccess.days}일 · 방문 {selectedAccess.visits}회 · 마지막 접속 {kstDateTime(selectedAccess.last_seen_at)}</p><ul className="admin-access-detail">{selectedAccess.dates.map((day) => <li key={day.date}><b>{monthLabel(day.date.slice(0, 7))} {Number(day.date.slice(8, 10))}일</b><span>처음 {kstClock(day.first_seen_at)} · 마지막 {kstClock(day.last_seen_at)} · 방문 {day.visits}회</span></li>)}</ul></div></div>}
     {passwordModalOpen && <div className="admin-modal-bg" onClick={() => !passwordSaving && setPasswordModalOpen(false)}><form className="admin-modal" onSubmit={changeAdminPassword} onClick={(e) => e.stopPropagation()}><button type="button" className="modal-x" onClick={() => !passwordSaving && setPasswordModalOpen(false)}>×</button><h2>관리자 비밀번호 변경</h2><p>{session.user?.email}</p><label>새 비밀번호<input type="password" value={newPassword} onChange={(e) => { setNewPassword(e.target.value); setPasswordError(''); setPasswordMessage('') }} minLength={8} autoComplete="new-password" placeholder="8자 이상 입력" required /></label><label>새 비밀번호 확인<input type="password" value={confirmPassword} onChange={(e) => { setConfirmPassword(e.target.value); setPasswordError(''); setPasswordMessage('') }} minLength={8} autoComplete="new-password" placeholder="새 비밀번호 다시 입력" required /></label>{passwordError && <div className="admin-error" role="alert">{passwordError}</div>}{passwordMessage && <div className="admin-reset-success" role="status">{passwordMessage}</div>}<button disabled={passwordSaving || !newPassword || !confirmPassword}>{passwordSaving ? '변경 중…' : '비밀번호 변경'}</button></form></div>}

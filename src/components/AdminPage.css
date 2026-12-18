@@ -153,6 +153,14 @@
 /* 문제 신고 탭 */
 .admin-report-cell{min-width:320px}
 .admin-report-cell small{white-space:normal}
+/* 문제 제목(발문)은 클릭하면 문제 전체 보기 팝업이 열립니다: 호버·포커스 시 밑줄과 포인터로 클릭 가능함을 보여 줍니다. */
+.admin-report-qbtn{display:flex;align-items:flex-start;gap:5px;margin:5px 0 0 -4px;padding:3px 4px;max-width:100%;border:0;border-radius:6px;background:none;font:inherit;font-size:12px;font-weight:500;line-height:1.5;color:#536174;text-align:left;cursor:pointer}
+.admin-report-qbtn .admin-report-qno{flex:0 0 auto;font-weight:800;color:#315d88}
+.admin-report-qbtn .admin-report-qtitle{flex:1 1 auto;min-width:0;text-decoration:underline;text-decoration-color:transparent;text-underline-offset:3px;text-decoration-thickness:1.5px;white-space:normal;overflow-wrap:anywhere;transition:color .12s,text-decoration-color .12s}
+.admin-report-qbtn:hover,.admin-report-qbtn:focus-visible{background:#f4f7fd}
+.admin-report-qbtn:hover .admin-report-qno,.admin-report-qbtn:focus-visible .admin-report-qno{color:#245eea}
+.admin-report-qbtn:hover .admin-report-qtitle,.admin-report-qbtn:focus-visible .admin-report-qtitle{color:#245eea;text-decoration-color:#245eea}
+.admin-report-qbtn:focus-visible{outline:2px solid #5685ed;outline-offset:1px}
 .admin-report-modal{width:min(640px,100%)}
 .admin-report-meta{margin:0;color:#536174;font-size:12px;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 /* 신고 사유는 칩 + 직접 적은 메모가 합쳐져 길어질 수 있어 줄바꿈·자동 줄바꿈을 그대로 보여 줍니다. */

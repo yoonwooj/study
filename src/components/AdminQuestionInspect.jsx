@@ -5,8 +5,9 @@ import { richText } from '../lib/richText.jsx'
 
 // 학년별 과목: 1~2학년은 국어·수학·통합, 3~6학년은 국어·사회·과학.
 const subjectsOf = (grade) => (Number(grade) <= 2 ? ['국어', '수학', '통합'] : ['국어', '사회', '과학'])
-const typeLabel = (type) => (type === 'OX' ? 'OX' : type === '주관식' ? '주관식' : '객관식')
-const typeClass = (type) => (type === 'OX' ? 'ox' : type === '주관식' ? 'short' : 'choice')
+// 문제 신고 팝업(AdminReportQuestionModal)도 같은 배지·정답 표기를 쓰도록 내보냅니다.
+export const typeLabel = (type) => (type === 'OX' ? 'OX' : type === '주관식' ? '주관식' : '객관식')
+export const typeClass = (type) => (type === 'OX' ? 'ox' : type === '주관식' ? 'short' : 'choice')
 // 최근 추가된 문제(48시간 이내 created_at)는 카드 상단에 빨간 N 배지를 달아 한눈에 구분합니다.
 // 72시간으로 넓히면 12월 14일 대량 생성분(14,060문제)까지 포함되므로, 신규 1,487문제(12월 16일)만 걸리는 48시간을 씁니다.
 const NEW_QUESTION_WINDOW_MS = 48 * 60 * 60 * 1000
@@ -16,13 +17,13 @@ const isNewQuestion = (row) => {
 }
 // 검수에서 고친 횟수: 수정할 때마다 DB 트리거가 edit_count를 1씩 올려 둡니다.
 // edit_count가 아직 없는 옛 행은 edited_at만 있어도 '수정 1회'로 보여 줍니다.
-const editCountOf = (row) => {
+export const editCountOf = (row) => {
   const count = Number(row?.edit_count) || 0
   if (count > 0) return count
   return row?.edited_at ? 1 : 0
 }
 // 옛 문제는 정답을 보기 번호("1")로 저장해 둔 경우가 있어 보기 위치로 바꿔 줍니다.
-const answerIndexOf = (row) => {
+export const answerIndexOf = (row) => {
   const options = Array.isArray(row.options) ? row.options : []
   const direct = options.indexOf(row.answer)
   if (direct >= 0) return direct
@@ -30,7 +31,7 @@ const answerIndexOf = (row) => {
   if (Number.isInteger(numeric) && numeric >= 1 && numeric <= options.length) return numeric - 1
   return -1
 }
-const answerTextOf = (row) => {
+export const answerTextOf = (row) => {
   if (row.question_type === '주관식') return row.answer || '—'
   if (row.question_type === 'OX') return String(row.answer).toUpperCase().startsWith('O') || row.answer === true ? 'O' : 'X'
   const index = answerIndexOf(row)
