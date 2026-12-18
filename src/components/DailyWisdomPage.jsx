@@ -405,9 +405,8 @@ export default function DailyWisdomPage({ grade = 1 }) {
           {!isYoung && (
             <>
               <section className="card quote-puzzle">
-                <div className="quote-section-heading">
-                  <div><span>MINI GAME</span><h2>🧩 단어 퍼즐로 문장 완성하기</h2></div>
-                  <button type="button" className="quote-puzzle-reset" onClick={() => { setSelectedWords([]); setPuzzleChecked(false) }}>다시 하기</button>
+                <div className="quote-section-heading quote-puzzle-heading">
+                  <div><span>MINI GAME</span><h2>🧩 단어 퍼즐로 문장 완성하기</h2><div className="quote-puzzle-reset-row"><button type="button" className="quote-puzzle-reset" onClick={() => { setSelectedWords([]); setPuzzleChecked(false) }}>다시 하기</button></div></div>
                 </div>
                 <p className="sub">아래 단어 카드를 순서대로 톡톡 눌러 오늘의 명언을 완성해 보세요.</p>
                 <div className={`quote-puzzle-answer ${puzzleChecked ? (puzzleComplete ? 'correct' : 'incorrect') : ''}`} aria-live="polite">
