@@ -366,7 +366,6 @@ export default function LandGrabPage({ accessToken, studentId, userId }) {
     setSheetError('')
     try {
       const res = await answerLandGrabQuestion(accessToken, { studentId, attemptId: quiz.attempt_id, answerIndex: picked })
-      setAnswerResult(res)
       setState((prev) => (prev ? {
         ...prev,
         board: res.board,
@@ -376,6 +375,24 @@ export default function LandGrabPage({ accessToken, studentId, userId }) {
         board_result: res.result ?? prev.board_result,
         last_week: res.last_week ?? prev.last_week,
       } : prev))
+
+      const explanation = res.explanation || quiz.question.explanation || ''
+      let message = ''
+      if (res.correct) {
+        message = res.claimed
+          ? `정답이에요! ${lgCoord(quiz.tile.row, quiz.tile.col)} 칸을 점령했어요!`
+          : '정답이에요! 하지만 다른 친구가 먼저 이 칸을 차지했어요.'
+      } else {
+        message = `오답이에요! 정답은 ${(res.correct_index ?? quiz.question.correct_index) + 1}번 “${quiz.question.options[(res.correct_index ?? quiz.question.correct_index)]}”이에요.`
+      }
+      if (explanation) message += `\n${explanation}`
+
+      setQuiz(null)
+      setPicked(null)
+      setAnswerResult(null)
+      setSheetError('')
+      setSelected(null)
+      setToast(message)
     } catch (err) {
       setSheetError(err.message || '답안을 확인하지 못했어요.')
       if (err.status === 409 && err.data?.already_answered) {
