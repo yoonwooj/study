@@ -425,7 +425,7 @@ export default function DailyWisdomPage({ grade = 1 }) {
                 {puzzleChecked && <p className={`quote-puzzle-feedback ${puzzleComplete ? 'correct' : 'incorrect'}`}>{puzzleComplete ? '🎉 정답이에요! 문장을 멋지게 완성했어요.' : '다시 순서를 생각해 보세요. 선택한 단어를 눌러 자리를 바꿀 수 있어요.'}</p>}
               </section>
               <section className="card quote-favorites">
-                <div className="quote-section-heading"><div><span>MY COLLECTION</span><h2>⭐ 저장한 명언</h2><small>{favorites.length} / {FAVORITE_LIMIT}개</small></div></div>
+                <div className="quote-section-heading"><div><span>MY COLLECTION</span><div className="quote-favorites-title-row"><h2>⭐ 저장한 명언</h2><small>{favorites.length} / {FAVORITE_LIMIT}개</small></div></div></div>
                 {favorites.length ? (
                   <div className="quote-favorites-list">
                     {favorites.map((entry) => (
