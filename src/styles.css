@@ -1189,11 +1189,27 @@ textarea:focus-visible){
 .quote-puzzle-feedback.correct{color:#168354}
 .quote-puzzle-feedback.incorrect{color:#b56a12}
 .quote-favorites{gap:12px}
+.quote-favorites-list{display:grid;gap:9px;min-height:0}
 .quote-favorite-item{display:grid;gap:6px;padding:13px;border-radius:12px;background:var(--bg)}
 .quote-favorite-item p{font-size:.92rem;font-weight:700;line-height:1.6}
 .quote-favorite-item small{font-size:.76rem;color:var(--sub)}
 .quote-favorite-item>div{display:flex;gap:8px;margin-top:4px}
 .quote-favorite-item button{padding:7px 11px;border:1px solid var(--line);border-radius:9px;background:var(--card);font-size:.78rem;font-weight:700}
+.quote-favorite-item .quote-favorite-delete{color:var(--no);border-color:color-mix(in srgb,var(--no) 28%,var(--line))}
+.quote-favorites-list::-webkit-scrollbar{width:6px}
+.quote-favorites-list::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:99px}
+@media (max-width:767px){
+  .quote-favorites-list:has(>.quote-favorite-item:nth-child(6)){
+    max-height:560px;overflow-y:auto;overscroll-behavior:contain;
+    -webkit-overflow-scrolling:touch;padding-right:4px;
+  }
+}
+@media (min-width:768px){
+  .quote-favorites-list:has(>.quote-favorite-item:nth-child(11)){
+    max-height:1120px;overflow-y:auto;overscroll-behavior:contain;
+    -webkit-overflow-scrolling:touch;padding-right:6px;
+  }
+}
 
 
 /* ── 카카오 로그인 ── */
