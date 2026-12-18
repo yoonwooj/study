@@ -270,8 +270,18 @@ export default function RecordsPage({
       <section className="sel">
         <div className="sel-row">
           <span className="lbl">학기</span>
-          <div className="seg single" role="group" aria-label="현재 학기">
-            <button type="button" aria-pressed="true">{activeSemester}학기</button>
+          <div className="seg semester-lock" role="group" aria-label="학기 선택">
+            {[1, 2].map((semester) => (
+              <button
+                type="button"
+                key={semester}
+                aria-pressed={activeSemester === semester}
+                disabled={activeSemester !== semester}
+                aria-disabled={activeSemester !== semester}
+              >
+                {semester}학기
+              </button>
+            ))}
           </div>
         </div>
         <div className="sel-row">
