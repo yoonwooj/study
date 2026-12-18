@@ -2385,3 +2385,7 @@ textarea:focus-visible){
   flex:0 0 auto;padding:6px 10px;border-radius:10px;background:rgba(255,255,255,.16);
   color:#FFFFFF;font-size:.8rem;font-weight:800;
 }
+/* 퍼즐 다시 하기 버튼을 제목 아래 오른쪽으로 배치 */
+.app.v3 .quote-puzzle-heading{justify-content:flex-start}
+.app.v3 .quote-puzzle-heading>div{width:100%}
+.app.v3 .quote-puzzle-reset-row{display:flex;justify-content:flex-end;width:100%;margin-top:2px}
