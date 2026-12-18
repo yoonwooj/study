@@ -385,7 +385,7 @@ export default function LandGrabPage({ accessToken, studentId, userId }) {
       } else {
         message = `오답이에요! 정답은 ${(res.correct_index ?? quiz.question.correct_index) + 1}번 “${quiz.question.options[(res.correct_index ?? quiz.question.correct_index)]}”이에요.`
       }
-      if (explanation) message += `\n${explanation}`
+      message += `\n${explanation || (res.correct ? '정답을 맞혀 땅따먹기 보드에 반영했어요.' : '다른 칸에 다시 도전해 보세요.')}`
 
       setQuiz(null)
       setPicked(null)
