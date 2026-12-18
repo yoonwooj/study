@@ -345,5 +345,33 @@ if (failed) {
   ok('표 밖에 적은 정답은 계속 차단', !bad.ok && (bad.codes || []).includes('SVG_ANSWER_SPOILER'), bad.ok ? '통과해 버림' : '');
 }
 
+
+// ── 2026-12-18 게이트 v9: 빈칸 자리 물음표·정답 노출(윤우님 1학년 국어 신고) ──
+{
+  const tableSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 96" role="img"><title>표</title><rect x="12" y="0" width="296" height="92" fill="none" stroke="#8FA3BF"/><text x="80" y="20">과일</text><text x="80" y="50">사과</text><text x="234" y="50">?</text></svg>';
+  expectBlock("그림(표) 안 빈칸 자리에 물음표가 남으면 차단",
+    short({ question: "표에서 빈칸에 들어갈 낱말을 쓰세요.", answer: "사과", svg_markup: tableSvg, question_type: "주관식" }),
+    "QMARK_PLACEHOLDER");
+  expectBlock("발문의 '?에 들어갈' 물음표 빈칸도 차단",
+    short({ question: "표에서 ?에 들어갈 알맞은 수를 고르세요.", answer: "3", svg_markup: SVG }),
+    "QMARK_PLACEHOLDER");
+  expectPass("문장 끝 물음표는 정상(시각자료 없는 문항)",
+    short({ question: "식물이 햇빛을 이용해 양분을 만드는 과정을 무엇이라고 하는가?", answer: "광합성" }));
+  expectPass("문장 부호 문제의 '물음표(?)' 언급은 통과",
+    choice({ question: "다음 글에서 물음표(?) 대신 들어갈 알맞은 문장 부호를 고르세요. \"오늘 날씨가 좋아___\"", options: ["마침표", "쉼표", "느낌표", "따옴표", "말줄임표"], answer: "마침표" }));
+  expectBlock("객관식: 정답 보기만 발문에 그대로 적혀 있으면 차단",
+    choice({ question: "그림에 있는 건물은 학교입니다. 그림의 건물을 가리키는 낱말을 고르세요.", options: ["집", "시장", "학교", "놀이터", "병원"], answer: "학교", svg_markup: SVG }),
+    "ANSWER_LEAKED_IN_PROMPT");
+  expectPass("객관식: 별·동그라미 개수 비교처럼 다른 보기도 발문에 있으면 통과",
+    choice({ question: "별 4개와 동그라미 6개가 있습니다. 어느 것이 수가 더 큰가요?", options: ["별", "동그라미", "같다", "모른다", "둘 다 아님"], answer: "동그라미" }));
+  expectPass("객관식: 따옴표 안 지문에 정답 낱말이 있는 읽기 문제는 통과",
+    choice({ question: "다음 글을 읽고 중심 생각을 고르세요. \u201c비가 오면 우산을 쓴다. 그래서 우리는 우산을 좋아한다.\u201d", options: ["비가 온다.", "우산을 좋아한다.", "우산은 싸다.", "날씨가 춥다.", "소풍을 간다."], answer: "우산을 좋아한다." }));
+  expectBlock("주관식: 정답 낱말이 발문에 그대로 적혀 있으면 차단",
+    short({ question: "내 집 근처에 살면서 자주 마주치는 이웃을 가리키는 낱말을 한 단어로 쓰세요.", answer: "이웃" }),
+    "ANSWER_LEAKED_IN_PROMPT");
+  expectPass("주관식: 보기에 정답 낱말이 나열된 문제는 통과",
+    short({ question: "식물이 햇빛을 이용해 양분을 만드는 과정을 무엇이라고 하는가? (보기: 증산, 광합성, 호흡)", answer: "광합성" }));
+}
+
 console.log(`\n결과: ${passed} 통과 / ${failed} 실패`);
 process.exit(failed ? 1 : 0);

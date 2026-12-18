@@ -17,7 +17,7 @@ import {
   sanitizeSvgMarkup,
 } from "./question-rules.js";
 
-export const GATE_VERSION = "2026-12-17-gate-v8";
+export const GATE_VERSION = "2026-12-18-gate-v9";
 export const CHOICE_OPTION_COUNT = 5;
 
 // ── 지문 밑줄(<u>) 표시 ─────────────────────────────────────────────
@@ -251,6 +251,10 @@ export function gateQuestion(input, options = {}) {
   if (row.question_type === "OX") gateOx(row, { reject });
   if (row.question_type === "주관식") gateShort(row, { reject, fixes });
 
+  // ── 3-5. 빈칸 자리 물음표·정답 노출 ──
+  gateQmarkPlaceholder(row, { reject });
+  gateAnswerLeak(row, { reject });
+
   // ── 4. 시각자료 ──
   gateVisual(row, { reject, fixes, allowPendingImages });
 
@@ -291,6 +295,92 @@ export function summarizeRejections(rejected, limit = 5) {
     .slice(0, limit)
     .map((item) => `${item.codes.join("/")}: ${item.question} — ${item.reasons[0]}`)
     .join(" | ");
+}
+
+
+// ── 빈칸 자리에 물음표(?)가 남은 문제(2026-12-18 윤우님 지적) ──────────────
+// 발문은 "빈칸에 알맞은 말을 쓰세요"라는데 표·그림·식에는 빈칸 대신 ?가 찍혀
+// 있으면 학생은 무엇을 써야 할지 알 수 없습니다. 문장 부호(물음표)를 묻는 문제나
+// 문장 끝의 물음표는 정상이므로, 앞뒤 문맥으로 빈칸 자리의 물음표만 골라냅니다.
+function qmarkPlaceholderHits(text) {
+  const source = String(text ?? "");
+  const hits = [];
+  for (let i = 0; i < source.length; i += 1) {
+    const ch = source[i];
+    if (ch !== "?" && ch !== "？") continue;
+    const left = source.slice(Math.max(0, i - 10), i);
+    const right = source.slice(i + 1, i + 14);
+    if (/물음표\s*[\(\（‘'"]?\s*$/.test(left)) continue; // '물음표(?)'처럼 문장 부호를 가리키는 경우
+    if (/['‘’"“”「」]\s*$/.test(left) && /^\s*['‘’"“”「」]/.test(right)) { hits.push(source.slice(Math.max(0, i - 3), i + 4)); continue; }
+    if (/[\(（\[\{]\s*$/.test(left) && /^\s*[\)）\]\}]/.test(right)) { hits.push(source.slice(Math.max(0, i - 3), i + 4)); continue; }
+    if (i === 0 || /[\s+\-=,:→(]/.test(source[i - 1])) {
+      if (/^\s*(?:$|[\s)\]}+\-=→]|,)/.test(right)) { hits.push(source.slice(Math.max(0, i - 4), i + 5)); continue; }
+      if (/^\s*(?:에\s*(?:들어|알맞|해당)|대신|자리|칸|부분|모양|값|점|위치)/.test(right)) { hits.push(source.slice(Math.max(0, i - 4), i + 5)); continue; }
+      if (/^\s*(?:를|을|은|는|과|와)(?=\s|$)/.test(right)) { hits.push(source.slice(Math.max(0, i - 4), i + 5)); continue; }
+    }
+  }
+  return hits;
+}
+
+function gateQmarkPlaceholder(row, { reject }) {
+  const question = String(row.question ?? "");
+  const qHits = qmarkPlaceholderHits(question);
+  if (qHits.length) {
+    reject("QMARK_PLACEHOLDER", `빈칸 자리에 물음표가 남음(${qHits[0].trim()}) — 빈칸 밑줄(_)로 바꿔야 함`);
+    return;
+  }
+  const svg = String(row.svg_markup ?? "");
+  if (!svg) return;
+  const texts = [...svg.matchAll(/<text\b[^>]*>([\s\S]*?)<\/text>/g)].map((m) => squeeze(m[1].replace(/<[^>]*>/g, "")));
+  for (const text of texts) {
+    if (/^(?:[?？]|[\(（\[]\s*[?？]\s*[\)）\]])$/.test(text) || qmarkPlaceholderHits(text).length) {
+      reject("QMARK_PLACEHOLDER", `그림(표) 안 빈칸 자리에 물음표(${text.slice(0, 12)})가 남음 — 빈칸 밑줄(_)로 바꿔야 함`);
+      return;
+    }
+  }
+}
+
+// ── 정답 낱말이 발문에 그대로 노출된 문제(2026-12-18 윤우님 지적) ───────────
+// 따옴표 안 지문·보기 나열·A와 B 비교·문장 부호 문제처럼 정상인 경우를 빼고,
+// 정답이 발문(지시문)에 그대로 적혀 풀지 않아도 답이 보이는 경우만 거절합니다.
+function hasStandaloneWord(text, word) {
+  let from = 0;
+  while (true) {
+    const idx = text.indexOf(word, from);
+    if (idx < 0) return false;
+    const before = idx === 0 ? "" : text[idx - 1];
+    if (!/[가-힣]/.test(before)) return true;
+    from = idx + 1;
+  }
+}
+
+function gateAnswerLeak(row, { reject }) {
+  const answer = squeeze(row.answer);
+  if (!answer || /^\d+$/.test(answer) || answer.length < 2) return;
+  const prompt = squeeze(row.question);
+  if (/[,、·]/.test(answer)) return; // 나열 순서 맞추기 등은 보기 자체가 배열이라 제외
+  const outside = prompt.replace(/[“”"「」‘’'][^”"」’‘']{2,300}[”"」’‘']/g, " ");
+  if (row.question_type === "객관식" && Array.isArray(row.options)) {
+    if (!hasStandaloneWord(outside, answer)) return;
+    const echoedOthers = row.options.filter((option) => {
+      const o = squeeze(option);
+      return compact(o) !== compact(answer) && o && hasStandaloneWord(outside, o);
+    });
+    if (echoedOthers.length === 0) {
+      reject("ANSWER_LEAKED_IN_PROMPT", `정답 보기(${answer.slice(0, 20)})가 발문에 그대로 적혀 답이 드러남`);
+    }
+    return;
+  }
+  if (row.question_type === "주관식") {
+    if (/\d/.test(answer)) return; // 수치·단위가 들어간 비교·계산 문제
+    if (/보기\s*[:：\]]|\[보기\]|중에서|중\s*하나|어느\s*(?:쪽|것)|인가요\s*,|번째|반복|순서대로/.test(prompt)) return;
+    if (/[·]/.test(prompt) && /중에서/.test(prompt + " ")) return;
+    if (prompt.length > 150) return; // 긴 지문 안에 정답 낱말이 있는 읽기 문제
+    if (/,[^,]+,[^,]+/.test(outside)) return; // 쉼표로 나열한 자료·무늬에서 고르는 문제
+    if (/\s\/\s/.test(outside)) return; // 슬래시로 나열한 보기
+    if (!hasStandaloneWord(outside, answer)) return;
+    reject("ANSWER_LEAKED_IN_PROMPT", `주관식 정답(${answer.slice(0, 20)})이 발문에 그대로 적혀 답이 드러남`);
+  }
 }
 
 // ── 내부: 유형별 게이트 ──────────────────────────────────────────────
