@@ -425,17 +425,12 @@ export default function DailyWisdomPage({ grade = 1 }) {
                 {puzzleChecked && <p className={`quote-puzzle-feedback ${puzzleComplete ? 'correct' : 'incorrect'}`}>{puzzleComplete ? '🎉 정답이에요! 문장을 멋지게 완성했어요.' : '다시 순서를 생각해 보세요. 선택한 단어를 눌러 자리를 바꿀 수 있어요.'}</p>}
               </section>
               <section className="card quote-favorites">
-                <div className="quote-section-heading"><div><span>MY COLLECTION</span><h2>⭐ 저장한 명언</h2></div><small>{favorites.length} / {FAVORITE_LIMIT}개</small></div>
+                <div className="quote-section-heading"><div><span>MY COLLECTION</span><h2>⭐ 저장한 명언</h2><small>{favorites.length} / {FAVORITE_LIMIT}개</small></div></div>
                 {favorites.length ? (
                   <div className="quote-favorites-list">
                     {favorites.map((entry) => (
                       <article className="quote-favorite-item" key={entry.content}>
-                        <button type="button" className="quote-favorite-delete" aria-label={`저장한 명언 삭제: ${entry.content}`} title="저장한 명언 삭제" onClick={() => deleteFavorite(entry.content)}>
-                          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                            <path d="M6 3.75h12a1.25 1.25 0 0 1 1.25 1.25v15l-7.25-4.5-7.25 4.5V5A1.25 1.25 0 0 1 6 3.75Z" />
-                            <path d="m9.25 8.5 5.5 5.5m0-5.5-5.5 5.5" />
-                          </svg>
-                        </button>
+                        <button type="button" className="quote-favorite-delete" aria-label={`저장한 명언 삭제: ${entry.content}`} title="저장한 명언 삭제" onClick={() => deleteFavorite(entry.content)}>★</button>
                         <p>{entry.content}</p>
                         <small>— {entry.author}</small>
                         <div>
