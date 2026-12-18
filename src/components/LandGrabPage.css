@@ -333,11 +333,11 @@
    도크는 align-self:end 로 그 행의 맨 아래에 붙습니다. */
 @media (min-width:768px){
   /* 화면 높이가 낮은 노트북에서도 보드·버튼이 하단 탭에 가리지 않도록 폭을 높이에 맞춰 줄입니다 */
-  .app.v3:has(main.lg-page){max-width:min(940px,calc(100dvh * 1.09))}
-  .app.v3:has(main.lg-page) .tabbar{max-width:min(940px,calc(100dvh * 1.09))}
+  .app.v3:has(main.lg-page){max-width:min(940px,100vw)}
+  .app.v3:has(main.lg-page) .tabbar{max-width:min(940px,100vw)}
   .app.v3 main.lg-page{
     display:grid;
-    max-width:min(940px,calc(100dvh * 1.09));
+    max-width:min(940px,100vw);
     padding:12px 24px calc(var(--tab-h) + 4px);
     column-gap:20px;row-gap:10px;
     grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);
