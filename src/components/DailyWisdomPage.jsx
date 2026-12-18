@@ -430,11 +430,16 @@ export default function DailyWisdomPage({ grade = 1 }) {
                   <div className="quote-favorites-list">
                     {favorites.map((entry) => (
                       <article className="quote-favorite-item" key={entry.content}>
+                        <button type="button" className="quote-favorite-delete" aria-label={`저장한 명언 삭제: ${entry.content}`} title="저장한 명언 삭제" onClick={() => deleteFavorite(entry.content)}>
+                          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                            <path d="M6 3.75h12a1.25 1.25 0 0 1 1.25 1.25v15l-7.25-4.5-7.25 4.5V5A1.25 1.25 0 0 1 6 3.75Z" />
+                            <path d="m9.25 8.5 5.5 5.5m0-5.5-5.5 5.5" />
+                          </svg>
+                        </button>
                         <p>{entry.content}</p>
                         <small>— {entry.author}</small>
                         <div>
                           <button type="button" className={playingFavorite === entry.content ? 'active' : ''} aria-pressed={playingFavorite === entry.content} onClick={() => playingFavorite === entry.content ? stopSpeaking() : playQuoteByContent(entry.content)}> {playingFavorite === entry.content ? '■ 재생 중 · 정지' : '▶ 다시 듣기'}</button>
-                          <button type="button" className="quote-favorite-delete" aria-label={`저장한 명언 삭제: ${entry.content}`} onClick={() => deleteFavorite(entry.content)}>삭제</button>
                         </div>
                       </article>
                     ))}
