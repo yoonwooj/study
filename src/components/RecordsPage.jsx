@@ -269,7 +269,6 @@ export default function RecordsPage({
 
       <section className="sel">
         <div className="sel-row">
-          <span className="lbl">학기</span>
           <div className="seg semester-lock" role="group" aria-label="학기 선택">
             {[1, 2].map((semester) => (
               <button
