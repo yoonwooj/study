@@ -119,7 +119,8 @@ SUPABASE_SERVICE_ROLE_KEY=... OPENAI_API_KEY=... npm run questions:images
 - `generation_runs`에 `status='failed'`, `error_message`가 `ADMIN_ONLY:`로 시작하는 행을 하나 만들고, 그 문제들의 `generation_run_id`를 이 행으로 옮깁니다.
 - 학생 출제 RPC(`get_latest_student_quiz_questions_by_topic_v2`)는 완료(`completed`) 실행의 문제만 내려 주므로 옮긴 문제는 즉시 출제에서 빠집니다. **앱 코드 수정 없이** 학생 화면에서 사라집니다.
 - 어드민 `📚 문제 검수`는 완료 실행 목록에 `ADMIN_ONLY:` 실행을 더해 그 문제도 계속 보여 주고, 카드에 `🙈 학생 출제 제외` 배지를 달며 요약에 `학생 출제 제외 N문제`를 함께 적습니다. 단원·장별 개수는 학생 출제 기준(활성) 그대로라서 `출제 가능 활성 문제` 수는 줄지 않습니다.
-- 문제 행에는 `edited_at`·`edit_note`(`학생 출제 제외(안녕 관련) · 어드민 전용 보관 · 원래 실행 xxxxxxxx`)를 남기고, `edit_count`는 기존 값을 그대로 지정해(트리거 자동 증가 방지) 수정 횟수 배지가 붙지 않게 합니다.
+- 문제 행에는 `edited_at`·`edit_note`를 남깁니다. 검수 메모가 없던 문제는 `학생 출제 제외(안녕 관련) · 어드민 전용 보관 · 원래 실행 xxxxxxxx`, 이미 수정 메모가 있던 문제는 그 메모를 살리고 뒤에 ` · 학생 출제 제외`만 덧붙입니다.
+- `edit_count`는 `edited_at`이 바뀔 때 DB 트리거가 1 올리므로, 적용 스크립트에서 기존 값을 함께 지정해 되돌립니다(숨김은 '수정'이 아니므로 수정 횟수 배지가 늘지 않게).
 - 되돌리기: 백업 JSON(`work/q-hide-annyeong-2026-12-18/backup-2026-12-18.json`)의 `generation_run_id` 원래 값으로 각 문제를 되돌리면 다시 출제됩니다.
 - 신고로 인한 격리(`QUESTION_REPORT_QUARANTINE_RUN`, `bf513d04…`)와는 다릅니다. 격리는 어드민 검수에서도 빠지고, `ADMIN_ONLY:`는 어드민에 남습니다.
 
