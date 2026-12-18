@@ -210,6 +210,9 @@ export default function AdminQuestionInspect({ workerRequest, onReported }) {
               {data.unit.grade}학년 {data.unit.semester}학기 {data.unit.subject}
               {(data.unit.publishers || []).length ? ` · 출판사 ${data.unit.publishers.join(', ')}` : ''}
               {' · '}출제 가능 활성 문제 <b className="admin-qi-count">{(data.question_total ?? 0).toLocaleString()}문제</b>
+              {(data.hidden_total ?? 0) > 0 && (
+                <em className="admin-qi-hidden-note">{` · 🙈 학생 출제 제외 ${data.hidden_total.toLocaleString()}문제`}</em>
+              )}
               {data.truncated ? ` (앞 ${data.questions.length}문제만 표시)` : ''}
             </small>
           </div>
@@ -247,6 +250,9 @@ export default function AdminQuestionInspect({ workerRequest, onReported }) {
                     {row.set_no ? ` · ${row.set_no}세트` : ''}
                   </span>
                   <div className="admin-qi-actions">
+                    {row.student_hidden && (
+                      <em className="admin-qi-hidden" title="학생 출제에서 제외되어 어드민에서만 보이는 문제" aria-label="학생 출제 제외">🙈 학생 출제 제외</em>
+                    )}
                     {isEdited && <em className="admin-qi-edited" title={`검수에서 ${editCount}번 수정한 문제`} aria-label={`수정 ${editCount}회`}>✏️ 수정 {editCount}회</em>}
                     {isReported && <em className="admin-qi-reported">신고 접수됨</em>}
                     <button

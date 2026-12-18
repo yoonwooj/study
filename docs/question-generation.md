@@ -112,6 +112,17 @@ SUPABASE_SERVICE_ROLE_KEY=... OPENAI_API_KEY=... npm run questions:images
 - API: `GET /api/admin/question-inspect?grade=&semester=&subject=` (단원별 장·활성 문제 수) / `GET /api/admin/question-inspect?grade=&semester=&subject=&unitId=&topic=` (`topic` 비면 장 전체, `__none`이면 장 미지정). 신고는 `POST /api/admin/question-reports`.
 - 관리자 인증은 다른 어드민 API와 동일하게 `requireAdmin`을 거칩니다.
 
+### 학생 출제 제외 · 어드민 전용 보관(`ADMIN_ONLY:` 실행)
+
+특정 주제의 문제를 **학생 출제에서만 빼고** 어드민 검수에는 그대로 남겨 둘 때 씁니다(2026-12-18 「안녕」 관련 79문제가 첫 적용).
+
+- `generation_runs`에 `status='failed'`, `error_message`가 `ADMIN_ONLY:`로 시작하는 행을 하나 만들고, 그 문제들의 `generation_run_id`를 이 행으로 옮깁니다.
+- 학생 출제 RPC(`get_latest_student_quiz_questions_by_topic_v2`)는 완료(`completed`) 실행의 문제만 내려 주므로 옮긴 문제는 즉시 출제에서 빠집니다. **앱 코드 수정 없이** 학생 화면에서 사라집니다.
+- 어드민 `📚 문제 검수`는 완료 실행 목록에 `ADMIN_ONLY:` 실행을 더해 그 문제도 계속 보여 주고, 카드에 `🙈 학생 출제 제외` 배지를 달며 요약에 `학생 출제 제외 N문제`를 함께 적습니다. 단원·장별 개수는 학생 출제 기준(활성) 그대로라서 `출제 가능 활성 문제` 수는 줄지 않습니다.
+- 문제 행에는 `edited_at`·`edit_note`(`학생 출제 제외(안녕 관련) · 어드민 전용 보관 · 원래 실행 xxxxxxxx`)를 남기고, `edit_count`는 기존 값을 그대로 지정해(트리거 자동 증가 방지) 수정 횟수 배지가 붙지 않게 합니다.
+- 되돌리기: 백업 JSON(`work/q-hide-annyeong-2026-12-18/backup-2026-12-18.json`)의 `generation_run_id` 원래 값으로 각 문제를 되돌리면 다시 출제됩니다.
+- 신고로 인한 격리(`QUESTION_REPORT_QUARANTINE_RUN`, `bf513d04…`)와는 다릅니다. 격리는 어드민 검수에서도 빠지고, `ADMIN_ONLY:`는 어드민에 남습니다.
+
 기존 `✏️ 문제 풀기` 탭(구 「문제 검수」)은 학년·학기·과목·단원을 고르면 그 단원(출판사만 다른 같은 단원 전체)의 문제를 20개씩 보여 줍니다.
 
 - 문제 유형 배지(5지선다/OX/주관식), 질문, 삽화(`image_url`), SVG(`svg_markup`), 보기, 정답, 허용 복수 정답, 해설을 모두 보여 줍니다.

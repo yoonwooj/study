@@ -2428,6 +2428,17 @@ async function activeGenerationRunIds(env) {
   if (ids.length) activeRunCache = { at: now, ids };
   return ids;
 }
+// 「학생 출제 제외(어드민 전용 보관)」 실행: 생성 실행의 error_message가 이 표시로 시작하면
+// 그 실행에 속한 문제는 학생에게 나가지 않고(status=failed라 출제 RPC가 내려 주지 않음)
+// 어드민 「📚 문제 검수」에서만 계속 보입니다. 문제를 지우지 않고 되돌릴 수 있게 보관만 합니다.
+const ADMIN_ONLY_RUN_PREFIX = "ADMIN_ONLY:";
+async function adminOnlyRunIds(env) {
+  const rows = await supabase(env,
+    `generation_runs?select=id&status=eq.failed&error_message=like.${encodeURIComponent(`${ADMIN_ONLY_RUN_PREFIX}*`)}&limit=100`);
+  return (Array.isArray(rows) ? rows : [])
+    .map((row) => row.id)
+    .filter((id) => id && id !== QUESTION_REPORT_QUARANTINE_RUN);
+}
 // 출판사만 다른 같은 단원들의 장(소주제) 목록을 교과서 순서(topic_order)로 합칩니다.
 function inspectTopicTitles(units) {
   const seen = new Map();
@@ -2480,6 +2491,9 @@ async function handleAdminQuestionInspect(request, env) {
 
     const runIds = await activeGenerationRunIds(env);
     if (!runIds.length) return json({ units: [], total: 0, message: "출제 가능한 문제(완료된 생성 실행)가 아직 없습니다." });
+    // 학생 출제에서만 빼 둔 실행(어드민 전용 보관)은 단원·장별 개수에는 넣지 않고(출제 가능 수 유지),
+    // 단원을 고른 뒤 문제 목록에만 🙈 배지와 함께 더합니다.
+    const adminOnlyIds = await adminOnlyRunIds(env);
 
     // 이 학년·학기·과목 단원에 속한 활성 문제의 단원·장 목록만 읽어 옵니다(문제 본문은 고른 뒤에 읽습니다).
     const ids = usable.map((unit) => Number(unit.id));
@@ -2506,19 +2520,31 @@ async function handleAdminQuestionInspect(request, env) {
     if (!group) return json({ error: "선택한 단원을 찾지 못했습니다.", units: unitGroups, total }, 404);
     const filters = [
       `unit_id=in.(${group.member_ids.join(",")})`,
-      `generation_run_id=in.(${runIds.join(",")})`,
     ];
     if (topic && topic !== "__none") filters.push(`topic_name=eq.${encodeURIComponent(topic)}`);
-    const fetched = await supabaseAll(env,
-      `questions?select=${INSPECT_QUESTION_FIELDS}&${filters.join("&")}&order=set_no.asc.nullsfirst,id.asc`,
+    const fetchInspectRows = (runList) => supabaseAll(env,
+      `questions?select=${INSPECT_QUESTION_FIELDS}&${filters.join("&")}&generation_run_id=in.(${runList.join(",")})&order=set_no.asc.nullsfirst,id.asc`,
       { maxRows: 4000 });
+    const [studentFetched, hiddenFetched] = await Promise.all([
+      fetchInspectRows(runIds),
+      adminOnlyIds.length ? fetchInspectRows(adminOnlyIds) : Promise.resolve([]),
+    ]);
     // 장 이름에 쉼표·괄호가 들어가는 경우가 있어, '장 미지정'은 목록을 받은 뒤 코드에서 걸러 냅니다.
-    const questions = topic === "__none"
-      ? (fetched || []).filter((row) => {
+    const keepTopic = (rows) => (topic === "__none"
+      ? (rows || []).filter((row) => {
         const titles = group.topics.map((item) => String(item.title));
         return !titles.includes(String(row.topic_name || ""));
       })
-      : (fetched || []);
+      : (rows || []));
+    const studentRows = keepTopic(studentFetched);
+    const hiddenRows = keepTopic(hiddenFetched).map((row) => ({ ...row, student_hidden: true }));
+    // 학생에게 나가는 문제와 학생 출제에서만 뺀 문제를 세트·ID 순서로 함께 보여 줍니다.
+    const questions = [...studentRows, ...hiddenRows].sort((a, b) => {
+      const sa = a.set_no == null ? Number.MAX_SAFE_INTEGER : Number(a.set_no);
+      const sb = b.set_no == null ? Number.MAX_SAFE_INTEGER : Number(b.set_no);
+      if (sa !== sb) return sa - sb;
+      return Number(a.id) - Number(b.id);
+    });
     // 이미 접수된(미처리) 신고가 있는 문제는 카드에 '신고 접수됨' 배지를 답니다.
     const pending = await supabase(env, "question_reports?select=question_id&status=eq.pending&limit=1000");
     const reported = [...new Set((Array.isArray(pending) ? pending : [])
@@ -2535,10 +2561,10 @@ async function handleAdminQuestionInspect(request, env) {
         publishers: group.publishers,
       },
       topic: topic || null,
-      question_total: (questions || []).length,
-      truncated: (questions || []).length > INSPECT_MAX_QUESTIONS,
-      questions: (questions || []).slice(0, INSPECT_MAX_QUESTIONS)
-        // 검수 화면도 학생 화면과 같은 밑줄 길이로 보여 줍니다.
+      question_total: studentRows.length,
+      hidden_total: hiddenRows.length,
+      truncated: questions.length > INSPECT_MAX_QUESTIONS,
+      questions: questions.slice(0, INSPECT_MAX_QUESTIONS)
         .map((row) => (row?.question_type === "주관식"
           ? { ...row, question: normalizeShortBlank(row.question, row.answer) }
           : row)),
