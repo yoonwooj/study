@@ -76,6 +76,27 @@ function shuffle(values) {
   }
   return out;
 }
+
+// 주관식 정답 비교용: 공백·유니코드 표기 차이만 정리해 같은 답을 묶습니다.
+function shortAnswerKey(row) {
+  return String(row?.answer ?? "").normalize("NFKC").replace(/\\s+/g, "").toLocaleLowerCase();
+}
+
+// 주관식은 가능한 한 서로 다른 정답을 먼저 고르고, 중복이 불가피하면 같은 정답이 이웃하지 않게 섞습니다.
+function arrangeQuizQuestions(rows) {
+  const remaining = shuffle(rows);
+  const out = [];
+  while (remaining.length) {
+    const previous = out[out.length - 1];
+    const previousKey = previous && questionTypeKey(previous) === "short" ? shortAnswerKey(previous) : "";
+    let index = remaining.findIndex((row) =>
+      !(previousKey && questionTypeKey(row) === "short" && shortAnswerKey(row) === previousKey)
+    );
+    if (index < 0) index = 0;
+    out.push(remaining.splice(index, 1)[0]);
+  }
+  return out;
+}
 function answerText(q) {
   if (q.t === "c") return `${["①", "②", "③", "④", "⑤"][Number(q.a)] || ""} ${q.o?.[Number(q.a)] || ""}`.trim();
   if (q.t === "ox") return q.a ? "O" : "X";
@@ -743,15 +764,37 @@ async function pickReviewQuestions(env, rows, { studentId, count = 20, groupOf }
   for (const row of rows) byType[typeOf(row)]?.push(row);
   for (const list of Object.values(byType)) list.sort((a, b) => scoreOf(b) - scoreOf(a));
 
+  // 주관식은 정답이 서로 다른 문제를 우선 후보로 분리합니다.
+  // 서로 다른 정답만으로 목표 수량을 채우지 못할 때에만 같은 정답 문제를 보충합니다.
+  const uniqueShort = [];
+  const repeatedShort = [];
+  const seenShortAnswers = new Set();
+  for (const row of byType.short) {
+    const key = shortAnswerKey(row);
+    if (!key || seenShortAnswers.has(key)) repeatedShort.push(row);
+    else {
+      seenShortAnswers.add(key);
+      uniqueShort.push(row);
+    }
+  }
+
   const picked = [];
   const pickedIds = new Set();
   const quota = { choice: 7, ox: 7, short: 6 };
   // 회전 커서를 유형에서 유형으로 넘겨, 20문제 전체가 단원을 한 바퀴 돌며 채워지게 합니다.
   let cursor = 0;
-  for (const type of ["choice", "ox", "short"]) {
+  for (const type of ["choice", "ox"]) {
     const taken = takeSpread(byType[type], quota[type], pickedIds, cursor);
     picked.push(...taken.picked);
     cursor = taken.next;
+  }
+  const uniqueTaken = takeSpread(uniqueShort, quota.short, pickedIds, cursor);
+  picked.push(...uniqueTaken.picked);
+  cursor = uniqueTaken.next;
+  if (uniqueTaken.picked.length < quota.short) {
+    const repeatedTaken = takeSpread(repeatedShort, quota.short - uniqueTaken.picked.length, pickedIds, cursor);
+    picked.push(...repeatedTaken.picked);
+    cursor = repeatedTaken.next;
   }
   if (picked.length < count) {
     const rest = [...rows].filter((row) => !pickedIds.has(String(row.id))).sort((a, b) => scoreOf(b) - scoreOf(a));
@@ -762,7 +805,7 @@ async function pickReviewQuestions(env, rows, { studentId, count = 20, groupOf }
       pickedIds.add(String(row.id));
     }
   }
-  return shuffle(picked).slice(0, count);
+  return arrangeQuizQuestions(picked).slice(0, count);
 }
 
 async function startReviewQuiz({ user, env, student, grade, semester, subject, units, mode }) {
