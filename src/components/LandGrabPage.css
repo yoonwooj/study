@@ -322,7 +322,7 @@
 .lg-state-card button{margin-top:10px;padding:10px 16px;border:0;border-radius:12px;background:#2563EB;color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer}
 .lg-toast{
   position:fixed;left:50%;bottom:calc(var(--tab-h,64px) + 172px + env(safe-area-inset-bottom,0px));z-index:56;transform:translateX(-50%);
-  max-width:min(92vw,420px);padding:11px 14px;border-radius:14px;background:#111827;color:#FFFFFF;
+  max-width:min(92vw,420px);padding:11px 14px;border-radius:14px;background:rgba(0,0,0,.3);color:#FFFFFF;
   font-size:12.5px;font-weight:700;line-height:1.45;box-shadow:0 12px 30px rgba(0,0,0,.24);text-align:center;letter-spacing:-.015em;white-space:pre-line;
 }
 
