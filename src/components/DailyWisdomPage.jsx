@@ -245,10 +245,15 @@ export default function DailyWisdomPage({ grade = 1 }) {
     setPlayingFavorite('')
   }
 
+  const deleteFavorite = (content) => {
+    if (playingFavorite === content) stopSpeaking()
+    setFavorites((previous) => previous.filter((entry) => entry.content !== content))
+  }
+
   const toggleFavorite = () => {
     if (!item || !quoteText) return
     if (isFavorite) {
-      setFavorites((previous) => previous.filter((entry) => entry.content !== quoteText))
+      deleteFavorite(quoteText)
       return
     }
     if (favorites.length >= FAVORITE_LIMIT) {
@@ -421,16 +426,20 @@ export default function DailyWisdomPage({ grade = 1 }) {
               </section>
               <section className="card quote-favorites">
                 <div className="quote-section-heading"><div><span>MY COLLECTION</span><h2>⭐ 저장한 명언</h2></div><small>{favorites.length} / {FAVORITE_LIMIT}개</small></div>
-                {favorites.length ? favorites.map((entry) => (
-                  <article className="quote-favorite-item" key={entry.content}>
-                    <p>{entry.content}</p>
-                    <small>— {entry.author}</small>
-                    <div>
-                      <button type="button" className={playingFavorite === entry.content ? 'active' : ''} aria-pressed={playingFavorite === entry.content} onClick={() => playingFavorite === entry.content ? stopSpeaking() : playQuoteByContent(entry.content)}>{playingFavorite === entry.content ? '■ 재생 중 · 정지' : '▶ 다시 듣기'}</button>
-                      <button type="button" onClick={() => setFavorites((previous) => previous.filter((saved) => saved.content !== entry.content))}>삭제</button>
-                    </div>
-                  </article>
-                )) : <p className="sub">마음에 드는 명언의 별표를 눌러 저장해 보세요.</p>}
+                {favorites.length ? (
+                  <div className="quote-favorites-list">
+                    {favorites.map((entry) => (
+                      <article className="quote-favorite-item" key={entry.content}>
+                        <p>{entry.content}</p>
+                        <small>— {entry.author}</small>
+                        <div>
+                          <button type="button" className={playingFavorite === entry.content ? 'active' : ''} aria-pressed={playingFavorite === entry.content} onClick={() => playingFavorite === entry.content ? stopSpeaking() : playQuoteByContent(entry.content)}> {playingFavorite === entry.content ? '■ 재생 중 · 정지' : '▶ 다시 듣기'}</button>
+                          <button type="button" className="quote-favorite-delete" aria-label={`저장한 명언 삭제: ${entry.content}`} onClick={() => deleteFavorite(entry.content)}>삭제</button>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                ) : <p className="sub">마음에 드는 명언의 별표를 눌러 저장해 보세요.</p>}
               </section>
             </>
           )}
