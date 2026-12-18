@@ -130,6 +130,7 @@ SUPABASE_SERVICE_ROLE_KEY=... OPENAI_API_KEY=... npm run questions:images
 - 상단 `[N문제 직접 풀어보기]` 버튼을 누르면 같은 화면에서 문제를 한 문제씩 풀어 보고 바로 채점(맞힘 수·틀린 문제 목록)할 수 있습니다.
 - API: `GET /api/admin/questions?grade=&semester=&subject=` (단원 목록, 출판사 묶음·문제 수) / `GET /api/admin/questions?grade=&semester=&subject=&unitId=&set=&limit=20` (문제 목록)
 - 관리자 인증은 다른 어드민 API와 동일하게 `requireAdmin`을 거칩니다. 테스트 시드(`TEST-SEED`, `테스트용(임시)`)만 목록에서 제외합니다.
+- 이 탭은 생성 실행과 상관없이 단원의 모든 문제를 보여 주므로, `ADMIN_ONLY:` 실행으로 학생 출제에서 뺀 문제도 카드에 `🙈 학생 출제 제외` 배지가 붙습니다.
 
 ## 아직 남은 것
 

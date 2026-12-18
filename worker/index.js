@@ -2310,7 +2310,7 @@ async function handleAdminInquiries(request, env) {
 
 // ── 어드민 문제 검수 ─────────────────────────────────
 // 관리자 페이지 「문제 검수」 탭이 단원별 문제를 읽고 직접 풀어볼 수 있도록 내려 줍니다.
-const ADMIN_QUESTION_FIELDS = "id,unit_id,question,question_type,options,answer,acceptable_answers,explanation,difficulty,topic_name,image_url,image_alt,svg_markup,set_no,created_at";
+const ADMIN_QUESTION_FIELDS = "id,unit_id,question,question_type,options,answer,acceptable_answers,explanation,difficulty,topic_name,image_url,image_alt,svg_markup,set_no,created_at,generation_run_id";
 
 // 같은 학년·학기·과목에서 단원명이 같은 단원을 한 묶음으로 돌려 줍니다(앱과 같은 기준).
 // 5-2 과학처럼 출판사마다 2·3단원 번호가 서로 바뀐 단원도 이름으로 묶이도록 단원 번호는 키에 넣지 않습니다.
@@ -2376,6 +2376,8 @@ async function handleAdminQuestions(request, env) {
     const setNo = setParam == null || setParam === "" ? null : Number(setParam);
     const setFilter = setNo ? `&set_no=eq.${setNo}` : "";
     const requested = Math.min(Math.max(Number(url.searchParams.get("limit")) || 20, 1), 100);
+    // 학생 출제에서만 빼 둔 문제(ADMIN_ONLY 실행)는 여기서도 🙈 배지로 표시합니다.
+    const adminOnlyIds = await adminOnlyRunIds(env);
     const questions = await supabase(env,
       `questions?select=${ADMIN_QUESTION_FIELDS}&unit_id=in.(${memberIds})${setFilter}&order=set_no.asc.nullsfirst,id.asc&limit=${requested}`);
     const memberIdSet = new Set(group.member_ids.map(Number));
@@ -2395,9 +2397,13 @@ async function handleAdminQuestions(request, env) {
       set_no: setNo,
       questions: Array.isArray(questions)
         // 어드민 검수 화면도 학생 화면과 같은 밑줄 길이로 보여 줘야 지적할 것이 없다.
-        ? questions.map((row) => (row?.question_type === "주관식"
-          ? { ...row, question: normalizeShortBlank(row.question, row.answer) }
-          : row))
+        ? questions.map((row) => {
+          // 학생 출제에서만 빼 둔(ADMIN_ONLY) 문제는 카드에 🙈 배지를 달아 헷갈리지 않게 합니다.
+          const marked = adminOnlyIds.includes(row?.generation_run_id) ? { ...row, student_hidden: true } : row
+          return marked?.question_type === "주관식"
+            ? { ...marked, question: normalizeShortBlank(marked.question, marked.answer) }
+            : marked
+        })
         : [],
       total: group.question_count,
     });

@@ -737,6 +737,9 @@ export default function AdminPage() {
                   <div className="admin-q-head">
                     <span className="admin-q-no">{index + 1}</span>
                     <i className={`admin-q-badge ${adminTypeClass(row.question_type)}`}>{adminTypeLabel(row.question_type)}</i>
+                    {row.student_hidden && (
+                      <em className="admin-qi-hidden" title="학생 출제에서 제외되어 어드민에서만 보이는 문제" aria-label="학생 출제 제외">🙈 학생 출제 제외</em>
+                    )}
                     <span className="admin-q-meta">{row.topic_name || '주제 미지정'} · 난이도 {row.difficulty || '—'}{row.set_no ? ` · ${row.set_no}세트` : ''}</span>
                   </div>
                   <p className="admin-q-text">{richText(questionText)}</p>
