@@ -233,7 +233,8 @@ export default function AdminQuestionInspect({ workerRequest, onReported }) {
             const isReported = reportedSet.has(Number(row.id))
             // 검수에서 문구·보기·정답을 고친 문제(questions.edited_at, edit_count)는 빨간 보더와 수정 횟수 배지로 표시합니다.
             const editCount = editCountOf(row)
-            const isEdited = editCount > 0
+            // 학생 출제 제외(🙈)로 보관하며 edited_at만 찍힌 문제는 '수정'으로 세지 않습니다(실제 수정 횟수 edit_count 기준).
+            const isEdited = row.student_hidden ? (Number(row.edit_count) || 0) > 0 : editCount > 0
             const isNew = isNewQuestion(row)
             const questionText = row.question_type === '주관식'
               ? normalizeBlank(row.question, blankLengthOf(row.answer))
