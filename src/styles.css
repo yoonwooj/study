@@ -2159,14 +2159,20 @@ textarea:focus-visible){
 .app.v3 .btn.quote-puzzle-check{background:#191F28;color:#FFFFFF;border-radius:14px;box-shadow:none}
 .app.v3 .quote-favorite-item{border:1px solid #E2E8F0;border-radius:14px;background:#F8FAFC}
 .app.v3 .quote-favorite-item .quote-favorite-delete{
-  top:8px;right:8px;width:30px;height:30px;
-  display:grid;place-items:center;
-  border-radius:9px;background:transparent;color:#D65B68;
+  position:absolute;top:9px;right:9px;
+  display:grid;place-items:center;width:30px;height:30px;padding:0;
+  border:1px solid #FDE68A;border-radius:9px;
+  background:#FFF5D7;color:#A16207;
+  font-size:19px;font-weight:900;line-height:1;
+  transition:background .15s ease,color .15s ease,transform .15s ease;
 }
-.app.v3 .quote-favorite-item .quote-favorite-delete:hover{background:#FFF1F2;color:#C24150}
-.app.v3 .quote-favorite-item .quote-favorite-delete svg{width:19px;height:22px}
-.app.v3 .quote-favorite-item .quote-favorite-delete svg path:first-child{fill:transparent;stroke:currentColor;stroke-width:1.7}
-.app.v3 .quote-favorite-item .quote-favorite-delete svg path:last-child{stroke:currentColor;stroke-width:1.45}
+.app.v3 .quote-favorite-item .quote-favorite-delete:hover{background:#FDE68A;color:#854D0E}
+.app.v3 .quote-favorite-item .quote-favorite-delete:active{transform:scale(.96)}
+.app.v3 .quote-favorites .quote-section-heading{justify-content:flex-start}
+.app.v3 .quote-favorites .quote-section-heading>div{justify-items:start;gap:3px}
+.app.v3 .quote-favorites .quote-section-heading>div>small{
+  display:block;margin-top:1px;color:#9CA3AF;font-size:12px;font-weight:600;line-height:1.4;
+}
 .app.v3 .quote-favorite-item .quote-favorite-delete:focus-visible{outline:2px solid #F3A0A8;outline-offset:2px}
 
 /* ── 하루한자 ── */
