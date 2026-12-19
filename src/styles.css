@@ -131,7 +131,7 @@ h1,h2,h3,p{margin:0}
 .short-hint{position:absolute;inset:2px;display:flex;align-items:center;padding:0 14px;border-radius:12px;background:var(--card);color:var(--hint-ink);font-size:1rem;font-weight:800;letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;animation:short-hint-in .16s ease-out}
 @keyframes short-hint-in{from{opacity:.2}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){.short-hint{animation:none}}
-.hint-btn{display:inline-flex;justify-self:start;align-items:center;gap:6px;min-height:34px;padding:0 13px;border:1px solid var(--hint-line);border-radius:999px;background:var(--hint-bg);color:var(--hint-ink);font-size:.82rem;font-weight:700;letter-spacing:-.01em}
+.hint-btn{display:inline-flex;justify-self:center;align-items:center;gap:6px;min-height:34px;padding:0 13px;border:1px solid var(--hint-line);border-radius:999px;background:var(--hint-bg);color:var(--hint-ink);font-size:.82rem;font-weight:700;letter-spacing:-.01em}
 .hint-btn-ic{font-size:.86rem;line-height:1}
 .hint-btn.showing,.hint-btn.showing:disabled{background:#10B981;border-color:#10B981;color:#fff;opacity:1}
 .hint-btn:disabled:not(.showing){background:#F3F4F6;border-color:#ECEEF2;color:#9CA3AF}
