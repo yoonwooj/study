@@ -122,6 +122,20 @@ h1,h2,h3,p{margin:0}
 .short input{flex:1;min-width:0;font:inherit;font-size:1.05rem;padding:14px;border:2px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink)}
 /* 주관식 placeholder의 초성 힌트가 좁은 화면에서도 잘리지 않도록 조금 작게 보여 줍니다. */
 .short input::placeholder{font-size:.92rem;letter-spacing:.02em}
+/* 주관식 '힌트보기' (인풋창에 3초 노출) — 학습 앱 v3 토큰(에메랄드·둥근 모서리·얇은 테두리)에 맞춘다. */
+.short-box{--hint-ink:#047857;--hint-bg:#ECFDF5;--hint-line:#A7F3D0;display:grid;gap:10px}
+@media (prefers-color-scheme:dark){.short-box{--hint-ink:#6EE7B7;--hint-bg:#123A2C;--hint-line:#1F6F54}}
+.short-field{position:relative;flex:1;min-width:0;display:flex;align-self:stretch}
+.short-field input{width:100%}
+/* 힌트는 입력칸 value(제출 답안)가 아니라 입력칸 안에 덮어 그리는 표시입니다. 탭·클릭은 입력칸으로 통과합니다. */
+.short-hint{position:absolute;inset:2px;display:flex;align-items:center;padding:0 14px;border-radius:12px;background:var(--card);color:var(--hint-ink);font-size:1rem;font-weight:800;letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;animation:short-hint-in .16s ease-out}
+@keyframes short-hint-in{from{opacity:.2}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.short-hint{animation:none}}
+.hint-btn{display:inline-flex;justify-self:start;align-items:center;gap:6px;min-height:34px;padding:0 13px;border:1px solid var(--hint-line);border-radius:999px;background:var(--hint-bg);color:var(--hint-ink);font-size:.82rem;font-weight:700;letter-spacing:-.01em}
+.hint-btn-ic{font-size:.86rem;line-height:1}
+.hint-btn.showing,.hint-btn.showing:disabled{background:#10B981;border-color:#10B981;color:#fff;opacity:1}
+.hint-btn:disabled:not(.showing){background:#F3F4F6;border-color:#ECEEF2;color:#9CA3AF}
+.hint-btn:not(.showing):not(:disabled):active{transform:scale(.98)}
 /* 정답 시트는 아이폰 키보드가 올라와 있어도 그 위에 붙습니다(--sheet-inset: JS가 visual viewport로 계산). */
 .sheet{position:fixed;left:0;right:0;bottom:var(--sheet-inset,0px);z-index:8;display:flex;flex-direction:column;max-height:calc(100vh - 56px);max-height:calc(100dvh - 56px);border-radius:22px 22px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.14);padding:18px 20px calc(18px + env(safe-area-inset-bottom,0px));transition:bottom .18s ease}
 .sheet.ok{background:var(--okbg)}.sheet.no{background:var(--nobg)}

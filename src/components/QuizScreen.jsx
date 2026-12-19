@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { TYPE, answerText } from '../lib/quiz.js'
-import { answerPlaceholder, chosungOf, hintLength, blankLengthOf, normalizeBlank } from '../lib/hint.js'
+import { answerPlaceholder, chosungOf, hintLength, blankLengthOf, normalizeBlank, shortRevealHint } from '../lib/hint.js'
 import { visualOf } from '../lib/visual.js'
 import { richText } from '../lib/richText.jsx'
 
@@ -24,6 +24,21 @@ export default function QuizScreen({ run, subj, theme, text, onText, onSubmit, o
   const inputRef = useRef(null)
   const bodyRef = useRef(null)
   const [keyboardInset, setKeyboardInset] = useState(0)
+  // 주관식 '힌트보기': 누르면 인풋창 안에 힌트를 3초만 보여 줍니다.
+  // 힌트는 입력칸 value 가 아니라 덮어 그리는 표시(hintText)라서 답안으로 제출되지 않고,
+  // 사용자가 직접 입력하기 시작하면 바로 지워 입력을 방해하지 않습니다.
+  const [hintLeft, setHintLeft] = useState(0)
+  const [hintText, setHintText] = useState('')
+  useEffect(() => {
+    if (hintLeft <= 0) return undefined
+    const timer = setTimeout(() => setHintLeft((n) => Math.max(0, n - 1)), 1000)
+    return () => clearTimeout(timer)
+  }, [hintLeft])
+  // 문제가 바뀌거나 화면을 떠날 때 남은 3초 타이머·힌트를 정리합니다(타이머 정리는 위 effect cleanup).
+  useEffect(() => {
+    setHintLeft(0)
+    setHintText('')
+  }, [run.i, run.qs?.[run.i]?.id])
   // 시트를 키보드 위로 올리는 값은 '주관식 입력칸에 실제로 포커스가 있으며 소프트 키보드가 올라온' 경우에만 씁니다.
   // iOS 사파리는 주소창·툴바·스크롤 때문에 window.innerHeight와 visual viewport가 늘 조금 어긋나므로,
   // 그 작은 차이(주소창 높이 남짓)는 키보드로 보지 않고 140px 넘게 가려졌을 때만 키보드로 판단합니다.
@@ -84,10 +99,26 @@ export default function QuizScreen({ run, subj, theme, text, onText, onSubmit, o
     ? (hintLength(shortHint) || blankLengthOf(Array.isArray(q.a) ? q.a[0] : q.a))
     : 0
   const questionText = blankCount ? normalizeBlank(q.q, blankCount) : q.q
+  // 채점이 시작되면(정답 시트가 뜨면) 남아 있는 힌트 표시를 바로 끕니다.
+  useEffect(() => {
+    if (run.ok !== null) setHintLeft(0)
+  }, [run.ok])
   // 채점 요청 전에 키보드를 먼저 내립니다. iOS는 사용자 탭 안에서 호출한 blur()는 즉시 반영합니다.
   const sendShortAnswer = () => {
+    setHintLeft(0)
     try { inputRef.current?.blur() } catch { /* 포커스가 없으면 무시 */ }
     onSubmit(text)
+  }
+  // 서버 세션은 서버가 미리 뽑아 둔 hh(한 글자·모음 힌트)를 쓰고,
+  // 미리보기·오답노트·다시 풀기처럼 정답을 브라우저가 가진 문제는 버튼을 누를 때 랜덤으로 뽑습니다.
+  const revealAnswer = Array.isArray(q.a) ? q.a[0] : q.a
+  const canHint = q.t === 's' && Boolean(run.serverBacked ? q.hh : revealAnswer)
+  const showHint = () => {
+    if (hintLeft > 0 || answered || submitting) return
+    const next = run.serverBacked ? (q.hh || '') : shortRevealHint(revealAnswer)
+    if (!next) return
+    setHintText(next)
+    setHintLeft(3)
   }
   // 키보드가 막 닫히는 순간 아이폰이 첫 번째 탭의 click을 삼키는 경우가 있어,
   // 시트의 '다음 문제'는 터치 좌표가 거의 움직이지 않은 pointerup에서도 한 번 받아 줍니다(중복 진행 방지 잠금 포함).
@@ -212,10 +243,25 @@ export default function QuizScreen({ run, subj, theme, text, onText, onSubmit, o
           </div>
         )}
         {q.t === 's' && (
-          <form className="short" noValidate onSubmit={(e) => { e.preventDefault(); if (!answered && !submitting && text.trim()) sendShortAnswer() }}>
-            <input ref={inputRef} value={text} onChange={(e) => onText(e.target.value)} disabled={answered || submitting} placeholder={answerPlaceholder(shortHint)} aria-label="정답 입력" inputMode={q.im || 'text'} {...(q.im === 'numeric' ? { pattern: '[0-9]*' } : {})} autoFocus enterKeyHint="done" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} />
-            <button className="btn" type="submit" disabled={answered || submitting || !text.trim()}>확인</button>
-          </form>
+          <div className="short-box">
+            <form className="short" noValidate onSubmit={(e) => { e.preventDefault(); if (!answered && !submitting && text.trim()) sendShortAnswer() }}>
+              <div className={'short-field' + (hintLeft > 0 ? ' hint-on' : '')}>
+                <input ref={inputRef} value={text} onChange={(e) => { if (hintLeft > 0) setHintLeft(0); onText(e.target.value) }} disabled={answered || submitting} placeholder={answerPlaceholder(shortHint)} aria-label="정답 입력" inputMode={q.im || 'text'} {...(q.im === 'numeric' ? { pattern: '[0-9]*' } : {})} autoFocus enterKeyHint="done" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} />
+                {hintLeft > 0 && !answered && <span className="short-hint" role="status" aria-live="polite">{hintText}</span>}
+              </div>
+              <button className="btn" type="submit" disabled={answered || submitting || !text.trim()}>확인</button>
+            </form>
+            {canHint && !answered && (
+              <button
+                type="button"
+                className={'hint-btn' + (hintLeft > 0 ? ' showing' : '')}
+                disabled={hintLeft > 0 || submitting}
+                onClick={showHint}
+              >
+                <span className="hint-btn-ic" aria-hidden="true">💡</span>{hintLeft > 0 ? `힌트 표시 중 (${hintLeft}초)` : '힌트보기'}
+              </button>
+            )}
+          </div>
         )}
         {submitting && <p className="sub qnote" role="status">정답을 확인하고 있어요…</p>}
         {submitError && <p className="err qnote" role="alert">{submitError}</p>}

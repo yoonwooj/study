@@ -90,6 +90,40 @@ export function chosungHint(answer) {
   return syllables ? out : "";
 }
 
+// ── 주관식 '힌트보기' 3초 표시 문자열 ──────────────────────────────────
+// 정답을 그대로 내려줄 수 없으므로, 문제를 내려줄 때 서버가 한 글자만 랜덤으로 뽑아
+// 입력칸에 3초 동안 보여 줄 문자열을 미리 만들어 둡니다(응답 필드 hh).
+//  2글자 이상: '_ 주 _ _' 처럼 뽑힌 한 글자만 보이고 나머지(공백 제외)는 '_' 로 가림
+//  1글자 한글(가~힣): '모음 힌트: ㅏ' (중성 모음)
+//  1글자 숫자: '한 자리 숫자' / 그 밖의 1글자: '1글자'
+// src/lib/hint.js 의 shortRevealHint() 와 반드시 같은 규칙을 유지해야 합니다.
+const HINT_VOWELS = ["ㅏ", "ㅐ", "ㅑ", "ㅒ", "ㅓ", "ㅔ", "ㅕ", "ㅖ", "ㅗ", "ㅘ", "ㅙ", "ㅚ", "ㅛ", "ㅜ", "ㅝ", "ㅞ", "ㅟ", "ㅠ", "ㅡ", "ㅢ", "ㅣ"];
+
+export function shortRevealHint(answer, rng = Math.random) {
+  const text = String(answer ?? "").normalize("NFC").trim();
+  if (!text) return "";
+  const chars = [...text];
+  const slots = [];
+  for (let i = 0; i < chars.length; i += 1) if (!/\s/.test(chars[i])) slots.push(i);
+  if (!slots.length) return "";
+  if (slots.length === 1) {
+    const ch = chars[slots[0]];
+    const code = ch.charCodeAt(0) - 0xac00;
+    if (code >= 0 && code <= 11171) return `모음 힌트: ${HINT_VOWELS[Math.floor((code % 588) / 28)]}`;
+    return /[0-9]/.test(ch) ? "한 자리 숫자" : "1글자";
+  }
+  const roll = Math.min(0.999999, Math.max(0, Number(rng()) || 0));
+  const pick = slots[Math.floor(roll * slots.length)];
+  const words = [];
+  let word = "";
+  for (let i = 0; i < chars.length; i += 1) {
+    if (/\s/.test(chars[i])) { words.push(word); word = ""; continue; }
+    word += `${word ? " " : ""}${i === pick ? chars[i] : "_"}`;
+  }
+  words.push(word);
+  return words.join("  ");
+}
+
 // ── 주관식 본문 빈칸(밑줄) 자동 보정 ───────────────────────────────────
 // 문제 생성 모델은 밑줄 길이를 제각각(정답 '작은' 2글자인데 '____' 4개)으로 쓰고, 저장된 뒤
 // 정답이 바뀌어 글자 수가 어긋나는 문제도 있습니다. 학생 화면으로 나가는 모든 경로(일일 학습·

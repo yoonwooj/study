@@ -7,6 +7,7 @@ import {
   normalizeUnitName,
   questionJsonSchema,
   sanitizeSvgMarkup,
+  shortRevealHint,
   SHORT_ANSWER_RETRY_NOTE,
   topicTitles as unitTopicTitles,
   unitGroupKey,
@@ -902,6 +903,8 @@ async function startReviewQuiz({ user, env, student, grade, semester, subject, u
     const extra = extrasById.get(String(row.id)) || {};
     const svg = extra.svg_markup ? sanitizeSvgMarkup(extra.svg_markup) : "";
     const hint = isChoice || isOx ? "" : chosungHint(row.answer);
+    // 힌트보기(3초 표시): 정답 대신 서버가 한 글자만 랜덤으로 뽑아 미리 만든 표시 문자열.
+    const reveal = isChoice || isOx ? "" : shortRevealHint(row.answer);
     const inputMode = isChoice || isOx ? "" : shortInputMode(row.answer);
     return {
       id: String(row.id),
@@ -911,6 +914,7 @@ async function startReviewQuiz({ user, env, student, grade, semester, subject, u
       q: isChoice || isOx ? row.question : normalizeShortBlank(row.question, row.answer),
       ...(options ? { o: options } : {}),
       ...(hint ? { h: hint } : {}),
+      ...(reveal ? { hh: reveal } : {}),
       ...(inputMode ? { im: inputMode } : {}),
       a: isChoice ? options.indexOf(row.answer) : isOx ? row.answer === "O" : answerCandidates(row.answer, extra.acceptable_answers),
       e: row.explanation || "",
@@ -958,6 +962,7 @@ function resumeSessionPayload(row, extra = {}) {
       // 예전에 만들어진 세션도 화면에 나가기 전에 밑줄을 정답 글자 수에 맞춥니다.
       const next = { ...question, q: normalizeShortBlank(question.q, primary) };
       if (!next.h) next.h = chosungHint(primary);
+      if (!next.hh) next.hh = shortRevealHint(primary);
       if (!next.im) {
         const im = shortInputMode(primary);
         if (im) next.im = im;
@@ -1102,6 +1107,7 @@ async function startQuiz(body, user, env) {
           // 이어풀기 세션도 저장된 정답으로 밑줄을 다시 맞춰 화면에 내보냅니다.
           const next = { ...question, q: normalizeShortBlank(question.q, primary) };
           if (!next.h) next.h = chosungHint(primary);
+          if (!next.hh) next.hh = shortRevealHint(primary);
           if (!next.im) {
             const im = shortInputMode(primary);
             if (im) next.im = im;
@@ -1322,6 +1328,8 @@ async function startQuiz(body, user, env) {
     const svg = extra.svg_markup ? sanitizeSvgMarkup(extra.svg_markup) : "";
     // 주관식은 정답을 내려주지 않고 입력칸에 표시할 초성 힌트와 숫자 키패드 힌트만 함께 보냅니다.
     const hint = isChoice || isOx ? "" : chosungHint(row.answer);
+    // 힌트보기(3초 표시): 정답 대신 서버가 한 글자만 랜덤으로 뽑아 미리 만든 표시 문자열.
+    const reveal = isChoice || isOx ? "" : shortRevealHint(row.answer);
     const inputMode = isChoice || isOx ? "" : shortInputMode(row.answer);
     return {
       id: String(row.id),
@@ -1331,6 +1339,7 @@ async function startQuiz(body, user, env) {
       q: isChoice || isOx ? row.question : normalizeShortBlank(row.question, row.answer),
       ...(options ? { o: options } : {}),
       ...(hint ? { h: hint } : {}),
+      ...(reveal ? { hh: reveal } : {}),
       ...(inputMode ? { im: inputMode } : {}),
       // 주관식은 정답 자체 + 허용 복수 정답을 함께 저장합니다(서버가 모두 정답으로 인정).
       a: isChoice ? options.indexOf(row.answer) : isOx ? row.answer === "O" : answerCandidates(row.answer, extra.acceptable_answers),

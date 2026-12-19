@@ -23,6 +23,50 @@ export const chosungOf = (value) => {
   return syllables ? out : ''
 }
 
+// ── 주관식 '힌트보기' 3초 표시 문자열 ────────────────────────────────
+// 서버 세션(일일 학습·단원평가·방학 총복습)은 정답 대신 서버가 만든 hh 를 씁니다.
+// 미리보기·오답노트 복습·다시 풀기처럼 정답(q.a)을 브라우저가 가진 문제만 여기서 계산합니다.
+// worker/question-rules.js 의 shortRevealHint() 와 반드시 같은 규칙이어야 합니다.
+const VOWELS = ['ㅏ', 'ㅐ', 'ㅑ', 'ㅒ', 'ㅓ', 'ㅔ', 'ㅕ', 'ㅖ', 'ㅗ', 'ㅘ', 'ㅙ', 'ㅚ', 'ㅛ', 'ㅜ', 'ㅝ', 'ㅞ', 'ㅟ', 'ㅠ', 'ㅡ', 'ㅢ', 'ㅣ']
+
+/** 1글자 한글 완성형이면 중성 모음(ㅏ·ㅓ·…), 아니면 '' */
+export const vowelOf = (ch) => {
+  const code = String(ch ?? '').charCodeAt(0) - 0xac00
+  if (!(code >= 0 && code <= 11171)) return ''
+  return VOWELS[Math.floor((code % 588) / 28)]
+}
+
+/**
+ * '힌트보기' 표시 문자열(서버 shortRevealHint 와 같은 규칙).
+ *  - 2글자 이상: '_ 주 _ _' (공백 아닌 한 글자만 랜덤으로 보이고 나머지는 '_')
+ *  - 1글자 한글: '모음 힌트: ㅏ'
+ *  - 1글자 숫자: '한 자리 숫자' / 그 밖의 1글자: '1글자'
+ */
+export const shortRevealHint = (answer, rng = Math.random) => {
+  const text = String(answer ?? '').normalize('NFC').trim()
+  if (!text) return ''
+  const chars = [...text]
+  const slots = []
+  for (let i = 0; i < chars.length; i += 1) if (!/\s/.test(chars[i])) slots.push(i)
+  if (!slots.length) return ''
+  if (slots.length === 1) {
+    const ch = chars[slots[0]]
+    const vowel = vowelOf(ch)
+    if (vowel) return `모음 힌트: ${vowel}`
+    return /[0-9]/.test(ch) ? '한 자리 숫자' : '1글자'
+  }
+  const roll = Math.min(0.999999, Math.max(0, Number(rng()) || 0))
+  const pick = slots[Math.floor(roll * slots.length)]
+  const words = []
+  let word = ''
+  for (let i = 0; i < chars.length; i += 1) {
+    if (/\s/.test(chars[i])) { words.push(word); word = ''; continue }
+    word += `${word ? ' ' : ''}${i === pick ? chars[i] : '_'}`
+  }
+  words.push(word)
+  return words.join('  ')
+}
+
 /** 힌트 문자열의 글자 수(공백 제외) — 본문 빈칸 길이와 같은 값입니다. */
 export const hintLength = (hint) => String(hint ?? '').replace(/\s/g, '').length
 
